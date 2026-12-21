@@ -11,4 +11,19 @@
     <ProjectReference Include="..\TiaGen.Core\TiaGen.Core.csproj" />
     <ProjectReference Include="..\TiaGen.Openness\TiaGen.Openness.csproj" />
   </ItemGroup>
+
+  <!-- Embed all non-Siemens managed DLLs directly inside tiagen.exe for single-file portable distribution -->
+  <Target Name="EmbedManagedDependencies"
+          AfterTargets="ResolveReferences"
+          BeforeTargets="PrepareResources">
+    <ItemGroup>
+      <_EmbedDlls Include="@(ReferenceCopyLocalPaths)"
+                  Condition="'%(ReferenceCopyLocalPaths.Extension)' == '.dll'
+                             AND '%(ReferenceCopyLocalPaths.DestinationSubDirectory)' == ''
+                             AND !$([System.String]::Copy('%(ReferenceCopyLocalPaths.Filename)').StartsWith('Siemens.', System.StringComparison.OrdinalIgnoreCase))" />
+      <EmbeddedResource Include="@(_EmbedDlls)">
+        <LogicalName>TiaGen.Embedded.%(Filename)%(Extension)</LogicalName>
+      </EmbeddedResource>
+    </ItemGroup>
+  </Target>
 </Project>

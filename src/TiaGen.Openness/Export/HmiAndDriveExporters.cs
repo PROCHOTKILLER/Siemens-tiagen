@@ -635,7 +635,7 @@ namespace TiaGen.Openness.Export
                             object rawVal = null;
                             string unit = null;
                             string text = null;
-                            try { rawVal = SanitizeDriveValue(p.Value); } catch { }
+                            try { rawVal = p.Value; } catch { }
                             try { unit = p.Unit; } catch { }
                             try { text = p.ParameterText; } catch { }
 
@@ -760,40 +760,6 @@ namespace TiaGen.Openness.Export
                     try { File.Delete(targetFile); } catch { }
                 }
             }
-        }
-
-        private static object SanitizeDriveValue(object val)
-        {
-            if (val == null) return null;
-            if (val is string || val is bool || val is byte || val is sbyte ||
-                val is short || val is ushort || val is int || val is uint ||
-                val is long || val is ulong || val is float || val is double || val is decimal)
-                return val;
-
-            if (val is DriveParameter dp)
-            {
-                try
-                {
-                    if (!string.IsNullOrWhiteSpace(dp.Name)) return dp.Name;
-                    return "p" + dp.Number;
-                }
-                catch { return dp.ToString(); }
-            }
-
-            if (val is Enum) return val.ToString();
-
-            if (val is IEngineeringObject engObj)
-                return GetPropString(engObj, "Name") ?? engObj.ToString();
-
-            if (val is IEnumerable en)
-            {
-                var items = new List<object>();
-                foreach (object item in en)
-                    items.Add(SanitizeDriveValue(item));
-                return items;
-            }
-
-            return val.ToString();
         }
 
         private static string GetPropString(object obj, string propName)
