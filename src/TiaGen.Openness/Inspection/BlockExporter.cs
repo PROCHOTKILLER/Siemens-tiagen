@@ -21,6 +21,19 @@ namespace TiaGen.Openness.Inspection
         {
             var result = new ToolResult { Command = "export-blocks", Ok = false };
             string absProject = Path.GetFullPath(projectPath);
+            if (!File.Exists(absProject))
+            {
+                result.Diagnostics.Add(new DiagnosticIssue
+                {
+                    Code = "FILE_NOT_FOUND",
+                    Severity = DiagnosticSeverity.Error,
+                    Message = $"TIA project file not found: '{absProject}'. (If the path contains spaces, wrap it in quotes.)",
+                    Path = absProject
+                });
+                result.ExitCode = 1;
+                return result;
+            }
+
             string absOut = Path.GetFullPath(outputDir);
             Directory.CreateDirectory(absOut);
 

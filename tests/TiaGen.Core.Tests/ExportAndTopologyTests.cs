@@ -1,0 +1,425 @@
+using System.Collections.Generic;
+using System.Linq;
+using TiaGen.Core.Export;
+using TiaGen.Core.Lad;
+using Xunit;
+
+namespace TiaGen.Core.Tests
+{
+    public sealed class ExportAndTopologyTests
+    {
+        [Fact]
+        public void Selector_Filters_Devices_By_Role_Group_Prefix_And_Wildcard()
+        {
+            var plc1 = new DeviceTopologyInfo { Name = "PLC_Line1", Group = "01_Packaging", Role = "PLC" };
+            var vfd1 = new DeviceTopologyInfo { Name = "VFD_Conv1", Group = "01_Packaging/Drives", Role = "VFD" };
+            var hmi1 = new DeviceTopologyInfo { Name = "HMI_Op1", Group = "01_Packaging", Role = "HMI" };
+            var plc2 = new DeviceTopologyInfo { Name = "PLC_Line2", Group = "02_Palletizer", Role = "PLC" };
+
+            var req = new ExportRequest
+            {
+                GroupPatterns = { "01_Packaging" },
+                Roles = { "PLC", "VFD" }
+            };
+
+            Assert.True(ExportSelector.MatchesDevice(plc1, req));
+            Assert.True(ExportSelector.MatchesDevice(vfd1, req));
+            Assert.False(ExportSelector.MatchesDevice(hmi1, req));
+            Assert.False(ExportSelector.MatchesDevice(plc2, req));
+
+            var wildcardReq = new ExportRequest
+            {
+                DevicePatterns = ExportSelector.SplitPatterns(new[] { "PLC_Line*, HMI_*" })
+            };
+            Assert.True(ExportSelector.MatchesDevice(plc1, wildcardReq));
+            Assert.True(ExportSelector.MatchesDevice(hmi1, wildcardReq));
+            Assert.True(ExportSelector.MatchesDevice(plc2, wildcardReq));
+            Assert.False(ExportSelector.MatchesDevice(vfd1, wildcardReq));
+        }
+
+        [Fact]
+        public void Selector_Filters_Blocks_By_BlockGroup_Prefix_And_Block_Wildcard()
+        {
+            var req = new ExportRequest
+            {
+                BlockGroupPatterns = { "02_Equipment" },
+                BlockPatterns = { "FB_*" }
+            };
+
+            Assert.True(ExportSelector.MatchesBlock("02_Equipment/Motors", "FB_MotorCtrl", req));
+            Assert.True(ExportSelector.MatchesBlock("02_Equipment", "FB_ValveCtrl", req));
+            Assert.False(ExportSelector.MatchesBlock("02_Equipment/Motors", "DB_PumpFeedA", req));
+            Assert.False(ExportSelector.MatchesBlock("03_Process", "FB_BatchSequencer", req));
+        }
+
+        [Fact]
+        public void NormalizeScopes_Defaults_To_All_When_No_Scope_Flag_Specified()
+        {
+            var req = new ExportRequest();
+            ExportSelector.NormalizeScopes(req);
+
+            Assert.True(req.ExportHardware);
+            Assert.True(req.ExportPlcTags);
+            Assert.True(req.ExportPlcTypes);
+            Assert.True(req.ExportProgramBlocks);
+            Assert.True(req.ExportTechnologyObjects);
+            Assert.Equal(5, ExportSelector.GetActiveScopeNames(req).Count);
+        }
+
+        [Fact]
+        public void NormalizeScopes_Preserves_Explicit_Subset()
+        {
+            var req = new ExportRequest { ExportHardware = true, ExportPlcTags = true };
+            ExportSelector.NormalizeScopes(req);
+
+            Assert.True(req.ExportHardware);
+            Assert.True(req.ExportPlcTags);
+            Assert.False(req.ExportPlcTypes);
+            Assert.False(req.ExportProgramBlocks);
+            Assert.False(req.ExportTechnologyObjects);
+        }
+
+        [Fact]
+        public void Summarizer_Reconstructs_Lad_Fb_Rungs_And_Interface_From_SimaticML()
+        {
+            var spec = new LadBlockSpec
+            {
+                BlockType = "FB",
+                Name = "FB_ConveyorZone",
+                Interface = new LadInterfaceSpec
+                {
+                    Input =
+                    {
+                        new LadMemberSpec { Name = "EStopOk", DataType = "Bool" },
+                        new LadMemberSpec { Name = "StartBtn", DataType = "Bool" },
+                        new LadMemberSpec { Name = "JamCount", DataType = "Int" }
+                    },
+                    Output =
+                    {
+                        new LadMemberSpec { Name = "MotorRun", DataType = "Bool" },
+                        new LadMemberSpec { Name = "StatusCode", DataType = "Int" }
+                    },
+                    Static =
+                    {
+                        new LadMemberSpec { Name = "Cfg", DataType = "UDT_ConveyorCfg" },
+                        new LadMemberSpec { Name = "sLatched", DataType = "Bool" },
+                        new LadMemberSpec { Name = "sJamEdge", DataType = "Bool" },
+                        new LadMemberSpec { Name = "tStartDelay", DataType = "TON_TIME" }
+                    }
+                },
+                Networks =
+                {
+                    new LadNetworkSpec
+                    {
+                        Title = new Dictionary<string, string> { ["en-US"] = "Start delay" },
+                        Logic = new LadLogicNode
+                        {
+                            Op = "and",
+                            Items =
+                            {
+                                new LadLogicNode { Op = "no", Tag = "#EStopOk" },
+                                new LadLogicNode { Op = "ton", Instance = "#tStartDelay", Pt = "#Cfg.StartDelay" }
+                            }
+                        },
+                        Outputs =
+                        {
+                            new LadOutputNode { Op = "coil", Tag = "#MotorRun" },
+                            new LadOutputNode { Op = "move", From = "10", To = "#StatusCode" }
+                        }
+                    },
+                    new LadNetworkSpec
+                    {
+                        Logic = new LadLogicNode
+                        {
+                            Op = "or",
+                            Items =
+                            {
+                                new LadLogicNode { Op = "p_trig", Mem = "#sJamEdge" },
+                                new LadLogicNode { Op = "cmp", Cmp = ">=", DataType = "Int", Left = "#JamCount", Right = "3" }
+                            }
+                        },
+                        Outputs =
+                        {
+                            new LadOutputNode { Op = "set", Tag = "#sLatched" }
+                        }
+                    }
+                }
+            };
+
+            string xml = LadXmlGenerator.GenerateXml(spec, 17);
+            AiBlockSummary summary = SimaticMlAiSummarizer.SummarizeXml(xml, "01_Zones", "plc/PLC_1/blocks/01_Zones/FB_ConveyorZone.xml");
+
+            Assert.Equal("FB", summary.Kind);
+            Assert.Equal("FB_ConveyorZone", summary.Name);
+            Assert.Equal("LAD", summary.ProgrammingLanguage);
+            Assert.Equal("01_Zones", summary.Group);
+            Assert.Equal(2, summary.Networks.Count);
+            Assert.Contains(summary.Networks[0].Rungs, r => r.Contains("TON(#tStartDelay, PT:=#Cfg.StartDelay).Q") && r.Contains("COIL(#MotorRun)"));
+            Assert.Contains(summary.Networks[0].Rungs, r => r.Contains("MOVE(10 -> #StatusCode)"));
+            Assert.Contains(summary.Networks[1].Rungs, r => r.Contains("P_TRIG(#sJamEdge)") && r.Contains("(#JamCount >= 3)") && r.Contains("SET(#sLatched)"));
+        }
+
+        [Fact]
+        public void Summarizer_Reconstructs_Lad_Ob_Call_With_OpenCon()
+        {
+            var spec = new LadBlockSpec
+            {
+                BlockType = "OB",
+                Name = "Main",
+                SecondaryType = "ProgramCycle",
+                Networks =
+                {
+                    new LadNetworkSpec
+                    {
+                        Outputs =
+                        {
+                            new LadOutputNode
+                            {
+                                Op = "call",
+                                Block = "FB_ConveyorZone",
+                                BlockType = "FB",
+                                Instance = "DB_Zone1",
+                                Parameters =
+                                {
+                                    new LadCallParamSpec { Name = "StartBtn", Section = "Input", DataType = "Bool", Value = "I_StartZ1" },
+                                    new LadCallParamSpec { Name = "MotorRun", Section = "Output", DataType = "Bool", Value = "Q_MotorZ1" },
+                                    new LadCallParamSpec { Name = "StatusCode", Section = "Output", DataType = "Int", Value = null }
+                                }
+                            }
+                        }
+                    }
+                }
+            };
+
+            string xml = LadXmlGenerator.GenerateXml(spec, 17);
+            AiBlockSummary summary = SimaticMlAiSummarizer.SummarizeXml(xml);
+
+            Assert.Equal("OB", summary.Kind);
+            Assert.Equal("ProgramCycle", summary.SecondaryType);
+            Assert.Single(summary.Networks);
+            Assert.Contains("CALL FB_ConveyorZone(DB_Zone1)(StartBtn:=I_StartZ1, MotorRun=>Q_MotorZ1, StatusCode=>OPEN)", summary.Networks[0].Rungs[0]);
+        }
+
+        [Fact]
+        public void Summarizer_Extracts_Nested_StartValues_From_InstanceDb_Xml()
+        {
+            string xml = @"<?xml version=""1.0"" encoding=""utf-8""?>
+<Document>
+  <Engineering version=""V17"" />
+  <SW.Blocks.InstanceDB ID=""0"">
+    <AttributeList>
+      <InstanceOfName>FB_ConveyorZone</InstanceOfName>
+      <Name>DB_Zone1</Name>
+      <Number>101</Number>
+      <ProgrammingLanguage>DB</ProgrammingLanguage>
+      <Interface>
+        <Sections xmlns=""http://www.siemens.com/automation/Openness/SW/Interface/v5"">
+          <Section Name=""Static"">
+            <Member Name=""Cfg"" Datatype=""&quot;UDT_ConveyorCfg&quot;"">
+              <Sections>
+                <Section Name=""None"">
+                  <Member Name=""StartDelay"" Datatype=""Time""><StartValue>T#1s500ms</StartValue></Member>
+                </Section>
+              </Sections>
+            </Member>
+          </Section>
+        </Sections>
+      </Interface>
+    </AttributeList>
+  </SW.Blocks.InstanceDB>
+</Document>";
+
+            AiBlockSummary summary = SimaticMlAiSummarizer.SummarizeXml(xml, "01_Zones");
+
+            Assert.Equal("InstanceDB", summary.Kind);
+            Assert.Equal("FB_ConveyorZone", summary.InstanceOfName);
+            Assert.Equal(101, summary.Number);
+            var cfg = summary.Interface["Static"].Single(m => m.Name == "Cfg");
+            Assert.Equal("T#1s500ms", cfg.Members.Single(m => m.Name == "StartDelay").StartValue);
+        }
+
+        [Fact]
+        public void Summarizer_Reconstructs_Scl_Code_From_StructuredText_Xml()
+        {
+            string xml = @"<?xml version=""1.0"" encoding=""utf-8""?>
+<Document>
+  <Engineering version=""V17"" />
+  <SW.Blocks.FC ID=""0"">
+    <AttributeList>
+      <Name>FC_Double</Name>
+      <Number>1</Number>
+      <ProgrammingLanguage>SCL</ProgrammingLanguage>
+    </AttributeList>
+    <ObjectList>
+      <SW.Blocks.CompileUnit ID=""1"" CompositionName=""CompileUnits"">
+        <AttributeList>
+          <ProgrammingLanguage>SCL</ProgrammingLanguage>
+          <NetworkSource>
+            <StructuredText xmlns=""http://www.siemens.com/automation/Openness/SW/NetworkSource/StructuredText/v3"">
+              <Access Scope=""LocalVariable""><Symbol><Component Name=""FC_Double"" /></Symbol></Access>
+              <Blank />
+              <Token Text="":="" />
+              <Blank />
+              <Access Scope=""LocalVariable""><Symbol><Component Name=""InVal"" /></Symbol></Access>
+              <Blank />
+              <Token Text=""*"" />
+              <Blank />
+              <Access Scope=""LiteralConstant""><Constant><ConstantValue>2</ConstantValue></Constant></Access>
+              <Token Text="";"" />
+            </StructuredText>
+          </NetworkSource>
+        </AttributeList>
+      </SW.Blocks.CompileUnit>
+    </ObjectList>
+  </SW.Blocks.FC>
+</Document>";
+
+            AiBlockSummary summary = SimaticMlAiSummarizer.SummarizeXml(xml);
+
+            Assert.Equal("FC", summary.Kind);
+            Assert.Equal("#FC_Double := #InVal * 2;", summary.Networks[0].SclCode);
+        }
+
+        [Fact]
+        public void Summarizer_Handles_Unconnected_OpenCon_Input_Parameters_On_Fb_Call()
+        {
+            string xml = @"<?xml version=""1.0"" encoding=""utf-8""?>
+<Document>
+  <Engineering version=""V17"" />
+  <SW.Blocks.FC ID=""0"">
+    <AttributeList>
+      <Name>Hardware</Name>
+      <Number>2</Number>
+      <ProgrammingLanguage>LAD</ProgrammingLanguage>
+    </AttributeList>
+    <ObjectList>
+      <SW.Blocks.CompileUnit ID=""1"" CompositionName=""CompileUnits"">
+        <AttributeList>
+          <ProgrammingLanguage>LAD</ProgrammingLanguage>
+          <NetworkSource>
+            <FlgNet xmlns=""http://www.siemens.com/automation/Openness/SW/NetworkSource/FlgNet/v4"">
+              <Parts>
+                <Access Scope=""GlobalVariable"" UId=""21""><Symbol><Component Name=""DBG_Pump_1"" /><Component Name=""nAQ_PumpSpeed"" /></Symbol></Access>
+                <Access Scope=""LiteralConstant"" UId=""22""><Constant><ConstantType>Real</ConstantType><ConstantValue>27648.0</ConstantValue></Constant></Access>
+                <Access Scope=""GlobalVariable"" UId=""23""><Symbol><Component Name=""nQW64"" /></Symbol></Access>
+                <Call UId=""24"">
+                  <CallInfo Name=""FB_AnalogOutput"" BlockType=""FB"">
+                    <Instance Scope=""GlobalVariable"" UId=""25""><Component Name=""DBI_AnalogInput_AQW64"" /></Instance>
+                    <Parameter Name=""nProcent"" Section=""Input"" Type=""Int"" />
+                    <Parameter Name=""fParam_Ymin"" Section=""Input"" Type=""Real"" />
+                    <Parameter Name=""fParam_Ymax"" Section=""Input"" Type=""Real"" />
+                    <Parameter Name=""AnalogOut"" Section=""Output"" Type=""Int"" />
+                  </CallInfo>
+                </Call>
+              </Parts>
+              <Wires>
+                <Wire UId=""30""><Powerrail /><NameCon UId=""24"" Name=""en"" /></Wire>
+                <Wire UId=""31""><IdentCon UId=""21"" /><NameCon UId=""24"" Name=""nProcent"" /></Wire>
+                <Wire UId=""32""><OpenCon UId=""26"" /><NameCon UId=""24"" Name=""fParam_Ymin"" /></Wire>
+                <Wire UId=""33""><IdentCon UId=""22"" /><NameCon UId=""24"" Name=""fParam_Ymax"" /></Wire>
+                <Wire UId=""34""><NameCon UId=""24"" Name=""AnalogOut"" /><IdentCon UId=""23"" /></Wire>
+              </Wires>
+            </FlgNet>
+          </NetworkSource>
+        </AttributeList>
+      </SW.Blocks.CompileUnit>
+    </ObjectList>
+  </SW.Blocks.FC>
+</Document>";
+
+            AiBlockSummary summary = SimaticMlAiSummarizer.SummarizeXml(xml);
+            string rung = summary.Networks[0].Rungs.Single();
+            Assert.DoesNotContain("?", rung);
+            Assert.Contains("fParam_Ymin:=OPEN", rung);
+            Assert.Contains("AnalogOut=>nQW64", rung);
+        }
+
+        [Fact]
+        public void Summarizer_Handles_Eno_Chained_Move_And_Dynamic_System_Part_Boxes_Like_MbServer()
+        {
+            string xml = @"<?xml version=""1.0"" encoding=""utf-8""?>
+<Document>
+  <Engineering version=""V17"" />
+  <SW.Blocks.OB ID=""0"">
+    <AttributeList>
+      <Name>Main</Name>
+      <Number>1</Number>
+      <ProgrammingLanguage>LAD</ProgrammingLanguage>
+    </AttributeList>
+    <ObjectList>
+      <SW.Blocks.CompileUnit ID=""1"" CompositionName=""CompileUnits"">
+        <AttributeList>
+          <ProgrammingLanguage>LAD</ProgrammingLanguage>
+          <NetworkSource>
+            <FlgNet xmlns=""http://www.siemens.com/automation/Openness/SW/NetworkSource/FlgNet/v4"">
+              <Parts>
+                <Access Scope=""GlobalVariable"" UId=""21""><Symbol><Component Name=""Temp1"" /></Symbol></Access>
+                <Access Scope=""GlobalVariable"" UId=""22""><Symbol><Component Name=""MB_1"" /></Symbol></Access>
+                <Access Scope=""GlobalVariable"" UId=""23""><Symbol><Component Name=""MB_2"" /></Symbol></Access>
+                <Part Name=""Move"" UId=""24""><TemplateValue Name=""Card"" Type=""Cardinality"">1</TemplateValue></Part>
+                <Part Name=""Move"" UId=""25""><TemplateValue Name=""Card"" Type=""Cardinality"">1</TemplateValue></Part>
+              </Parts>
+              <Wires>
+                <Wire UId=""30""><Powerrail /><NameCon UId=""24"" Name=""en"" /></Wire>
+                <Wire UId=""31""><IdentCon UId=""21"" /><NameCon UId=""24"" Name=""in"" /></Wire>
+                <Wire UId=""32""><NameCon UId=""24"" Name=""out1"" /><IdentCon UId=""22"" /></Wire>
+                <Wire UId=""33""><NameCon UId=""24"" Name=""eno"" /><NameCon UId=""25"" Name=""en"" /></Wire>
+                <Wire UId=""34""><IdentCon UId=""21"" /><NameCon UId=""25"" Name=""in"" /></Wire>
+                <Wire UId=""35""><NameCon UId=""25"" Name=""out1"" /><IdentCon UId=""23"" /></Wire>
+              </Wires>
+            </FlgNet>
+          </NetworkSource>
+        </AttributeList>
+      </SW.Blocks.CompileUnit>
+      <SW.Blocks.CompileUnit ID=""2"" CompositionName=""CompileUnits"">
+        <AttributeList>
+          <ProgrammingLanguage>LAD</ProgrammingLanguage>
+          <NetworkSource>
+            <FlgNet xmlns=""http://www.siemens.com/automation/Openness/SW/NetworkSource/FlgNet/v4"">
+              <Parts>
+                <Access Scope=""GlobalVariable"" UId=""21""><Symbol><Component Name=""AlwaysTRUE"" /></Symbol></Access>
+                <Access Scope=""LiteralConstant"" UId=""22""><Constant><ConstantType>Bool</ConstantType><ConstantValue>FALSE</ConstantValue></Constant></Access>
+                <Access Scope=""GlobalVariable"" UId=""23""><Symbol><Component Name=""DB_Modbus_Data"" /></Symbol></Access>
+                <Access Scope=""GlobalVariable"" UId=""24""><Symbol><Component Name=""DB_Error"" /><Component Name=""Status"" /></Symbol></Access>
+                <Part Name=""Contact"" UId=""25"" />
+                <Part Name=""MB_SERVER"" Version=""5.2"" UId=""26"">
+                  <Instance Scope=""GlobalVariable"" UId=""27""><Component Name=""MB_SERVER_DB"" /></Instance>
+                </Part>
+              </Parts>
+              <Wires>
+                <Wire UId=""30""><Powerrail /><NameCon UId=""25"" Name=""in"" /></Wire>
+                <Wire UId=""31""><IdentCon UId=""21"" /><NameCon UId=""25"" Name=""operand"" /></Wire>
+                <Wire UId=""32""><NameCon UId=""25"" Name=""out"" /><NameCon UId=""26"" Name=""en"" /></Wire>
+                <Wire UId=""33""><IdentCon UId=""22"" /><NameCon UId=""26"" Name=""DISCONNECT"" /></Wire>
+                <Wire UId=""34""><IdentCon UId=""23"" /><NameCon UId=""26"" Name=""MB_HOLD_REG"" /></Wire>
+                <Wire UId=""35""><NameCon UId=""26"" Name=""STATUS"" /><IdentCon UId=""24"" /></Wire>
+                <Wire UId=""36""><NameCon UId=""26"" Name=""ERROR"" /><OpenCon UId=""28"" /></Wire>
+              </Wires>
+            </FlgNet>
+          </NetworkSource>
+        </AttributeList>
+      </SW.Blocks.CompileUnit>
+    </ObjectList>
+  </SW.Blocks.OB>
+</Document>";
+
+            AiBlockSummary summary = SimaticMlAiSummarizer.SummarizeXml(xml);
+
+            // Network 1: Both ENO-chained MOVEs emitted cleanly without 'Move(24).eno' noise!
+            Assert.Equal(2, summary.Networks[0].Rungs.Count);
+            Assert.Equal("MOVE(Temp1 -> MB_1)", summary.Networks[0].Rungs[0]);
+            Assert.Equal("MOVE(Temp1 -> MB_2)", summary.Networks[0].Rungs[1]);
+
+            // Network 2: MB_SERVER formatted with its real Instance DB and actual pins, zero '?' or 'in1:='!
+            string mbRung = summary.Networks[1].Rungs.Single();
+            Assert.DoesNotContain("?", mbRung);
+            Assert.DoesNotContain("in1:=", mbRung);
+            Assert.Contains("MB_SERVER(MB_SERVER_DB)", mbRung);
+            Assert.Contains("DISCONNECT:=FALSE", mbRung);
+            Assert.Contains("MB_HOLD_REG:=DB_Modbus_Data", mbRung);
+            Assert.Contains("STATUS=>DB_Error.Status", mbRung);
+            Assert.Contains("ERROR=>OPEN", mbRung);
+        }
+
+    }
+}

@@ -224,7 +224,6 @@ namespace TiaGen.Core.Tests
             var ob = doc.Root.Element("SW.Blocks.OB");
             Assert.NotNull(ob);
             Assert.Equal("ProgramCycle", ob.Element("AttributeList")?.Element("SecondaryType")?.Value);
-            Assert.Equal("1", ob.Element("AttributeList")?.Element("Number")?.Value);
             Assert.Single(doc.Descendants(NsFlgNet + "Call"));
             Assert.Single(doc.Descendants(NsFlgNet + "OpenCon"));
             Assert.Single(doc.Descendants(NsFlgNet + "Powerrail"));

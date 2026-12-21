@@ -9,7 +9,7 @@ namespace TiaGen.Core.Schema
             return new Dictionary<string, object>
             {
                 ["tool"] = "tiagen",
-                ["version"] = "0.4.0",
+                ["version"] = "0.5.0",
                 ["targetTiaPortal"] = "V17 (net48 host, forward-compatible via Registry lookup)",
                 ["commands"] = new[]
                 {
@@ -22,6 +22,8 @@ namespace TiaGen.Core.Schema
                     "verify",
                     "inspect",
                     "inspect-library",
+                    "topology",
+                    "export",
                     "compile-lad",
                     "export-blocks"
                 },
@@ -35,14 +37,16 @@ namespace TiaGen.Core.Schema
                     "PlcTagTables + PlcTags + PlcUserConstants",
                     "ExternalSources (.udt/.scl/.db/.awl) -> GenerateBlocksFromSource into subgroups (V17)",
                     "LAD / SimaticML XML (.lad.json compiler + .xml Blocks.Import / Blocks.Export, FlgNet/v4 + Interface/v5)",
+                    "Project topology discovery (DeviceGroups, Subnets, PROFINET IoSystems, PLC/HMI/VFD/IO role classification)",
+                    "Selective multi-device export (--device/--group/--plc/--hmi/--vfd/--block-group/--block, --compile-before-export, --format raw|ai|both) with SimaticML -> AI LAD/SCL summarizer",
                     "CreateInstanceDB + direct DB StartValue override (V17)",
                     "ICompilable.Compile() recursive diagnostics"
                 },
                 ["roadmap"] = new[]
                 {
-                    "v0.5.0: PROFINET IoSystem topology & CAx/AutomationML (.aml) hardware import/export",
-                    "v0.6.0: HMI Classic (XML/SiVArc) & WinCC Unified (HmiSoftware API)",
-                    "v0.7.0: Technology Objects (PID_Compact, Motion Control) & FBD extensions"
+                    "v0.5.1: Dedicated HMI (WinCC Advanced/Unified) & VFD (SINAMICS Startdrive) detail exporters",
+                    "v0.6.0: PROFINET IoSystem generation & CAx/AutomationML (.aml) hardware import/export",
+                    "v0.7.0: Extended LAD/FBD instruction set (CTU/SR/Math) & Technology Objects generation"
                 }
             };
         }

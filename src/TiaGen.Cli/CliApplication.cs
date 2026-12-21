@@ -1,16 +1,19 @@
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Reflection;
 using System.Text;
 using Newtonsoft.Json;
+using TiaGen.Core.Export;
 using TiaGen.Core.Lad;
 using TiaGen.Core.Manifest;
 using TiaGen.Core.Planning;
 using TiaGen.Core.Reporting;
 using TiaGen.Core.Schema;
 using TiaGen.Openness.Executors;
+using TiaGen.Openness.Export;
 using TiaGen.Openness.Inspection;
 using TiaGen.Openness.Runtime;
 
@@ -67,6 +70,12 @@ namespace TiaGen.Cli
                         break;
                     case "inspect-library":
                         result = HandleInspectLibrary(args);
+                        break;
+                    case "topology":
+                        result = HandleTopology(args);
+                        break;
+                    case "export":
+                        result = HandleExport(args);
                         break;
                     case "compile-lad":
                         result = HandleCompileLad(args, tiaMajorVersion);
@@ -140,7 +149,7 @@ namespace TiaGen.Cli
 
         private static ToolResult HandlePlan(string[] args)
         {
-            string manifestPath = args.Skip(1).FirstOrDefault(a => !a.StartsWith("-"))
+            string manifestPath = GetPositionalArg(args, 1)
                 ?? throw new ArgumentException("Usage: tiagen plan <manifest.json> [-o <outDir>] [--json]");
 
             var manifest = ManifestLoader.LoadFromFile(manifestPath, out string manifestDir);
@@ -170,7 +179,7 @@ namespace TiaGen.Cli
 
         private static ToolResult HandleBuild(string[] args)
         {
-            string manifestPath = args.Skip(1).FirstOrDefault(a => !a.StartsWith("-"))
+            string manifestPath = GetPositionalArg(args, 1)
                 ?? throw new ArgumentException("Usage: tiagen build <manifest.json> [--ui] [--attach] [--json]");
 
             var manifest = ManifestLoader.LoadFromFile(manifestPath, out string manifestDir);
@@ -193,7 +202,7 @@ namespace TiaGen.Cli
 
         private static ToolResult HandleVerify(string[] args)
         {
-            string projectPath = args.Skip(1).FirstOrDefault(a => !a.StartsWith("-"))
+            string projectPath = GetPositionalArg(args, 1)
                 ?? throw new ArgumentException("Usage: tiagen verify <project.ap17> [--attach] [--json]");
 
             return new ProjectInspector().Verify(projectPath, HasFlag(args, "--attach"));
@@ -201,7 +210,7 @@ namespace TiaGen.Cli
 
         private static ToolResult HandleInspect(string[] args)
         {
-            string projectPath = args.Skip(1).FirstOrDefault(a => !a.StartsWith("-"))
+            string projectPath = GetPositionalArg(args, 1)
                 ?? throw new ArgumentException("Usage: tiagen inspect <project.ap17> [--attach] [--json]");
 
             return new ProjectInspector().Inspect(projectPath, HasFlag(args, "--attach"));
@@ -209,15 +218,69 @@ namespace TiaGen.Cli
 
         private static ToolResult HandleInspectLibrary(string[] args)
         {
-            string libraryPath = args.Skip(1).FirstOrDefault(a => !a.StartsWith("-"))
+            string libraryPath = GetPositionalArg(args, 1)
                 ?? throw new ArgumentException("Usage: tiagen inspect-library <library.al17> [--attach] [--json]");
 
             return new LibraryInspector().InspectLibrary(libraryPath, HasFlag(args, "--attach"));
         }
 
+        private static ToolResult HandleTopology(string[] args)
+        {
+            string projectPath = GetPositionalArg(args, 1)
+                ?? throw new ArgumentException("Usage: tiagen topology <project.ap17> [--depth summary|tree] [--attach] [--json]");
+
+            string depthRaw = GetOption(args, "--depth") ?? "summary";
+            if (!Enum.TryParse(depthRaw, ignoreCase: true, out TopologyDepth depth))
+                throw new ArgumentException($"Invalid --depth '{depthRaw}'. Allowed: summary, tree.");
+
+            return new ProjectTopologyService().GetTopology(projectPath, depth, HasFlag(args, "--attach"));
+        }
+
+        private static ToolResult HandleExport(string[] args)
+        {
+            string projectPath = GetPositionalArg(args, 1)
+                ?? throw new ArgumentException("Usage: tiagen export <project.ap17> -o <outDir> [--device <pat>] [--group <pat>] [--plc|--hmi|--vfd|--io] [--all|--hardware|--plc-tags|--plc-types|--program-blocks|--technology-objects] [--block-group <pat>] [--block <pat>] [--compile-before-export] [--format raw|ai|both] [--attach] [--json]");
+
+            string outDir = GetOption(args, "-o") ?? GetOption(args, "--out")
+                ?? Path.Combine(Environment.CurrentDirectory, "tiagen-export");
+
+            string formatRaw = GetOption(args, "--format") ?? "both";
+            if (!Enum.TryParse(formatRaw, ignoreCase: true, out ExportFormat format))
+                throw new ArgumentException($"Invalid --format '{formatRaw}'. Allowed: raw, ai, both.");
+
+            var roles = new List<string>();
+            if (HasFlag(args, "--plc")) roles.Add("PLC");
+            if (HasFlag(args, "--hmi")) roles.Add("HMI");
+            if (HasFlag(args, "--vfd")) roles.Add("VFD");
+            if (HasFlag(args, "--io")) roles.Add("IO");
+
+            var req = new ExportRequest
+            {
+                ProjectPath = projectPath,
+                OutputDirectory = outDir,
+                AttachRunning = HasFlag(args, "--attach"),
+                Format = format,
+                DevicePatterns = ExportSelector.SplitPatterns(GetOptions(args, "--device")),
+                GroupPatterns = ExportSelector.SplitPatterns(GetOptions(args, "--group")),
+                Roles = roles,
+                AllScopes = HasFlag(args, "--all"),
+                ExportHardware = HasFlag(args, "--hardware"),
+                ExportPlcTags = HasFlag(args, "--plc-tags"),
+                ExportPlcTypes = HasFlag(args, "--plc-types"),
+                ExportProgramBlocks = HasFlag(args, "--program-blocks"),
+                ExportTechnologyObjects = HasFlag(args, "--technology-objects"),
+                BlockGroupPatterns = ExportSelector.SplitPatterns(GetOptions(args, "--block-group")),
+                BlockPatterns = ExportSelector.SplitPatterns(GetOptions(args, "--block")),
+                IncludeSystemBlocks = HasFlag(args, "--include-system-blocks"),
+                CompileBeforeExport = HasFlag(args, "--compile-before-export")
+            };
+
+            return new ProjectExporter().Export(req);
+        }
+
         private static ToolResult HandleCompileLad(string[] args, int tiaMajorVersion)
         {
-            string ladPath = args.Skip(1).FirstOrDefault(a => !a.StartsWith("-"))
+            string ladPath = GetPositionalArg(args, 1)
                 ?? throw new ArgumentException("Usage: tiagen compile-lad <block.lad.json> [-o <out.xml>] [--json]");
 
             string absIn = Path.GetFullPath(ladPath);
@@ -255,7 +318,7 @@ namespace TiaGen.Cli
 
         private static ToolResult HandleExportBlocks(string[] args)
         {
-            string projectPath = args.Skip(1).FirstOrDefault(a => !a.StartsWith("-"))
+            string projectPath = GetPositionalArg(args, 1)
                 ?? throw new ArgumentException("Usage: tiagen export-blocks <project.ap17> -o <outDir> [--attach] [--json]");
 
             string outDir = GetOption(args, "-o") ?? GetOption(args, "--out") ?? Path.Combine(Environment.CurrentDirectory, "exported-blocks");
@@ -271,6 +334,17 @@ namespace TiaGen.Cli
             }
 
             Console.WriteLine($"[{result.Command}] {(result.Ok ? "OK" : "FAILED")} ({result.DurationMs} ms)");
+
+            if (result.Ok && result.Data.TryGetValue("topology", out object topoObj) && topoObj is ProjectTopologyReport topo)
+            {
+                PrintTopologyHuman(topo);
+            }
+            else if (result.Ok && result.Data.TryGetValue("index", out object idxObj) && idxObj is ExportIndexReport idx)
+            {
+                Console.WriteLine($"  Project: {idx.ProjectName} | Format: {idx.Format} | Scopes: {string.Join(", ", idx.Scopes)}");
+                Console.WriteLine($"  Matched devices: {idx.Stats.MatchedDevices} | TagTables: {idx.Stats.ExportedTagTables} ({idx.Stats.ExportedTags} tags) | Types: {idx.Stats.ExportedTypes} | Blocks: {idx.Stats.ExportedBlocks} | TOs: {idx.Stats.ExportedTechnologyObjects} | Skipped: {idx.Stats.SkippedCount}");
+            }
+
             foreach (var d in result.Diagnostics)
             {
                 Console.WriteLine($"  [{d.Severity}] {d.Code}: {d.Message}");
@@ -285,6 +359,45 @@ namespace TiaGen.Cli
                 Console.WriteLine($"  Artifact: {art}");
         }
 
+        private static void PrintTopologyHuman(ProjectTopologyReport topo)
+        {
+            Console.WriteLine($"  Project: {topo.ProjectName} (Depth: {topo.Depth})");
+            if (topo.Subnets.Count > 0)
+            {
+                Console.WriteLine("  Subnets:");
+                foreach (var s in topo.Subnets)
+                    Console.WriteLine($"    - {s.Name} ({s.Type})");
+            }
+            if (topo.IoSystems.Count > 0)
+            {
+                Console.WriteLine("  PROFINET IO-Systems:");
+                foreach (var io in topo.IoSystems)
+                    Console.WriteLine($"    - {io.Name} [Controller: {io.ControllerDevice ?? "?"}] -> IO-Devices: {string.Join(", ", io.IoDevices)}");
+            }
+            Console.WriteLine($"  Devices ({topo.Devices.Count}):");
+            foreach (var d in topo.Devices)
+            {
+                string grp = string.IsNullOrEmpty(d.Group) ? "" : $" [Group: {d.Group}]";
+                string ip = string.IsNullOrEmpty(d.Ip) ? "" : $" IP={d.Ip}";
+                string ctrl = string.IsNullOrEmpty(d.IoController) ? "" : $" IO-Controller={d.IoController}";
+                Console.WriteLine($"    - [{d.Role}] {d.Name}{grp}{ip}{ctrl}");
+                if (d.Plc != null)
+                {
+                    Console.WriteLine($"        PLC: {d.Plc.TotalBlocks} blocks, {d.Plc.TotalTypes} UDTs, {d.Plc.TotalTagTables} tag tables ({d.Plc.TotalTags} tags), {d.Plc.TechnologyObjectsCount} TOs");
+                    foreach (var bg in d.Plc.BlockGroups)
+                        Console.WriteLine($"          BlockGroup: {bg.Path} ({bg.Count})");
+                }
+                else if (d.Hmi != null)
+                {
+                    Console.WriteLine($"        HMI ({d.Hmi.RuntimeType}): screens={d.Hmi.ScreensCount?.ToString() ?? "?"}, tagTables={d.Hmi.TagTablesCount?.ToString() ?? "?"}, connections={d.Hmi.ConnectionsCount?.ToString() ?? "?"}");
+                }
+                else if (d.Vfd != null)
+                {
+                    Console.WriteLine($"        VFD: {d.Vfd.DriveObjectsCount} drive objects");
+                }
+            }
+        }
+
         private static bool HasFlag(string[] args, string flag) =>
             args.Any(a => string.Equals(a, flag, StringComparison.OrdinalIgnoreCase));
 
@@ -296,9 +409,49 @@ namespace TiaGen.Cli
             return null;
         }
 
+        private static List<string> GetOptions(string[] args, string name)
+        {
+            var values = new List<string>();
+            for (int i = 0; i < args.Length - 1; i++)
+                if (string.Equals(args[i], name, StringComparison.OrdinalIgnoreCase))
+                    values.Add(args[i + 1]);
+            return values;
+        }
+
+        /// <summary>
+        /// Returns the first non-option positional argument starting at startIndex, skipping option values.
+        /// </summary>
+        private static string GetPositionalArg(string[] args, int startIndex)
+        {
+            var valueOptions = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+            {
+                "-o", "--out", "--tia", "--depth", "--format", "--device", "--group", "--block-group", "--block"
+            };
+
+            var positionals = new List<string>();
+            for (int i = startIndex; i < args.Length; i++)
+            {
+                if (valueOptions.Contains(args[i]))
+                {
+                    i++;
+                    continue;
+                }
+                if (!args[i].StartsWith("-"))
+                    positionals.Add(args[i]);
+            }
+
+            if (positionals.Count > 1)
+            {
+                throw new ArgumentException(
+                    $"Unexpected extra argument '{positionals[1]}'. If your file path contains spaces, wrap it in quotes (e.g. 'D:\\Path With Spaces\\Project.ap17').");
+            }
+
+            return positionals.Count == 1 ? positionals[0] : null;
+        }
+
         private static void PrintHelp()
         {
-            Console.WriteLine("tiagen — TIA Portal V17 Project Generator (Openness Host)");
+            Console.WriteLine("tiagen — TIA Portal V17 Project Generator & AI Context Exporter (Openness Host)");
             Console.WriteLine("Commands:");
             Console.WriteLine("  doctor [--tia 17] [--json]");
             Console.WriteLine("  setup whitelist [--tia 17]");
@@ -309,6 +462,10 @@ namespace TiaGen.Cli
             Console.WriteLine("  verify <project.ap17> [--attach] [--json]");
             Console.WriteLine("  inspect <project.ap17> [--attach] [--json]");
             Console.WriteLine("  inspect-library <library.al17> [--attach] [--json]");
+            Console.WriteLine("  topology <project.ap17> [--depth summary|tree] [--attach] [--json]");
+            Console.WriteLine("  export <project.ap17> -o <outDir> [filters] [scopes] [--compile-before-export] [--format raw|ai|both] [--attach] [--json]");
+            Console.WriteLine("      Filters: --device <pat>  --group <pat>  --plc  --hmi  --vfd  --io  --block-group <pat>  --block <pat>");
+            Console.WriteLine("      Scopes:  --all  --hardware  --plc-tags  --plc-types  --program-blocks  --technology-objects  --include-system-blocks  --compile-before-export");
             Console.WriteLine("  compile-lad <block.lad.json> [-o <out.xml>] [--json]");
             Console.WriteLine("  export-blocks <project.ap17> -o <outDir> [--attach] [--json]");
         }

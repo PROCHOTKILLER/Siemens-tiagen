@@ -8,6 +8,7 @@ using Siemens.Engineering.SW;
 using Siemens.Engineering.SW.Blocks;
 using Siemens.Engineering.SW.Tags;
 using Siemens.Engineering.SW.Types;
+using TiaGen.Core.Export;
 using TiaGen.Core.Reporting;
 using TiaGen.Openness.Executors;
 using TiaGen.Openness.Session;
@@ -20,6 +21,18 @@ namespace TiaGen.Openness.Inspection
         {
             var result = new ToolResult { Command = "inspect", Ok = false };
             string absPath = Path.GetFullPath(projectPath);
+            if (!File.Exists(absPath))
+            {
+                result.Diagnostics.Add(new DiagnosticIssue
+                {
+                    Code = "FILE_NOT_FOUND",
+                    Severity = DiagnosticSeverity.Error,
+                    Message = $"TIA project file not found: '{absPath}'. (If the path contains spaces, wrap it in quotes.)",
+                    Path = absPath
+                });
+                result.ExitCode = 1;
+                return result;
+            }
 
             using (var session = attachRunning ? TiaSession.AttachFirstRunning() : TiaSession.StartNew(false))
             {
@@ -27,15 +40,19 @@ namespace TiaGen.Openness.Inspection
                 try
                 {
                     project = session.Portal.Projects.OpenWithUpgrade(new FileInfo(absPath));
+                    TopologySnapshot snap = ProjectTopologyService.AnalyzeProject(project, TopologyDepth.Summary);
                     var devicesList = new List<Dictionary<string, object>>();
 
-                    foreach (Device device in project.Devices)
+                    foreach (var disc in snap.Devices)
                     {
                         var devObj = new Dictionary<string, object>
                         {
-                            ["name"] = device.Name,
-                            ["typeIdentifier"] = device.TypeIdentifier,
-                            ["items"] = InspectItems(device)
+                            ["name"] = disc.Device.Name,
+                            ["group"] = disc.GroupPath,
+                            ["role"] = disc.Info.Role,
+                            ["ip"] = disc.Info.Ip,
+                            ["typeIdentifier"] = disc.Device.TypeIdentifier,
+                            ["items"] = InspectItems(disc.Device)
                         };
                         devicesList.Add(devObj);
                     }
@@ -65,6 +82,18 @@ namespace TiaGen.Openness.Inspection
         {
             var result = new ToolResult { Command = "verify", Ok = false };
             string absPath = Path.GetFullPath(projectPath);
+            if (!File.Exists(absPath))
+            {
+                result.Diagnostics.Add(new DiagnosticIssue
+                {
+                    Code = "FILE_NOT_FOUND",
+                    Severity = DiagnosticSeverity.Error,
+                    Message = $"TIA project file not found: '{absPath}'. (If the path contains spaces, wrap it in quotes.)",
+                    Path = absPath
+                });
+                result.ExitCode = 1;
+                return result;
+            }
 
             using (var session = attachRunning ? TiaSession.AttachFirstRunning() : TiaSession.StartNew(false))
             {
@@ -74,9 +103,9 @@ namespace TiaGen.Openness.Inspection
                     project = session.Portal.Projects.OpenWithUpgrade(new FileInfo(absPath));
                     var merged = new CompilerSummary { State = "Success" };
 
-                    foreach (Device dev in project.Devices)
+                    foreach (var disc in ProjectTopologyService.EnumerateAllDevices(project))
                     {
-                        CompilerSummary part = ProjectCompiler.Compile(dev);
+                        CompilerSummary part = ProjectCompiler.Compile(disc.Device);
                         if (part == null) continue;
                         merged.ErrorCount += part.ErrorCount;
                         merged.WarningCount += part.WarningCount;

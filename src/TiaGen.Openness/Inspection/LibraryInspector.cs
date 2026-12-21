@@ -17,6 +17,18 @@ namespace TiaGen.Openness.Inspection
         {
             var result = new ToolResult { Command = "inspect-library", Ok = false };
             string absPath = Path.GetFullPath(libraryPath);
+            if (!File.Exists(absPath))
+            {
+                result.Diagnostics.Add(new DiagnosticIssue
+                {
+                    Code = "FILE_NOT_FOUND",
+                    Severity = DiagnosticSeverity.Error,
+                    Message = $"TIA global library file not found: '{absPath}'. (If the path contains spaces, wrap it in quotes.)",
+                    Path = absPath
+                });
+                result.ExitCode = 1;
+                return result;
+            }
 
             using (var session = attachRunning ? TiaSession.AttachFirstRunning() : TiaSession.StartNew(false))
             {

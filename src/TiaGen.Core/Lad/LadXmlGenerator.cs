@@ -60,10 +60,9 @@ namespace TiaGen.Core.Lad
             attrList.Add(new XElement("Interface", BuildInterfaceSections(spec, langs)));
             attrList.Add(new XElement("MemoryLayout", spec.OptimizedAccess ? "Optimized" : "Standard"));
             attrList.Add(new XElement("Name", spec.Name));
-            int? effectiveNumber = (spec.Number.HasValue && spec.Number.Value > 0) ? spec.Number : (string.Equals(spec.BlockType, "OB", StringComparison.OrdinalIgnoreCase) ? (int?)(string.Equals(spec.SecondaryType, "Startup", StringComparison.OrdinalIgnoreCase) ? 100 : string.Equals(spec.SecondaryType, "CyclicInterrupt", StringComparison.OrdinalIgnoreCase) ? 30 : 1) : null);
-            if (effectiveNumber.HasValue)
+            if (!spec.AutoNumber && spec.Number.HasValue && spec.Number.Value > 0)
             {
-                attrList.Add(new XElement("Number", effectiveNumber.Value.ToString(CultureInfo.InvariantCulture)));
+                attrList.Add(new XElement("Number", spec.Number.Value.ToString(CultureInfo.InvariantCulture)));
             }
             attrList.Add(new XElement("ProgrammingLanguage", "LAD"));
             if (string.Equals(spec.BlockType, "OB", StringComparison.OrdinalIgnoreCase))

@@ -1,6 +1,6 @@
-# TiaGen — Generator projektów TIA Portal V17+ (`v0.4.0`)
+# TiaGen — Generator projektów TIA Portal V17+ (`v0.5.0`)
 
-Deterministyczny generator projektów Siemens **TIA Portal V17** oparty o manifesty JSON oraz oficjalne API **TIA Portal Openness** (`plan` → `build` → `verify` → `inspect` → `inspect-library` → `compile-lad` → `export-blocks`, ustrukturyzowany wynik JSON dla CLI, CI i agentów AI).
+Deterministyczny generator projektów Siemens **TIA Portal V17** oparty o manifesty JSON oraz oficjalne API **TIA Portal Openness** (`plan` → `build` → `verify` → `inspect` → `inspect-library` → `topology` → `export` → `compile-lad` → `export-blocks`, ustrukturyzowany wynik JSON dla CLI, CI i agentów AI).
 
 ## Architektura
 
@@ -50,13 +50,13 @@ et48	iagen.exe inspect D:\TiaBuilds\DemoZbiornik_V17\DemoZbiornik_V17.ap17 --jso
 et48	iagen.exe inspect-library D:\TiaLibraries\CompanyStd\CompanyStd.al17 --json
 ```
 
-## Obsługa Bibliotek Globalnych (`.al17`, od `v0.4.0`)
+## Obsługa Bibliotek Globalnych (`.al17`, od `v0.5.0`)
 
 1. Zadeklaruj biblioteki w sekcji `libraries` manifestu (lub użyj wbudowanego aliasu `"ProjectLibrary"` przy pracy z szablonem `.zap17`).
 2. Sprawdź dokładne ścieżki `MasterCopies` i wersje `Types` poleceniem `tiagen inspect-library <plik.al17> --json`.
 3. Importuj obiekty w `plc.libraryImports` (`Udt`, `TagTable`, `BlockGroup`, `Block`) lub całe stacje sprzętowe przez `hardware.devices[].fromMasterCopy` — wzór znajdziesz w `examples/demo-libraries/manifest.json`.
 
-## Obsługa programów LAD i SimaticML XML (od `v0.4.0`)
+## Obsługa programów LAD i SimaticML XML (od `v0.5.0`)
 
 TIA Portal Openness nie obsługuje LAD przez `ExternalSources`, dlatego `tiagen` wspiera dwie ścieżki oparte o **SimaticML XML** (`Interface/v5` + `FlgNet/v4`):
 
@@ -73,3 +73,25 @@ TIA Portal Openness nie obsługuje LAD przez `ExternalSources`, dlatego `tiagen`
 # Eksport wszystkich bloków PLC z istniejącego projektu .ap17 do SimaticML XML
 .\src\TiaGen.Cli\bin\Release\net48\tiagen.exe export-blocks D:\TiaBuilds\DemoConveyorLad_V17\DemoConveyorLad_V17.ap17 -o .tiagen\exported-lad --json
 ```
+
+## Topologia i selektywny eksport pod agentów AI (od `v0.5.0`)
+
+W projektach wielourządzeniowych (wiele PLC, HMI i falowników VFD w folderach `DeviceGroups`) praca z agentem AI przebiega dwuetapowo:
+
+1. **Rozpoznanie topologii (`topology`)** — listuje podsieci, systemy PROFINET `IoSystem` (relacje Controller ↔ IO-Device), wszystkie urządzenia z ich rolami (`PLC`, `HMI`, `VFD`, `IO`), folderami `DeviceGroups`, adresami IP i strukturą bloków/UDT/tagów:
+   ```powershell
+   .\src\TiaGen.Cli\bin\Release\net48\tiagen.exe topology D:\TiaBuilds\DemoMieszalnia_V17\DemoMieszalnia_V17.ap17 --depth summary
+   .\src\TiaGen.Cli\bin\Release\net48\tiagen.exe topology D:\TiaBuilds\DemoMieszalnia_V17\DemoMieszalnia_V17.ap17 --depth tree --json
+   ```
+
+2. **Selektywny eksport (`export`)** — w jednej sesji TIA Portal eksportuje wyłącznie wybrane urządzenia/foldery/bloki w formacie natywnym (`raw`), zwięzłym pod AI (`ai` — automatyczna rekonstrukcja sieci LAD i kodu SCL z SimaticML XML) lub obu jednocześnie (`both`):
+   ```powershell
+   # Pełny eksport projektu (index.json, hardware.json, plc-tags.json, types, blocks, technology-objects)
+   .\src\TiaGen.Cli\bin\Release\net48\tiagen.exe export D:\TiaBuilds\DemoConveyorLad_V17\DemoConveyorLad_V17.ap17 -o .tiagen\ctx-lad --all --format both --json
+
+   # Precyzyjny wycinek dla agenta AI (tylko 1 sterownik, tagi i 1 podgrupa bloków w lekkim formacie AI)
+   .\src\TiaGen.Cli\bin\Release\net48\tiagen.exe export D:\TiaBuilds\DemoMieszalnia_V17\DemoMieszalnia_V17.ap17 -o .tiagen\ctx-motors --device PLC_Mieszalnia_1 --plc-tags --plc-types --program-blocks --block-group "02_Equipment/Motors" --format ai --json
+   ```
+
+   # Eksport starszego/edytowanego projektu z kompilacją w pamięci (odblokowuje bloki oznaczone jako niespójne, bez nadpisywania pliku .ap17)
+   .\src\TiaGen.Cli\bin\Release\net48\tiagen.exe export "D:\Projekty\Linia.ap17" -o .tiagen\ctx-linia --all --compile-before-export --format ai --json
