@@ -7,6 +7,8 @@ using System.Reflection;
 using Siemens.Engineering;
 using Siemens.Engineering.HW;
 using Siemens.Engineering.HW.Features;
+using Siemens.Engineering.MC.Drives;
+using Siemens.Engineering.MC.Drives.DFI;
 using Siemens.Engineering.SW;
 using Siemens.Engineering.SW.Blocks;
 using Siemens.Engineering.SW.Tags;
@@ -25,6 +27,7 @@ namespace TiaGen.Openness.Inspection
         public DeviceTopologyInfo Info { get; set; }
         public PlcSoftware PlcSoftware { get; set; }
         public object HmiSoftware { get; set; }
+        public List<DriveObjectContainer> DriveContainers { get; set; } = new List<DriveObjectContainer>();
     }
 
     public sealed class TopologySnapshot
@@ -179,6 +182,7 @@ namespace TiaGen.Openness.Inspection
                 bool hasIoConnector = false;
                 bool hasDriveObject = false;
                 var driveObjectNames = new List<string>();
+                var telegramSummaries = new List<string>();
                 int pluggedModules = 0;
 
                 var parentMap = BuildDeviceItemParentMap(dev);
@@ -288,7 +292,7 @@ namespace TiaGen.Openness.Inspection
                     }
 
                     // Optional Startdrive DriveObjectContainer detection via reflection
-                    TryDetectDriveObjects(item, ref hasDriveObject, driveObjectNames);
+                    TryDetectDriveObjects(item, disc, ref hasDriveObject, driveObjectNames, telegramSummaries);
                 }
 
                 info.ModulesCount = pluggedModules;
@@ -300,14 +304,16 @@ namespace TiaGen.Openness.Inspection
                 }
                 else if (disc.HmiSoftware != null)
                 {
-                    info.Hmi = BuildHmiTopology(disc.HmiSoftware);
+                    info.Hmi = BuildHmiTopology(disc.HmiSoftware, depth);
                 }
                 else if (info.Role == "VFD")
                 {
                     info.Vfd = new VfdTopologySummary
                     {
                         DriveObjectsCount = driveObjectNames.Count,
-                        DriveObjects = driveObjectNames
+                        TelegramsCount = telegramSummaries.Count,
+                        DriveObjects = driveObjectNames,
+                        Telegrams = telegramSummaries
                     };
                 }
 
@@ -520,7 +526,7 @@ namespace TiaGen.Openness.Inspection
             }
         }
 
-        private static HmiTopologySummary BuildHmiTopology(object hmiSoftware)
+        private static HmiTopologySummary BuildHmiTopology(object hmiSoftware, TopologyDepth depth)
         {
             var info = new HmiTopologySummary
             {
@@ -531,15 +537,54 @@ namespace TiaGen.Openness.Inspection
             {
                 object screenFolder = hmiSoftware.GetType().GetProperty("ScreenFolder")?.GetValue(hmiSoftware, null);
                 if (screenFolder != null)
-                    info.ScreensCount = CountCollectionRecursive(screenFolder, "Screens", "Folders");
+                {
+                    var screens = CollectNamesRecursive(screenFolder, "Screens", "Folders");
+                    info.ScreensCount = screens.Count;
+                    if (depth == TopologyDepth.Tree) info.Screens = screens;
+                }
+
+                object tplFolder = hmiSoftware.GetType().GetProperty("ScreenTemplateFolder")?.GetValue(hmiSoftware, null);
+                if (tplFolder != null)
+                    info.TemplatesCount = CountCollectionRecursive(tplFolder, "ScreenTemplates", "Folders");
+
+                object popFolder = hmiSoftware.GetType().GetProperty("ScreenPopupFolder")?.GetValue(hmiSoftware, null);
+                if (popFolder != null)
+                    info.PopupsCount = CountCollectionRecursive(popFolder, "ScreenPopups", "Folders");
 
                 object tagFolder = hmiSoftware.GetType().GetProperty("TagFolder")?.GetValue(hmiSoftware, null);
                 if (tagFolder != null)
-                    info.TagTablesCount = CountCollectionRecursive(tagFolder, "TagTables", "Folders");
+                {
+                    var tables = CollectNamesRecursive(tagFolder, "TagTables", "Folders");
+                    object defTable = tagFolder.GetType().GetProperty("DefaultTagTable")?.GetValue(tagFolder, null);
+                    if (defTable != null)
+                    {
+                        string defName = defTable.GetType().GetProperty("Name")?.GetValue(defTable, null)?.ToString();
+                        if (!string.IsNullOrEmpty(defName) && !tables.Contains(defName, StringComparer.OrdinalIgnoreCase))
+                            tables.Insert(0, defName);
+                    }
+                    info.TagTablesCount = tables.Count;
+                    if (depth == TopologyDepth.Tree) info.TagTables = tables;
+                }
 
                 object connections = hmiSoftware.GetType().GetProperty("Connections")?.GetValue(hmiSoftware, null);
                 if (connections != null)
-                    info.ConnectionsCount = GetCount(connections);
+                {
+                    var connNames = CollectDirectNames(connections);
+                    info.ConnectionsCount = connNames.Count;
+                    if (depth == TopologyDepth.Tree) info.Connections = connNames;
+                }
+
+                object scriptFolder = hmiSoftware.GetType().GetProperty("VBScriptFolder")?.GetValue(hmiSoftware, null);
+                if (scriptFolder != null)
+                {
+                    var scripts = CollectNamesRecursive(scriptFolder, "VBScripts", "Folders");
+                    info.ScriptsCount = scripts.Count;
+                    if (depth == TopologyDepth.Tree) info.Scripts = scripts;
+                }
+
+                object textLists = hmiSoftware.GetType().GetProperty("TextLists")?.GetValue(hmiSoftware, null);
+                if (textLists != null)
+                    info.TextListsCount = GetCount(textLists);
             }
             catch
             {
@@ -549,36 +594,109 @@ namespace TiaGen.Openness.Inspection
             return info;
         }
 
-        private static void TryDetectDriveObjects(DeviceItem item, ref bool hasDriveObject, List<string> driveNames)
+        private static List<string> CollectDirectNames(object collection)
+        {
+            var names = new List<string>();
+            if (collection is IEnumerable en)
+            {
+                foreach (object obj in en)
+                {
+                    string n = obj?.GetType().GetProperty("Name")?.GetValue(obj, null)?.ToString();
+                    if (!string.IsNullOrEmpty(n))
+                        names.Add(n);
+                }
+            }
+            return names;
+        }
+
+        private static List<string> CollectNamesRecursive(object folder, string itemsProp, string subFoldersProp, string prefix = "")
+        {
+            var list = new List<string>();
+            var items = folder.GetType().GetProperty(itemsProp)?.GetValue(folder, null) as IEnumerable;
+            if (items != null)
+            {
+                foreach (object item in items)
+                {
+                    string n = item?.GetType().GetProperty("Name")?.GetValue(item, null)?.ToString();
+                    if (!string.IsNullOrEmpty(n))
+                        list.Add(string.IsNullOrEmpty(prefix) ? n : $"{prefix}/{n}");
+                }
+            }
+
+            var subs = folder.GetType().GetProperty(subFoldersProp)?.GetValue(folder, null) as IEnumerable;
+            if (subs != null)
+            {
+                foreach (object sub in subs)
+                {
+                    string subName = sub?.GetType().GetProperty("Name")?.GetValue(sub, null)?.ToString() ?? "Folder";
+                    string next = string.IsNullOrEmpty(prefix) ? subName : $"{prefix}/{subName}";
+                    list.AddRange(CollectNamesRecursive(sub, itemsProp, subFoldersProp, next));
+                }
+            }
+            return list;
+        }
+
+        private static void TryDetectDriveObjects(
+            DeviceItem item,
+            DiscoveredDevice disc,
+            ref bool hasDriveObject,
+            List<string> driveNames,
+            List<string> telegramSummaries)
         {
             try
             {
-                // Probe Startdrive DriveObjectContainer without hard assembly coupling
-                Type containerType = typeof(DeviceItem).Assembly.GetType("Siemens.Engineering.MC.Drives.DriveObjectContainer");
-                if (containerType == null) return;
-
-                MethodInfo getService = typeof(IEngineeringServiceProvider).GetMethod("GetService");
-                if (getService == null) return;
-
-                object container = getService.MakeGenericMethod(containerType).Invoke(item, null);
+                DriveObjectContainer container = item.GetService<DriveObjectContainer>();
                 if (container == null) return;
 
                 hasDriveObject = true;
-                var driveObjects = container.GetType().GetProperty("DriveObjects")?.GetValue(container, null) as IEnumerable;
-                if (driveObjects != null)
+                disc.DriveContainers.Add(container);
+
+                int idx = driveNames.Count + 1;
+                foreach (DriveObject drv in container.DriveObjects)
                 {
-                    foreach (object drv in driveObjects)
+                    string drvName = ResolveDriveObjectName(drv, item.Name, idx++);
+                    driveNames.Add(drvName);
+
+                    try
                     {
-                        string name = drv.GetType().GetProperty("Name")?.GetValue(drv, null)?.ToString();
-                        if (!string.IsNullOrEmpty(name))
-                            driveNames.Add(name);
+                        foreach (Telegram tg in drv.Telegrams)
+                        {
+                            telegramSummaries.Add($"{drvName}: #{tg.TelegramNumber} ({tg.Type})");
+                        }
+                    }
+                    catch
+                    {
+                        // Ignore optional telegram access errors
                     }
                 }
             }
             catch
             {
-                // Startdrive option not installed or item has no drive service
+                // Startdrive option not installed or item has no DriveObjectContainer service
             }
+        }
+
+        public static string ResolveDriveObjectName(DriveObject drv, string fallbackOwnerName, int index)
+        {
+            string attrName = TryGetAttributeString(drv, "Name");
+            if (!string.IsNullOrWhiteSpace(attrName))
+                return attrName;
+
+            try
+            {
+                DriveFunctionInterface dfi = drv.GetService<DriveFunctionInterface>();
+                string typeName = dfi?.DriveObjectFunctions?.DriveObjectTypeHandler?.CurrentDriveObjectType?.Name;
+                if (!string.IsNullOrWhiteSpace(typeName))
+                    return !string.IsNullOrWhiteSpace(fallbackOwnerName) ? $"{fallbackOwnerName} ({typeName})" : typeName;
+            }
+            catch
+            {
+                // Ignore if DFI service is unavailable
+            }
+
+            return !string.IsNullOrWhiteSpace(fallbackOwnerName)
+                ? $"{fallbackOwnerName}_DO{index}"
+                : $"DriveObject_{index}";
         }
 
         public static List<string> EnumerateTechnologyObjectNames(PlcSoftware plc)

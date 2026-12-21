@@ -153,9 +153,13 @@ namespace TiaGen.Openness.Export
                                 ExportTechnologyObjects(disc, plcRootAbs, plcRootRel, needRaw, needAi, devEntry, index, result);
                             }
                         }
-                        else if (disc.Info.Role == "HMI" || disc.Info.Role == "VFD")
+                        else if (disc.HmiSoftware != null)
                         {
-                            devEntry.Notes.Add($"Device role '{disc.Info.Role}' included in hardware topology; dedicated HMI/VFD detail exporters are planned for v0.5.1.");
+                            HmiAndDriveExporters.ExportHmiDevice(disc, request, absOut, needRaw, needAi, devEntry, index, result);
+                        }
+                        else if (disc.Info.Role == "VFD" || disc.DriveContainers.Count > 0)
+                        {
+                            HmiAndDriveExporters.ExportVfdDevice(disc, request, absOut, devEntry, index, result);
                         }
 
                         index.Devices.Add(devEntry);

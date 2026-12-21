@@ -9,7 +9,7 @@ namespace TiaGen.Core.Schema
             return new Dictionary<string, object>
             {
                 ["tool"] = "tiagen",
-                ["version"] = "0.5.0",
+                ["version"] = "0.5.1",
                 ["targetTiaPortal"] = "V17 (net48 host, forward-compatible via Registry lookup)",
                 ["commands"] = new[]
                 {
@@ -40,11 +40,13 @@ namespace TiaGen.Core.Schema
                     "Project topology discovery (DeviceGroups, Subnets, PROFINET IoSystems, PLC/HMI/VFD/IO role classification)",
                     "Selective multi-device export (--device/--group/--plc/--hmi/--vfd/--block-group/--block, --compile-before-export, --format raw|ai|both) with SimaticML -> AI LAD/SCL summarizer",
                     "CreateInstanceDB + direct DB StartValue override (V17)",
+                    "WinCC Comfort/Advanced HMI export (--hmi-tags/--hmi-connections/--hmi-screens/--hmi-scripts/--hmi-textlists) with AI summarizer",
+                    "SINAMICS Startdrive VFD export (--drive-params: DriveObjects, Telegrams, IO addresses & parameters)",
                     "ICompilable.Compile() recursive diagnostics"
                 },
                 ["roadmap"] = new[]
                 {
-                    "v0.5.1: Dedicated HMI (WinCC Advanced/Unified) & VFD (SINAMICS Startdrive) detail exporters",
+                    "v0.6.0: WinCC Unified (HmiSoftware) export & PROFINET IoSystem / CAx (.aml) project generation",
                     "v0.6.0: PROFINET IoSystem generation & CAx/AutomationML (.aml) hardware import/export",
                     "v0.7.0: Extended LAD/FBD instruction set (CTU/SR/Math) & Technology Objects generation"
                 }

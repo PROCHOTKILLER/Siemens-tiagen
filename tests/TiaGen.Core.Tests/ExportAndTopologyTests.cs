@@ -63,7 +63,7 @@ namespace TiaGen.Core.Tests
             Assert.True(req.ExportPlcTypes);
             Assert.True(req.ExportProgramBlocks);
             Assert.True(req.ExportTechnologyObjects);
-            Assert.Equal(5, ExportSelector.GetActiveScopeNames(req).Count);
+            Assert.Equal(11, ExportSelector.GetActiveScopeNames(req).Count);
         }
 
         [Fact]
@@ -419,6 +419,220 @@ namespace TiaGen.Core.Tests
             Assert.Contains("MB_HOLD_REG:=DB_Modbus_Data", mbRung);
             Assert.Contains("STATUS=>DB_Error.Status", mbRung);
             Assert.Contains("ERROR=>OPEN", mbRung);
+        }
+
+
+        [Fact]
+        public void Summarizer_Reconstructs_Scl_Instruction_Calls_And_Array_Indexing()
+        {
+            string xml = @"<?xml version=""1.0"" encoding=""utf-8""?>
+<Document>
+  <Engineering version=""V17"" />
+  <SW.Blocks.FB ID=""0"">
+    <AttributeList>
+      <Name>Date_TO_String</Name>
+      <Number>5</Number>
+      <ProgrammingLanguage>SCL</ProgrammingLanguage>
+    </AttributeList>
+    <ObjectList>
+      <SW.Blocks.CompileUnit ID=""1"" CompositionName=""CompileUnits"">
+        <AttributeList>
+          <ProgrammingLanguage>SCL</ProgrammingLanguage>
+          <NetworkSource>
+            <StructuredText xmlns=""http://www.siemens.com/automation/Openness/SW/NetworkSource/StructuredText/v3"">
+              <Access Scope=""LocalVariable""><Symbol><Component Name=""DTL"" /></Symbol></Access>
+              <Blank Num=""1"" /><Token Text="":="" /><Blank Num=""1"" />
+              <Access Scope=""Call"">
+                <Instruction Name=""DT_TO_DTL"">
+                  <Token Text=""("" />
+                  <NamelessParameter>
+                    <Access Scope=""LocalVariable""><Symbol><Component Name=""Data"" /></Symbol></Access>
+                  </NamelessParameter>
+                  <Token Text="")"" />
+                </Instruction>
+              </Access>
+              <Token Text="";"" /><NewLine Num=""1"" />
+              <Access Scope=""LocalVariable"">
+                <Symbol>
+                  <Component Name=""Tablica_in"">
+                    <Token Text=""["" />
+                    <Access Scope=""LiteralConstant""><Constant><ConstantValue>20</ConstantValue></Constant></Access>
+                    <Token Text=""]"" />
+                  </Component>
+                </Symbol>
+              </Access>
+              <Blank Num=""1"" /><Token Text="":="" /><Blank Num=""1"" />
+              <Access Scope=""LocalVariable"">
+                <Symbol>
+                  <Component Name=""Tablica_in"">
+                    <Token Text=""["" />
+                    <Access Scope=""LocalVariable""><Symbol><Component Name=""licznik"" /></Symbol></Access>
+                    <Token Text=""]"" />
+                  </Component>
+                </Symbol>
+              </Access>
+              <Token Text="";"" />
+            </StructuredText>
+          </NetworkSource>
+        </AttributeList>
+      </SW.Blocks.CompileUnit>
+    </ObjectList>
+  </SW.Blocks.FB>
+</Document>";
+
+            AiBlockSummary summary = SimaticMlAiSummarizer.SummarizeXml(xml);
+            string code = summary.Networks[0].SclCode;
+
+            Assert.DoesNotContain("?", code);
+            Assert.Contains("#DTL := DT_TO_DTL(#Data);", code);
+            Assert.Contains("#Tablica_in[20] := #Tablica_in[#licznik];", code);
+        }
+
+        [Fact]
+        public void Summarizer_Handles_GlobalConstant_BitSlice_And_Ctu_Q_Flow()
+        {
+            string xml = @"<?xml version=""1.0"" encoding=""utf-8""?>
+<Document>
+  <Engineering version=""V17"" />
+  <SW.Blocks.FC ID=""0"">
+    <AttributeList>
+      <Name>FC_VfdAndAlarms</Name>
+      <Number>5</Number>
+      <ProgrammingLanguage>LAD</ProgrammingLanguage>
+    </AttributeList>
+    <ObjectList>
+      <SW.Blocks.CompileUnit ID=""1"" CompositionName=""CompileUnits"">
+        <AttributeList>
+          <ProgrammingLanguage>LAD</ProgrammingLanguage>
+          <NetworkSource>
+            <FlgNet xmlns=""http://www.siemens.com/automation/Openness/SW/NetworkSource/FlgNet/v4"">
+              <Parts>
+                <Access Scope=""GlobalVariable"" UId=""21""><Symbol><Component Name=""Clock_1Hz"" /></Symbol></Access>
+                <Access Scope=""LiteralConstant"" UId=""22""><Constant><ConstantType>Int</ConstantType><ConstantValue>60</ConstantValue></Constant></Access>
+                <Access Scope=""GlobalVariable"" UId=""23""><Symbol><Component Name=""DB1"" /><Component Name=""Sec"" /></Symbol></Access>
+                <Access Scope=""LocalVariable"" UId=""24""><Symbol><Component Name=""Alarm_pomp"" SliceAccessModifier=""x0"" /></Symbol></Access>
+                <Access Scope=""GlobalConstant"" UId=""25""><Constant Name=""Suszarnia_10_VFD1~PROFINET_interface~Standard_telegram_1"" /></Access>
+                <Part Name=""Contact"" UId=""30"" />
+                <Part Name=""CTU"" Version=""1.0"" UId=""31"">
+                  <Instance Scope=""GlobalVariable"" UId=""32""><Component Name=""Licznik_sekund"" /></Instance>
+                </Part>
+                <Part Name=""Coil"" UId=""33"" />
+                <Part Name=""SinaSpeed"" Version=""1.0"" UId=""34"">
+                  <Instance Scope=""GlobalVariable"" UId=""35""><Component Name=""SinaSpeed_DB_13"" /></Instance>
+                </Part>
+              </Parts>
+              <Wires>
+                <Wire UId=""40""><Powerrail /><NameCon UId=""30"" Name=""in"" /><NameCon UId=""34"" Name=""en"" /></Wire>
+                <Wire UId=""41""><IdentCon UId=""21"" /><NameCon UId=""30"" Name=""operand"" /></Wire>
+                <Wire UId=""42""><NameCon UId=""30"" Name=""out"" /><NameCon UId=""31"" Name=""CU"" /></Wire>
+                <Wire UId=""43""><IdentCon UId=""22"" /><NameCon UId=""31"" Name=""PV"" /></Wire>
+                <Wire UId=""44""><NameCon UId=""31"" Name=""CV"" /><IdentCon UId=""23"" /></Wire>
+                <Wire UId=""45""><NameCon UId=""31"" Name=""Q"" /><NameCon UId=""33"" Name=""in"" /></Wire>
+                <Wire UId=""46""><IdentCon UId=""24"" /><NameCon UId=""33"" Name=""operand"" /></Wire>
+                <Wire UId=""47""><IdentCon UId=""25"" /><NameCon UId=""34"" Name=""HWIDSTW"" /></Wire>
+              </Wires>
+            </FlgNet>
+          </NetworkSource>
+        </AttributeList>
+      </SW.Blocks.CompileUnit>
+    </ObjectList>
+  </SW.Blocks.FC>
+</Document>";
+
+            AiBlockSummary summary = SimaticMlAiSummarizer.SummarizeXml(xml);
+            var rungs = summary.Networks[0].Rungs;
+
+            Assert.Contains(rungs, r => r.Contains("CTU(Licznik_sekund, PV:=60, CV=>DB1.Sec).Q") && r.Contains("COIL(#Alarm_pomp.%X0)"));
+            Assert.Contains(rungs, r => r.Contains("SinaSpeed(SinaSpeed_DB_13)(HWIDSTW:=Suszarnia_10_VFD1~PROFINET_interface~Standard_telegram_1)"));
+        }
+
+        [Fact]
+        public void HmiSummarizer_Parses_TagTable_Screen_And_VbScript_Xml()
+        {
+            string tagTableXml = @"<?xml version=""1.0"" encoding=""utf-8""?>
+<Document>
+  <Hmi.Tag.TagTable ID=""0"">
+    <AttributeList><Name>HMI_MainTags</Name></AttributeList>
+    <ObjectList>
+      <Hmi.Tag.Tag ID=""1"" CompositionName=""Tags"">
+        <AttributeList><Name>HMI_StartCyklu</Name><AcquisitionMode>CyclicOnUse</AcquisitionMode></AttributeList>
+        <LinkList>
+          <Connection TargetID=""@OpenLink""><Name>HMI_Connection_1</Name></Connection>
+          <ControllerTag TargetID=""@OpenLink""><Name>start_cyklu</Name></ControllerTag>
+          <HmiDataType TargetID=""@OpenLink""><Name>Bool</Name></HmiDataType>
+          <AcquisitionCycle TargetID=""@OpenLink""><Name>1 s</Name></AcquisitionCycle>
+        </LinkList>
+      </Hmi.Tag.Tag>
+    </ObjectList>
+  </Hmi.Tag.TagTable>
+</Document>";
+
+            AiHmiTagTableSummary tbl = HmiMlAiSummarizer.SummarizeTagTableXml(tagTableXml, "Main");
+            Assert.Equal("HMI_MainTags", tbl.Name);
+            Assert.Single(tbl.Tags);
+            Assert.Equal("HMI_StartCyklu", tbl.Tags[0].Name);
+            Assert.Equal("start_cyklu", tbl.Tags[0].PlcTag);
+            Assert.Equal("HMI_Connection_1", tbl.Tags[0].Connection);
+
+            string screenXml = @"<?xml version=""1.0"" encoding=""utf-8""?>
+<Document>
+  <Hmi.Screen.Screen ID=""0"">
+    <AttributeList><Name>01_MainScreen</Name><Number>1</Number></AttributeList>
+    <ObjectList>
+      <Hmi.Screen.ScreenLayer ID=""1"">
+        <ObjectList>
+          <Hmi.Screen.Button ID=""2"">
+            <AttributeList><Name>Btn_Start</Name></AttributeList>
+            <ObjectList>
+              <MultilingualText ID=""3"" CompositionName=""TextOff"">
+                <ObjectList>
+                  <MultilingualTextItem ID=""4""><AttributeList><Culture>pl-PL</Culture><Text>&lt;body&gt;&lt;p&gt;START CYKLU&lt;/p&gt;&lt;/body&gt;</Text></AttributeList></MultilingualTextItem>
+                </ObjectList>
+              </MultilingualText>
+              <Hmi.Event.Event ID=""5"" CompositionName=""Click"">
+                <ObjectList>
+                  <Hmi.Event.FunctionListEntry ID=""6"">
+                    <AttributeList><Name>SetBit</Name></AttributeList>
+                    <ObjectList>
+                      <Hmi.Event.FunctionListEntryParameter ID=""7"">
+                        <AttributeList><Name>Tag</Name></AttributeList>
+                        <LinkList><Value TargetID=""@OpenLink""><Name>HMI_StartCyklu</Name></Value></LinkList>
+                      </Hmi.Event.FunctionListEntryParameter>
+                    </ObjectList>
+                  </Hmi.Event.FunctionListEntry>
+                </ObjectList>
+              </Hmi.Event.Event>
+            </ObjectList>
+          </Hmi.Screen.Button>
+        </ObjectList>
+      </Hmi.Screen.ScreenLayer>
+    </ObjectList>
+  </Hmi.Screen.Screen>
+</Document>";
+
+            AiHmiScreenSummary scr = HmiMlAiSummarizer.SummarizeScreenXml(screenXml);
+            Assert.Equal("01_MainScreen", scr.Name);
+            Assert.Equal(1, scr.Number);
+            Assert.Contains("HMI_StartCyklu", scr.ReferencedTags);
+            Assert.Contains("START CYKLU", scr.VisibleTexts);
+            Assert.Single(scr.Events);
+            Assert.Equal("Btn_Start", scr.Events[0].SourceObject);
+            Assert.Equal("SetBit", scr.Events[0].Action);
+
+            string scriptXml = @"<?xml version=""1.0"" encoding=""utf-8""?>
+<Document>
+  <Hmi.RuntimeScripting.VBScript ID=""0"">
+    <AttributeList>
+      <Name>LogRecipeCsv</Name>
+      <FunctionType>Sub</FunctionType>
+      <Code>SmartTags(&quot;Zapis&quot;) = True</Code>
+    </AttributeList>
+  </Hmi.RuntimeScripting.VBScript>
+</Document>";
+
+            AiHmiScriptSummary sc = HmiMlAiSummarizer.SummarizeVbScriptXml(scriptXml);
+            Assert.Equal("LogRecipeCsv", sc.Name);
+            Assert.Equal("SmartTags(\"Zapis\") = True", sc.Code);
         }
 
     }

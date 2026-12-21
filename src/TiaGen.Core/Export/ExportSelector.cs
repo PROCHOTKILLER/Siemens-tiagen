@@ -16,7 +16,13 @@ namespace TiaGen.Core.Export
                 req.ExportPlcTags ||
                 req.ExportPlcTypes ||
                 req.ExportProgramBlocks ||
-                req.ExportTechnologyObjects;
+                req.ExportTechnologyObjects ||
+                req.ExportHmiTags ||
+                req.ExportHmiConnections ||
+                req.ExportHmiScreens ||
+                req.ExportHmiScripts ||
+                req.ExportHmiTextLists ||
+                req.ExportDriveParams;
 
             if (req.AllScopes || !anyExplicit)
             {
@@ -25,6 +31,12 @@ namespace TiaGen.Core.Export
                 req.ExportPlcTypes = true;
                 req.ExportProgramBlocks = true;
                 req.ExportTechnologyObjects = true;
+                req.ExportHmiTags = true;
+                req.ExportHmiConnections = true;
+                req.ExportHmiScreens = true;
+                req.ExportHmiScripts = true;
+                req.ExportHmiTextLists = true;
+                req.ExportDriveParams = true;
             }
         }
 
@@ -36,6 +48,12 @@ namespace TiaGen.Core.Export
             if (req.ExportPlcTypes) scopes.Add("plc-types");
             if (req.ExportProgramBlocks) scopes.Add("program-blocks");
             if (req.ExportTechnologyObjects) scopes.Add("technology-objects");
+            if (req.ExportHmiTags) scopes.Add("hmi-tags");
+            if (req.ExportHmiConnections) scopes.Add("hmi-connections");
+            if (req.ExportHmiScreens) scopes.Add("hmi-screens");
+            if (req.ExportHmiScripts) scopes.Add("hmi-scripts");
+            if (req.ExportHmiTextLists) scopes.Add("hmi-textlists");
+            if (req.ExportDriveParams) scopes.Add("drive-params");
             return scopes;
         }
 
@@ -108,11 +126,6 @@ namespace TiaGen.Core.Export
             return true;
         }
 
-        /// <summary>
-        /// Matches a slash-separated folder path against a pattern.
-        /// Plain prefix patterns (without * or ?) match both the folder itself and nested subfolders
-        /// (e.g. "02_Equipment" matches "02_Equipment" and "02_Equipment/Motors").
-        /// </summary>
         public static bool PathMatches(string normalizedPath, string rawPattern)
         {
             string pattern = NormalizePath(rawPattern);

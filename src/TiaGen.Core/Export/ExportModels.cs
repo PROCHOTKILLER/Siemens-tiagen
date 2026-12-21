@@ -34,7 +34,7 @@ namespace TiaGen.Core.Export
         /// <summary>PLC | HMI | VFD | IO | Other</summary>
         public List<string> Roles { get; set; } = new List<string>();
 
-        // Scope flags
+        // Scope flags (PLC + Hardware + HMI + VFD)
         public bool AllScopes { get; set; }
         public bool ExportHardware { get; set; }
         public bool ExportPlcTags { get; set; }
@@ -42,7 +42,18 @@ namespace TiaGen.Core.Export
         public bool ExportProgramBlocks { get; set; }
         public bool ExportTechnologyObjects { get; set; }
 
-        // Fine-grained PLC block filters
+        // HMI scopes (WinCC Comfort/Advanced HmiTarget)
+        public bool ExportHmiTags { get; set; }
+        public bool ExportHmiConnections { get; set; }
+        public bool ExportHmiScreens { get; set; }
+        public bool ExportHmiScripts { get; set; }
+        public bool ExportHmiTextLists { get; set; }
+
+        // VFD / SINAMICS Startdrive scopes
+        public bool ExportDriveParams { get; set; }
+        public bool IncludeReadOnlyDriveParams { get; set; }
+
+        // Fine-grained PLC block filters & behavior
         public List<string> BlockGroupPatterns { get; set; } = new List<string>();
         public List<string> BlockPatterns { get; set; } = new List<string>();
         public bool IncludeSystemBlocks { get; set; }
@@ -122,14 +133,25 @@ namespace TiaGen.Core.Export
     {
         public string RuntimeType { get; set; }
         public int? ScreensCount { get; set; }
+        public int? TemplatesCount { get; set; }
+        public int? PopupsCount { get; set; }
         public int? TagTablesCount { get; set; }
         public int? ConnectionsCount { get; set; }
+        public int? ScriptsCount { get; set; }
+        public int? TextListsCount { get; set; }
+        // Populated when Depth == TopologyDepth.Tree
+        public List<string> Screens { get; set; }
+        public List<string> TagTables { get; set; }
+        public List<string> Connections { get; set; }
+        public List<string> Scripts { get; set; }
     }
 
     public sealed class VfdTopologySummary
     {
         public int DriveObjectsCount { get; set; }
+        public int TelegramsCount { get; set; }
         public List<string> DriveObjects { get; set; } = new List<string>();
+        public List<string> Telegrams { get; set; } = new List<string>();
     }
 
     public sealed class FolderCountInfo
@@ -181,12 +203,20 @@ namespace TiaGen.Core.Export
         public int ExportedTypes { get; set; }
         public int ExportedBlocks { get; set; }
         public int ExportedTechnologyObjects { get; set; }
+        public int ExportedHmiTagTables { get; set; }
+        public int ExportedHmiTags { get; set; }
+        public int ExportedHmiConnections { get; set; }
+        public int ExportedHmiScreens { get; set; }
+        public int ExportedHmiScripts { get; set; }
+        public int ExportedHmiTextLists { get; set; }
+        public int ExportedDriveObjects { get; set; }
+        public int ExportedDriveParameters { get; set; }
         public int SkippedCount { get; set; }
     }
 
     public sealed class ExportIndexReport
     {
-        public string ToolVersion { get; set; } = "0.5.0";
+        public string ToolVersion { get; set; } = "0.5.1";
         public string ExportedAtUtc { get; set; } = DateTime.UtcNow.ToString("o");
         public string ProjectName { get; set; }
         public string ProjectPath { get; set; }

@@ -269,6 +269,13 @@ namespace TiaGen.Cli
                 ExportPlcTypes = HasFlag(args, "--plc-types"),
                 ExportProgramBlocks = HasFlag(args, "--program-blocks"),
                 ExportTechnologyObjects = HasFlag(args, "--technology-objects"),
+                ExportHmiTags = HasFlag(args, "--hmi-tags") || HasFlag(args, "--hmi-all"),
+                ExportHmiConnections = HasFlag(args, "--hmi-connections") || HasFlag(args, "--hmi-all"),
+                ExportHmiScreens = HasFlag(args, "--hmi-screens") || HasFlag(args, "--hmi-all"),
+                ExportHmiScripts = HasFlag(args, "--hmi-scripts") || HasFlag(args, "--hmi-all"),
+                ExportHmiTextLists = HasFlag(args, "--hmi-textlists") || HasFlag(args, "--hmi-all"),
+                ExportDriveParams = HasFlag(args, "--drive-params"),
+                IncludeReadOnlyDriveParams = HasFlag(args, "--include-readonly-drive-params"),
                 BlockGroupPatterns = ExportSelector.SplitPatterns(GetOptions(args, "--block-group")),
                 BlockPatterns = ExportSelector.SplitPatterns(GetOptions(args, "--block")),
                 IncludeSystemBlocks = HasFlag(args, "--include-system-blocks"),
@@ -342,7 +349,7 @@ namespace TiaGen.Cli
             else if (result.Ok && result.Data.TryGetValue("index", out object idxObj) && idxObj is ExportIndexReport idx)
             {
                 Console.WriteLine($"  Project: {idx.ProjectName} | Format: {idx.Format} | Scopes: {string.Join(", ", idx.Scopes)}");
-                Console.WriteLine($"  Matched devices: {idx.Stats.MatchedDevices} | TagTables: {idx.Stats.ExportedTagTables} ({idx.Stats.ExportedTags} tags) | Types: {idx.Stats.ExportedTypes} | Blocks: {idx.Stats.ExportedBlocks} | TOs: {idx.Stats.ExportedTechnologyObjects} | Skipped: {idx.Stats.SkippedCount}");
+                Console.WriteLine($"  Matched devices: {idx.Stats.MatchedDevices} | PLC: {idx.Stats.ExportedTagTables} tagTables ({idx.Stats.ExportedTags} tags), {idx.Stats.ExportedTypes} UDTs, {idx.Stats.ExportedBlocks} blocks, {idx.Stats.ExportedTechnologyObjects} TOs | HMI: {idx.Stats.ExportedHmiTagTables} tagTables ({idx.Stats.ExportedHmiTags} tags), {idx.Stats.ExportedHmiScreens} screens, {idx.Stats.ExportedHmiConnections} conns, {idx.Stats.ExportedHmiScripts} scripts | VFD: {idx.Stats.ExportedDriveObjects} DOs ({idx.Stats.ExportedDriveParameters} params) | Skipped: {idx.Stats.SkippedCount}");
             }
 
             foreach (var d in result.Diagnostics)
@@ -389,11 +396,13 @@ namespace TiaGen.Cli
                 }
                 else if (d.Hmi != null)
                 {
-                    Console.WriteLine($"        HMI ({d.Hmi.RuntimeType}): screens={d.Hmi.ScreensCount?.ToString() ?? "?"}, tagTables={d.Hmi.TagTablesCount?.ToString() ?? "?"}, connections={d.Hmi.ConnectionsCount?.ToString() ?? "?"}");
+                    Console.WriteLine($"        HMI ({d.Hmi.RuntimeType}): screens={d.Hmi.ScreensCount?.ToString() ?? "?"}, templates={d.Hmi.TemplatesCount?.ToString() ?? "?"}, popups={d.Hmi.PopupsCount?.ToString() ?? "?"}, tagTables={d.Hmi.TagTablesCount?.ToString() ?? "?"}, connections={d.Hmi.ConnectionsCount?.ToString() ?? "?"}, scripts={d.Hmi.ScriptsCount?.ToString() ?? "?"}, textLists={d.Hmi.TextListsCount?.ToString() ?? "?"}");
                 }
                 else if (d.Vfd != null)
                 {
-                    Console.WriteLine($"        VFD: {d.Vfd.DriveObjectsCount} drive objects");
+                    Console.WriteLine($"        VFD: {d.Vfd.DriveObjectsCount} drive objects, {d.Vfd.TelegramsCount} telegrams");
+                    foreach (var tg in d.Vfd.Telegrams)
+                        Console.WriteLine($"          Telegram: {tg}");
                 }
             }
         }
@@ -465,7 +474,8 @@ namespace TiaGen.Cli
             Console.WriteLine("  topology <project.ap17> [--depth summary|tree] [--attach] [--json]");
             Console.WriteLine("  export <project.ap17> -o <outDir> [filters] [scopes] [--compile-before-export] [--format raw|ai|both] [--attach] [--json]");
             Console.WriteLine("      Filters: --device <pat>  --group <pat>  --plc  --hmi  --vfd  --io  --block-group <pat>  --block <pat>");
-            Console.WriteLine("      Scopes:  --all  --hardware  --plc-tags  --plc-types  --program-blocks  --technology-objects  --include-system-blocks  --compile-before-export");
+            Console.WriteLine("      PLC:     --all  --hardware  --plc-tags  --plc-types  --program-blocks  --technology-objects  --include-system-blocks  --compile-before-export");
+            Console.WriteLine("      HMI/VFD: --hmi-all  --hmi-tags  --hmi-connections  --hmi-screens  --hmi-scripts  --hmi-textlists  --drive-params  --include-readonly-drive-params");
             Console.WriteLine("  compile-lad <block.lad.json> [-o <out.xml>] [--json]");
             Console.WriteLine("  export-blocks <project.ap17> -o <outDir> [--attach] [--json]");
         }

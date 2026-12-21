@@ -255,7 +255,13 @@ namespace TiaGen.Core.Export
         private static string ReconstructStructuredText(XElement stEl)
         {
             var sb = new StringBuilder();
-            foreach (XElement node in stEl.Elements())
+            AppendStructuredTextChildren(stEl, sb);
+            return sb.ToString().Trim();
+        }
+
+        private static void AppendStructuredTextChildren(XElement container, StringBuilder sb)
+        {
+            foreach (XElement node in container.Elements())
             {
                 string tag = node.Name.LocalName;
                 if (tag == "Token")
@@ -276,7 +282,46 @@ namespace TiaGen.Core.Export
                 }
                 else if (tag == "Access")
                 {
-                    sb.Append(FormatAccessElement(node));
+                    string scope = node.Attribute("Scope")?.Value ?? string.Empty;
+                    if (string.Equals(scope, "Call", StringComparison.OrdinalIgnoreCase))
+                    {
+                        AppendStructuredTextChildren(node, sb);
+                    }
+                    else
+                    {
+                        sb.Append(FormatAccessElement(node));
+                    }
+                }
+                else if (tag == "Instruction")
+                {
+                    sb.Append(node.Attribute("Name")?.Value);
+                    AppendStructuredTextChildren(node, sb);
+                }
+                else if (tag == "CallInfo")
+                {
+                    XElement inst = node.Elements().FirstOrDefault(e => e.Name.LocalName == "Instance");
+                    if (inst != null)
+                    {
+                        sb.Append(FormatInstanceElement(inst));
+                    }
+                    else
+                    {
+                        sb.Append(node.Attribute("Name")?.Value);
+                    }
+                    AppendStructuredTextChildren(node, sb);
+                }
+                else if (tag == "Instance")
+                {
+                    // Handled by parent CallInfo
+                }
+                else if (tag == "Parameter")
+                {
+                    sb.Append(node.Attribute("Name")?.Value);
+                    AppendStructuredTextChildren(node, sb);
+                }
+                else if (tag == "NamelessParameter")
+                {
+                    AppendStructuredTextChildren(node, sb);
                 }
                 else if (tag == "LineComment")
                 {
@@ -288,26 +333,96 @@ namespace TiaGen.Core.Export
                     string text = node.Elements().FirstOrDefault(e => e.Name.LocalName == "Text")?.Value ?? node.Value;
                     sb.Append("(*").Append(text).Append("*)");
                 }
-                else if (tag == "Parameter")
+                else if (node.HasElements)
                 {
-                    sb.Append(node.Attribute("Name")?.Value);
+                    AppendStructuredTextChildren(node, sb);
                 }
             }
-            return sb.ToString().Trim();
+        }
+
+        private static string FormatInstanceElement(XElement inst)
+        {
+            string scope = inst.Attribute("Scope")?.Value ?? string.Empty;
+            var comps = inst.Elements()
+                .Where(e => e.Name.LocalName == "Component")
+                .Select(FormatComponentElement)
+                .Where(n => !string.IsNullOrEmpty(n));
+            string name = string.Join(".", comps);
+            return string.Equals(scope, "LocalVariable", StringComparison.OrdinalIgnoreCase) ? "#" + name : name;
+        }
+
+        private static string FormatComponentElement(XElement comp)
+        {
+            string name = comp.Attribute("Name")?.Value ?? string.Empty;
+            var sb = new StringBuilder(name);
+
+            // Preserve array indexing inside <Component Name="Tablica_in"><Token Text="["/><Access .../><Token Text="]"/></Component>
+            if (comp.HasElements)
+            {
+                bool hasBracketTokens = comp.Elements().Any(e => e.Name.LocalName == "Token");
+                if (hasBracketTokens)
+                {
+                    AppendStructuredTextChildren(comp, sb);
+                }
+                else
+                {
+                    // FlgNet array access: <Component Name="Arr" AccessModifier="Array"><Access .../></Component>
+                    var idxAccesses = comp.Elements()
+                        .Where(e => e.Name.LocalName == "Access")
+                        .Select(FormatAccessElement)
+                        .ToList();
+                    if (idxAccesses.Count > 0)
+                        sb.Append('[').Append(string.Join(", ", idxAccesses)).Append(']');
+                }
+            }
+
+            // Preserve bit/byte/word slice access (e.g. SliceAccessModifier="x0" -> .%X0)
+            string slice = comp.Attribute("SliceAccessModifier")?.Value;
+            if (!string.IsNullOrEmpty(slice) && !string.Equals(slice, "none", StringComparison.OrdinalIgnoreCase))
+            {
+                sb.Append(".%").Append(slice.ToUpperInvariant());
+            }
+
+            return sb.ToString();
         }
 
         private static string FormatAccessElement(XElement accessEl)
         {
             string scope = accessEl.Attribute("Scope")?.Value ?? string.Empty;
+
+            if (string.Equals(scope, "Call", StringComparison.OrdinalIgnoreCase))
+            {
+                var sb = new StringBuilder();
+                AppendStructuredTextChildren(accessEl, sb);
+                if (sb.Length > 0) return sb.ToString();
+            }
+
             XElement sym = accessEl.Elements().FirstOrDefault(e => e.Name.LocalName == "Symbol");
             if (sym != null)
             {
                 var comps = sym.Elements()
                     .Where(e => e.Name.LocalName == "Component")
-                    .Select(e => e.Attribute("Name")?.Value)
+                    .Select(FormatComponentElement)
                     .Where(n => !string.IsNullOrEmpty(n))
                     .ToList();
+
+                // Append trailing <Address BitOffset="..."/> slice when present without SliceAccessModifier
                 string joined = string.Join(".", comps);
+                XElement addr = sym.Elements().FirstOrDefault(e => e.Name.LocalName == "Address");
+                if (addr != null)
+                {
+                    string area = addr.Attribute("Area")?.Value;
+                    string type = addr.Attribute("Type")?.Value;
+                    string bitOff = addr.Attribute("BitOffset")?.Value;
+                    if (string.Equals(area, "None", StringComparison.OrdinalIgnoreCase) &&
+                        string.Equals(type, "Bool", StringComparison.OrdinalIgnoreCase) &&
+                        !string.IsNullOrEmpty(bitOff) &&
+                        joined.IndexOf(".%X", StringComparison.OrdinalIgnoreCase) < 0)
+                    {
+                        joined = $"{joined}.%X{bitOff}";
+                    }
+                }
+
                 return string.Equals(scope, "LocalVariable", StringComparison.OrdinalIgnoreCase)
                     ? "#" + joined
                     : joined;
@@ -318,10 +433,23 @@ namespace TiaGen.Core.Export
             {
                 string val = cst.Elements().FirstOrDefault(e => e.Name.LocalName == "ConstantValue")?.Value;
                 if (!string.IsNullOrEmpty(val)) return val;
+
+                // System / Hardware / User constants: <Constant Name="Suszarnia_10_VFD1~PROFINET_interface~Standard_telegram_1" />
+                string cName = cst.Attribute("Name")?.Value;
+                if (!string.IsNullOrEmpty(cName))
+                    return string.Equals(scope, "LocalConstant", StringComparison.OrdinalIgnoreCase) ? "#" + cName : cName;
             }
 
             XElement call = accessEl.Elements().FirstOrDefault(e => e.Name.LocalName == "CallInfo");
             if (call != null) return call.Attribute("Name")?.Value ?? "?";
+
+            XElement instr = accessEl.Elements().FirstOrDefault(e => e.Name.LocalName == "Instruction");
+            if (instr != null)
+            {
+                var sb = new StringBuilder(instr.Attribute("Name")?.Value ?? string.Empty);
+                AppendStructuredTextChildren(instr, sb);
+                return sb.ToString();
+            }
 
             return "?";
         }
@@ -576,6 +704,18 @@ namespace TiaGen.Core.Export
                     string prev = EvalFlow(prevEnd, depth + 1);
                     string tStr = $"{name.ToUpperInvariant()}({inst}, PT:={pt}).{src.Pin}";
                     return string.IsNullOrEmpty(prev) ? tStr : $"({prev} -> {tStr})";
+                }
+
+                if (CounterParts.Contains(name))
+                {
+                    string inst = FormatInstance(el);
+                    string pv = GetOperand(src.UId, "PV");
+                    string cv = GetOperand(src.UId, "CV");
+                    string inPinName = string.Equals(name, "CTD", StringComparison.OrdinalIgnoreCase) ? "CD" : "CU";
+                    pinSource.TryGetValue(PinKey(src.UId, inPinName), out WireEnd prevEnd);
+                    string prev = EvalFlow(prevEnd, depth + 1);
+                    string cStr = $"{name.ToUpperInvariant()}({inst}, PV:={pv}, CV=>{cv}).{src.Pin}";
+                    return string.IsNullOrEmpty(prev) ? cStr : $"({prev} -> {cStr})";
                 }
 
                 return $"{name}({src.UId}).{src.Pin}";
