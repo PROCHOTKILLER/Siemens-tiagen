@@ -1,4 +1,4 @@
-# TiaGen — Generator projektów TIA Portal V17 (Sprint 1 Starter)
+# TiaGen — Generator projektów TIA Portal V17
 
 Deterministyczny generator projektów Siemens **TIA Portal V17** oparty o oficjalne API **TIA Portal Openness**, wzorowany na architekturze `visilogic-vlgen` (`plan` → `build` → `verify` → `inspect`, ustrukturyzowany wynik JSON dla CLI, CI i agentów AI).
 
