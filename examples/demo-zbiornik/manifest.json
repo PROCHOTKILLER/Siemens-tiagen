@@ -1,0 +1,124 @@
+{
+  "schemaVersion": "1.0",
+  "tia": {
+    "majorVersion": 17,
+    "mode": "WithoutUserInterface",
+    "disableGlobalSearch": true
+  },
+  "project": {
+    "name": "DemoZbiornik_V17",
+    "targetDirectory": "D:\\TiaBuilds",
+    "mode": "CreateOrOverwrite",
+    "author": "TiaGen",
+    "simulationSupport": true,
+    "languages": {
+      "active": ["en-US", "pl-PL"],
+      "editing": "en-US",
+      "reference": "en-US"
+    },
+    "archive": {
+      "enabled": true,
+      "fileName": "DemoZbiornik_V17.zap17",
+      "mode": "DiscardRestorableDataAndCompressed"
+    }
+  },
+  "hardware": {
+    "strategy": "OpennessApi",
+    "subnets": [
+      { "name": "PN_IE_1", "type": "System:Subnet.Ethernet" }
+    ],
+    "devices": [
+      {
+        "name": "PLC_Station_1",
+        "itemName": "PLC_1",
+        "typeIdentifier": "OrderNumber:6ES7 511-1AK02-0AB0/V2.9",
+        "ip": {
+          "subnet": "PN_IE_1",
+          "address": "192.168.0.10",
+          "mask": "255.255.255.0"
+        },
+        "security": {
+          "accessLevel": "FullAccess",
+          "masterSecretMode": "Protect",
+          "masterSecretPassword": "TiaGen#2026!",
+          "displayPassword": null
+        },
+        "modules": [
+          {
+            "slot": 2,
+            "name": "DI_16",
+            "typeIdentifier": "OrderNumber:6ES7 521-1BH10-0AA0/V1.0",
+            "startAddressIn": 0,
+            "byteLengthIn": 2
+          },
+          {
+            "slot": 3,
+            "name": "DQ_16",
+            "typeIdentifier": "OrderNumber:6ES7 522-1BH10-0AA0/V1.0",
+            "startAddressOut": 0,
+            "byteLengthOut": 2
+          }
+        ]
+      }
+    ]
+  },
+  "plc": {
+    "targetDevice": "PLC_Station_1",
+    "cleanupExternalSources": true,
+    "tagTables": [
+      {
+        "name": "IO_Process",
+        "tags": [
+          {
+            "name": "I_StartBtn",
+            "dataType": "Bool",
+            "address": "%I0.0",
+            "comment": { "en-US": "Start pump button", "pl-PL": "Przycisk start pompy" }
+          },
+          {
+            "name": "I_StopBtn",
+            "dataType": "Bool",
+            "address": "%I0.1",
+            "comment": { "en-US": "Stop pump button (NC)", "pl-PL": "Przycisk stop pompy (NC)" }
+          },
+          {
+            "name": "I_LevelHigh",
+            "dataType": "Bool",
+            "address": "%I0.2",
+            "comment": { "en-US": "Tank high level switch", "pl-PL": "Czujnik maksymalnego poziomu" }
+          },
+          {
+            "name": "Q_PumpRun",
+            "dataType": "Bool",
+            "address": "%Q0.0",
+            "comment": { "en-US": "Main fill pump command", "pl-PL": "Komenda pracy pompy napelniania" }
+          }
+        ],
+        "constants": [
+          { "name": "C_MAX_LEVEL_MM", "dataType": "Int", "value": "2000" }
+        ]
+      }
+    ],
+    "sources": [
+      { "kind": "Udt", "file": "src/UDT_Pump.udt", "targetGroup": "00_Types" },
+      { "kind": "Scl", "file": "src/FB_PumpControl.scl", "targetGroup": "01_Equipment" },
+      { "kind": "Ob", "file": "src/Main.scl", "targetGroup": null }
+    ],
+    "instanceDbs": [
+      {
+        "name": "DB_Pump1",
+        "fbName": "FB_PumpControl",
+        "autoNumber": true,
+        "number": 100,
+        "targetGroup": "01_Equipment"
+      }
+    ],
+    "startValueOverrides": [
+      {
+        "dbName": "DB_Pump1",
+        "memberPath": "Cfg.EnableInterlock",
+        "value": true
+      }
+    ]
+  }
+}

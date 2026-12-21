@@ -1,0 +1,7 @@
+TYPE "UDT_PumpConfig"
+VERSION : 0.1
+   STRUCT
+      EnableInterlock : Bool := TRUE;
+      MaxLevelLimit : Int := 2000;
+   END_STRUCT;
+END_TYPE

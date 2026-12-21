@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net48</TargetFramework>
+    <RootNamespace>TiaGen.Openness</RootNamespace>
+    <AssemblyName>TiaGen.Openness</AssemblyName>
+    <PlatformTarget>AnyCPU</PlatformTarget>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\TiaGen.Core\TiaGen.Core.csproj" />
+  </ItemGroup>
+
+  <!-- Reference Siemens.Engineering.dll with CopyLocal=False (Private=false) per Openness V17 manual -->
+  <ItemGroup>
+    <Reference Include="Siemens.Engineering">
+      <HintPath>$(TiaOpennessApiDir)\Siemens.Engineering.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+  </ItemGroup>
+</Project>

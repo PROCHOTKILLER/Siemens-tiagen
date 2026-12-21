@@ -1,0 +1,9 @@
+bin/
+obj/
+.vs/
+.tiagen/
+*.user
+*.suo
+*.ap17
+*.zap17
+TestResults/

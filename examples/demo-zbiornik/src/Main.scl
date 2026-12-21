@@ -1,0 +1,12 @@
+ORGANIZATION_BLOCK "Main"
+TITLE = "Main Program Sweep (Cycle)"
+{ S7_Optimized_Access := 'TRUE' }
+VERSION : 0.1
+BEGIN
+   "DB_Pump1"(
+      StartCmd := "I_StartBtn",
+      StopCmd := NOT "I_StopBtn",
+      HighLevel := "I_LevelHigh",
+      PumpRun => "Q_PumpRun"
+   );
+END_ORGANIZATION_BLOCK

@@ -1,0 +1,14 @@
+<Project>
+  <PropertyGroup>
+    <LangVersion>10.0</LangVersion>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <TreatWarningsAsErrors>false</TreatWarningsAsErrors>
+    <Deterministic>true</Deterministic>
+    <Authors>TiaGen</Authors>
+    <Version>0.2.0</Version>
+    <!-- Default TIA Portal V17 Openness PublicAPI path (override via -p:TiaOpennessApiDir=...) -->
+    <TiaPortalMajorVersion Condition="'$(TiaPortalMajorVersion)' == ''">17</TiaPortalMajorVersion>
+    <TiaOpennessApiDir Condition="'$(TiaOpennessApiDir)' == ''">C:\Program Files\Siemens\Automation\Portal V$(TiaPortalMajorVersion)\PublicAPI\V$(TiaPortalMajorVersion)</TiaOpennessApiDir>
+  </PropertyGroup>
+</Project>

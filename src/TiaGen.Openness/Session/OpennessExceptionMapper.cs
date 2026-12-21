@@ -1,0 +1,75 @@
+using System;
+using System.Collections.Generic;
+using Siemens.Engineering;
+using TiaGen.Core.Reporting;
+
+namespace TiaGen.Openness.Session
+{
+    public static class OpennessExceptionMapper
+    {
+        public static DiagnosticIssue Map(Exception ex, string contextPath = null)
+        {
+            if (ex is EngineeringSecurityException secEx)
+            {
+                return Build("TIA_AUTH_001", secEx, contextPath);
+            }
+            if (ex is EngineeringObjectDisposedException dispEx)
+            {
+                return Build("TIA_OBJ_DISPOSED", dispEx, contextPath);
+            }
+            if (ex is EngineeringNotSupportedException nsEx)
+            {
+                return Build("TIA_NOT_SUPPORTED", nsEx, contextPath);
+            }
+            if (ex is EngineeringTargetInvocationException tiEx)
+            {
+                return Build("TIA_TARGET_INVOCATION", tiEx, contextPath);
+            }
+            if (ex is EngineeringException engEx)
+            {
+                return Build("TIA_RECOVERABLE", engEx, contextPath);
+            }
+            if (ex is NonRecoverableException fatalEx)
+            {
+                return new DiagnosticIssue
+                {
+                    Code = "TIA_FATAL_001",
+                    Severity = DiagnosticSeverity.Error,
+                    Message = "TIA Portal non-recoverable error (session closed): " + fatalEx.Message,
+                    Path = contextPath
+                };
+            }
+
+            return new DiagnosticIssue
+            {
+                Code = "TIA_UNEXPECTED",
+                Severity = DiagnosticSeverity.Error,
+                Message = ex.Message,
+                Path = contextPath,
+                Details = new List<string> { ex.GetType().FullName }
+            };
+        }
+
+        private static DiagnosticIssue Build(string code, EngineeringException ex, string contextPath)
+        {
+            var details = new List<string>();
+            if (ex.DetailMessageData != null)
+            {
+                foreach (ExceptionMessageData item in ex.DetailMessageData)
+                {
+                    if (!string.IsNullOrWhiteSpace(item.Text))
+                        details.Add(item.Text);
+                }
+            }
+
+            return new DiagnosticIssue
+            {
+                Code = code,
+                Severity = DiagnosticSeverity.Error,
+                Message = ex.MessageData.Text ?? ex.Message,
+                Path = contextPath,
+                Details = details
+            };
+        }
+    }
+}
