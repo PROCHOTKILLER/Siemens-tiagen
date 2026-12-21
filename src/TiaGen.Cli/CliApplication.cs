@@ -3,7 +3,9 @@ using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Reflection;
+using System.Text;
 using Newtonsoft.Json;
+using TiaGen.Core.Lad;
 using TiaGen.Core.Manifest;
 using TiaGen.Core.Planning;
 using TiaGen.Core.Reporting;
@@ -65,6 +67,12 @@ namespace TiaGen.Cli
                         break;
                     case "inspect-library":
                         result = HandleInspectLibrary(args);
+                        break;
+                    case "compile-lad":
+                        result = HandleCompileLad(args, tiaMajorVersion);
+                        break;
+                    case "export-blocks":
+                        result = HandleExportBlocks(args);
                         break;
                     default:
                         result = new ToolResult
@@ -207,6 +215,53 @@ namespace TiaGen.Cli
             return new LibraryInspector().InspectLibrary(libraryPath, HasFlag(args, "--attach"));
         }
 
+        private static ToolResult HandleCompileLad(string[] args, int tiaMajorVersion)
+        {
+            string ladPath = args.Skip(1).FirstOrDefault(a => !a.StartsWith("-"))
+                ?? throw new ArgumentException("Usage: tiagen compile-lad <block.lad.json> [-o <out.xml>] [--json]");
+
+            string absIn = Path.GetFullPath(ladPath);
+            LadBlockSpec spec = LadValidator.LoadFromFile(absIn);
+            var issues = LadValidator.Validate(spec, absIn);
+
+            var res = new ToolResult
+            {
+                Command = "compile-lad",
+                Diagnostics = issues,
+                Ok = issues.Count == 0,
+                ExitCode = issues.Count == 0 ? 0 : 1
+            };
+
+            if (!res.Ok) return res;
+
+            string xml = LadXmlGenerator.GenerateXml(spec, tiaMajorVersion);
+            string outArg = GetOption(args, "-o") ?? GetOption(args, "--out");
+            string outFile = !string.IsNullOrWhiteSpace(outArg)
+                ? Path.GetFullPath(outArg)
+                : Path.Combine(Path.GetDirectoryName(absIn) ?? Environment.CurrentDirectory, spec.Name + ".xml");
+
+            string outDir = Path.GetDirectoryName(outFile);
+            if (!string.IsNullOrWhiteSpace(outDir))
+                Directory.CreateDirectory(outDir);
+
+            File.WriteAllText(outFile, xml, new UTF8Encoding(false));
+            res.Artifacts.Add(outFile);
+            res.Data["blockName"] = spec.Name;
+            res.Data["blockType"] = spec.BlockType;
+            res.Data["networkCount"] = spec.Networks.Count;
+            res.Data["outputXml"] = outFile;
+            return res;
+        }
+
+        private static ToolResult HandleExportBlocks(string[] args)
+        {
+            string projectPath = args.Skip(1).FirstOrDefault(a => !a.StartsWith("-"))
+                ?? throw new ArgumentException("Usage: tiagen export-blocks <project.ap17> -o <outDir> [--attach] [--json]");
+
+            string outDir = GetOption(args, "-o") ?? GetOption(args, "--out") ?? Path.Combine(Environment.CurrentDirectory, "exported-blocks");
+            return new BlockExporter().ExportBlocks(projectPath, outDir, HasFlag(args, "--attach"));
+        }
+
         private static void EmitResult(ToolResult result, bool asJson)
         {
             if (asJson)
@@ -254,6 +309,8 @@ namespace TiaGen.Cli
             Console.WriteLine("  verify <project.ap17> [--attach] [--json]");
             Console.WriteLine("  inspect <project.ap17> [--attach] [--json]");
             Console.WriteLine("  inspect-library <library.al17> [--attach] [--json]");
+            Console.WriteLine("  compile-lad <block.lad.json> [-o <out.xml>] [--json]");
+            Console.WriteLine("  export-blocks <project.ap17> -o <outDir> [--attach] [--json]");
         }
     }
 }

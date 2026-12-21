@@ -6,7 +6,9 @@
     <TreatWarningsAsErrors>false</TreatWarningsAsErrors>
     <Deterministic>true</Deterministic>
     <Authors>TiaGen</Authors>
-    <Version>0.3.0</Version>
+    <Version>0.4.0</Version>
+    <EnableSourceControlManagerQueries>false</EnableSourceControlManagerQueries>
+    <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
     <!-- Default TIA Portal V17 Openness PublicAPI path (override via -p:TiaOpennessApiDir=...) -->
     <TiaPortalMajorVersion Condition="'$(TiaPortalMajorVersion)' == ''">17</TiaPortalMajorVersion>
     <TiaOpennessApiDir Condition="'$(TiaOpennessApiDir)' == ''">C:\Program Files\Siemens\Automation\Portal V$(TiaPortalMajorVersion)\PublicAPI\V$(TiaPortalMajorVersion)</TiaOpennessApiDir>

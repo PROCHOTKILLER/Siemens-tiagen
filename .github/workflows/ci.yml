@@ -35,7 +35,7 @@ jobs:
         run: |
           python3 -c '
           import glob, json, sys
-          files = sorted(glob.glob("examples/**/manifest.json", recursive=True))
+          files = sorted(glob.glob("examples/**/*.json", recursive=True))
           assert files, "No example manifests found"
           for f in files:
               with open(f, "r", encoding="utf-8") as fh:

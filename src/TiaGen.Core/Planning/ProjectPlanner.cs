@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text.RegularExpressions;
+using TiaGen.Core.Lad;
 using TiaGen.Core.Manifest;
 using TiaGen.Core.Reporting;
 
@@ -22,7 +23,7 @@ namespace TiaGen.Core.Planning
         private static readonly Regex ValidTiaNameRegex = new Regex(@"^[A-Za-z_][A-Za-z0-9_\- ]{0,127}$", RegexOptions.Compiled);
         private static readonly HashSet<string> AllowedSourceExts = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
         {
-            ".scl", ".udt", ".db", ".awl"
+            ".scl", ".udt", ".db", ".awl", ".xml", ".json"
         };
         private static readonly HashSet<string> AllowedLibraryExts = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
         {
@@ -262,24 +263,56 @@ namespace TiaGen.Core.Planning
             {
                 string absFile = ResolveAbsolute(src.File, manifestDirectory);
                 string ext = Path.GetExtension(absFile);
-                if (!AllowedSourceExts.Contains(ext))
+                bool isLadJson = absFile.EndsWith(".lad.json", StringComparison.OrdinalIgnoreCase);
+                bool isXml = string.Equals(ext, ".xml", StringComparison.OrdinalIgnoreCase);
+
+                if (!AllowedSourceExts.Contains(ext) || (string.Equals(ext, ".json", StringComparison.OrdinalIgnoreCase) && !isLadJson))
                 {
                     AddError(outcome, "PLAN_SRC_EXT",
-                        $"Unsupported external source extension '{ext}' for '{src.File}'. TIA Openness allows only .scl, .udt, .db, .awl.",
+                        $"Unsupported source file '{src.File}'. Allowed: .scl, .udt, .db, .awl (ExternalSources), .xml (SimaticML), .lad.json (TiaGen LAD).",
                         "$.plc.sources");
                     continue;
                 }
                 if (!File.Exists(absFile))
                 {
                     AddError(outcome, "PLAN_SRC_MISSING",
-                        $"External source file not found: {absFile}",
+                        $"Source file not found: {absFile}",
                         "$.plc.sources");
                     continue;
                 }
 
+                string effectiveKind = src.Kind;
+                if (string.IsNullOrWhiteSpace(effectiveKind))
+                {
+                    effectiveKind = isLadJson ? "Lad" : (isXml ? "Xml" : ext.TrimStart('.'));
+                }
+
+                if (isLadJson)
+                {
+                    try
+                    {
+                        var ladSpec = LadValidator.LoadFromFile(absFile);
+                        var ladIssues = LadValidator.Validate(ladSpec, $"$.plc.sources[{Path.GetFileName(absFile)}]");
+                        outcome.Diagnostics.AddRange(ladIssues);
+
+                        if (string.IsNullOrWhiteSpace(src.Kind) &&
+                            string.Equals(ladSpec.BlockType, "OB", StringComparison.OrdinalIgnoreCase))
+                        {
+                            effectiveKind = "LadOb";
+                        }
+                    }
+                    catch (Exception ex)
+                    {
+                        AddError(outcome, "PLAN_LAD_PARSE",
+                            $"Failed to parse LAD JSON '{src.File}': {ex.Message}",
+                            "$.plc.sources");
+                        continue;
+                    }
+                }
+
                 resolvedSources.Add(new ResolvedSourceItem
                 {
-                    Kind = src.Kind ?? ext.TrimStart('.'),
+                    Kind = effectiveKind,
                     SourceName = Path.GetFileName(absFile),
                     AbsolutePath = absFile,
                     TargetGroup = src.TargetGroup,
@@ -444,7 +477,9 @@ namespace TiaGen.Core.Planning
         {
             if (string.Equals(kind, "udt", StringComparison.OrdinalIgnoreCase)) return 0;
             if (string.Equals(kind, "db", StringComparison.OrdinalIgnoreCase)) return 1;
-            if (string.Equals(kind, "ob", StringComparison.OrdinalIgnoreCase)) return 3;
+            if (string.Equals(kind, "ob", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(kind, "xmlob", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(kind, "ladob", StringComparison.OrdinalIgnoreCase)) return 3;
             return 2;
         }
 

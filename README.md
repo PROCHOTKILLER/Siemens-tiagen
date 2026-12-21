@@ -1,6 +1,6 @@
-# TiaGen — Generator projektów TIA Portal V17+ (`v0.3.0`)
+# TiaGen — Generator projektów TIA Portal V17+ (`v0.4.0`)
 
-Deterministyczny generator projektów Siemens **TIA Portal V17** oparty o manifesty JSON oraz oficjalne API **TIA Portal Openness** (`plan` → `build` → `verify` → `inspect` → `inspect-library`, ustrukturyzowany wynik JSON dla CLI, CI i agentów AI).
+Deterministyczny generator projektów Siemens **TIA Portal V17** oparty o manifesty JSON oraz oficjalne API **TIA Portal Openness** (`plan` → `build` → `verify` → `inspect` → `inspect-library` → `compile-lad` → `export-blocks`, ustrukturyzowany wynik JSON dla CLI, CI i agentów AI).
 
 ## Architektura
 
@@ -50,8 +50,26 @@ et48	iagen.exe inspect D:\TiaBuilds\DemoZbiornik_V17\DemoZbiornik_V17.ap17 --jso
 et48	iagen.exe inspect-library D:\TiaLibraries\CompanyStd\CompanyStd.al17 --json
 ```
 
-## Obsługa Bibliotek Globalnych (`.al17`, od `v0.3.0`)
+## Obsługa Bibliotek Globalnych (`.al17`, od `v0.4.0`)
 
 1. Zadeklaruj biblioteki w sekcji `libraries` manifestu (lub użyj wbudowanego aliasu `"ProjectLibrary"` przy pracy z szablonem `.zap17`).
 2. Sprawdź dokładne ścieżki `MasterCopies` i wersje `Types` poleceniem `tiagen inspect-library <plik.al17> --json`.
 3. Importuj obiekty w `plc.libraryImports` (`Udt`, `TagTable`, `BlockGroup`, `Block`) lub całe stacje sprzętowe przez `hardware.devices[].fromMasterCopy` — wzór znajdziesz w `examples/demo-libraries/manifest.json`.
+
+## Obsługa programów LAD i SimaticML XML (od `v0.4.0`)
+
+TIA Portal Openness nie obsługuje LAD przez `ExternalSources`, dlatego `tiagen` wspiera dwie ścieżki oparte o **SimaticML XML** (`Interface/v5` + `FlgNet/v4`):
+
+1. **Deklaratywny format `.lad.json`** (`kind: "Lad"` / `"LadOb"` w `plc.sources`) — kompilowany offline przez `TiaGen.Core.Lad.LadXmlGenerator` do poprawnego XML dla TIA Portal V17 (styki NO/NC, gałęzie równoległe OR, zbocza `PBox`/`NBox`, komparatory, timery IEC `TON`/`TOF`/`TP`, `Move`, cewki `=`/`S`/`R`, wywołania `FB`/`FC`).
+2. **Bezpośredni import i eksport SimaticML `.xml`** (`kind: "Xml"` / `"XmlOb"` oraz komenda `export-blocks`).
+
+```powershell
+# Kompilacja offline pojedynczego bloku LAD do SimaticML XML (działa bez TIA Portal)
+.\src\TiaGen.Cli\bin\Release\net48\tiagen.exe compile-lad examples\demo-conveyor-lad\src\FB_ConveyorZone.lad.json -o .tiagen\FB_ConveyorZone.xml --json
+
+# Generowanie i kompilacja pełnego projektu LAD (DemoConveyorLad_V17)
+.\src\TiaGen.Cli\bin\Release\net48\tiagen.exe build examples\demo-conveyor-lad\manifest.json --json
+
+# Eksport wszystkich bloków PLC z istniejącego projektu .ap17 do SimaticML XML
+.\src\TiaGen.Cli\bin\Release\net48\tiagen.exe export-blocks D:\TiaBuilds\DemoConveyorLad_V17\DemoConveyorLad_V17.ap17 -o .tiagen\exported-lad --json
+```

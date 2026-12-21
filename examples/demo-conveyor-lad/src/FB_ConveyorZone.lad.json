@@ -1,0 +1,298 @@
+{
+  "blockType": "FB",
+  "name": "FB_ConveyorZone",
+  "autoNumber": true,
+  "optimizedAccess": true,
+  "title": {
+    "en-US": "Conveyor Zone Controller (LAD)",
+    "pl-PL": "Sterownik strefy przenosnika (LAD)"
+  },
+  "comment": {
+    "en-US": "Start/Stop latch, start delay TON timer, jam counter alarm and status code",
+    "pl-PL": "Podtrzymanie Start/Stop, opoznienie startu TON, alarm zablokowania i kod statusu"
+  },
+  "interface": {
+    "input": [
+      {
+        "name": "EStopOk",
+        "dataType": "Bool",
+        "comment": {
+          "en-US": "Safety E-Stop OK",
+          "pl-PL": "Obwod bezpieczenstwa E-Stop OK"
+        }
+      },
+      {
+        "name": "StartBtn",
+        "dataType": "Bool",
+        "comment": {
+          "en-US": "Zone start command",
+          "pl-PL": "Komenda startu strefy"
+        }
+      },
+      {
+        "name": "StopBtnNc",
+        "dataType": "Bool",
+        "comment": {
+          "en-US": "Zone stop button (NC)",
+          "pl-PL": "Przycisk stop strefy (NC)"
+        }
+      },
+      {
+        "name": "JamSensor",
+        "dataType": "Bool",
+        "comment": {
+          "en-US": "Photoelectric jam sensor",
+          "pl-PL": "Czujnik zatoru"
+        }
+      },
+      {
+        "name": "ResetFault",
+        "dataType": "Bool",
+        "comment": {
+          "en-US": "Acknowledge fault",
+          "pl-PL": "Kasowanie awarii"
+        }
+      },
+      {
+        "name": "JamCount",
+        "dataType": "Int",
+        "comment": {
+          "en-US": "Current jam cycle count",
+          "pl-PL": "Licznik cykli zatoru"
+        }
+      }
+    ],
+    "output": [
+      {
+        "name": "MotorRun",
+        "dataType": "Bool",
+        "comment": {
+          "en-US": "Conveyor motor output",
+          "pl-PL": "Wyjscie silnika przenosnika"
+        }
+      },
+      {
+        "name": "Fault",
+        "dataType": "Bool",
+        "comment": {
+          "en-US": "Zone fault active",
+          "pl-PL": "Aktywna awaria strefy"
+        }
+      },
+      {
+        "name": "StatusCode",
+        "dataType": "Int",
+        "comment": {
+          "en-US": "0=Idle, 10=Running, 90=Fault",
+          "pl-PL": "0=Postoj, 10=Praca, 90=Awaria"
+        }
+      }
+    ],
+    "static": [
+      {
+        "name": "Cfg",
+        "dataType": "UDT_ConveyorCfg"
+      },
+      {
+        "name": "sLatched",
+        "dataType": "Bool"
+      },
+      {
+        "name": "sFault",
+        "dataType": "Bool"
+      },
+      {
+        "name": "sJamEdge",
+        "dataType": "Bool"
+      },
+      {
+        "name": "tStartDelay",
+        "dataType": "TON_TIME"
+      }
+    ]
+  },
+  "networks": [
+    {
+      "title": {
+        "en-US": "Network 1: Start/Stop Latch with Safety Interlock",
+        "pl-PL": "Siec 1: Podtrzymanie Start/Stop z blokada bezpieczenstwa"
+      },
+      "logic": {
+        "op": "and",
+        "items": [
+          {
+            "op": "no",
+            "tag": "#EStopOk"
+          },
+          {
+            "op": "or",
+            "items": [
+              {
+                "op": "no",
+                "tag": "#StartBtn"
+              },
+              {
+                "op": "no",
+                "tag": "#sLatched"
+              }
+            ]
+          },
+          {
+            "op": "no",
+            "tag": "#StopBtnNc"
+          },
+          {
+            "op": "nc",
+            "tag": "#sFault"
+          }
+        ]
+      },
+      "outputs": [
+        {
+          "op": "coil",
+          "tag": "#sLatched"
+        }
+      ]
+    },
+    {
+      "title": {
+        "en-US": "Network 2: Delayed Motor Start (IEC TON)",
+        "pl-PL": "Siec 2: Opozniony start silnika (IEC TON)"
+      },
+      "logic": {
+        "op": "and",
+        "items": [
+          {
+            "op": "no",
+            "tag": "#sLatched"
+          },
+          {
+            "op": "ton",
+            "instance": "#tStartDelay",
+            "pt": "#Cfg.StartDelay"
+          }
+        ]
+      },
+      "outputs": [
+        {
+          "op": "coil",
+          "tag": "#MotorRun"
+        },
+        {
+          "op": "move",
+          "from": "10",
+          "to": "#StatusCode"
+        }
+      ]
+    },
+    {
+      "title": {
+        "en-US": "Network 3: Jam Fault Detection (Rising Edge + Comparator)",
+        "pl-PL": "Siec 3: Detekcja zatoru (zbocze + komparator)"
+      },
+      "logic": {
+        "op": "or",
+        "items": [
+          {
+            "op": "and",
+            "items": [
+              {
+                "op": "no",
+                "tag": "#JamSensor"
+              },
+              {
+                "op": "p_trig",
+                "mem": "#sJamEdge"
+              }
+            ]
+          },
+          {
+            "op": "cmp",
+            "cmp": ">=",
+            "dataType": "Int",
+            "left": "#JamCount",
+            "right": "#Cfg.MaxJamCycles"
+          }
+        ]
+      },
+      "outputs": [
+        {
+          "op": "set",
+          "tag": "#sFault"
+        }
+      ]
+    },
+    {
+      "title": {
+        "en-US": "Network 4: Fault Reset",
+        "pl-PL": "Siec 4: Kasowanie awarii"
+      },
+      "logic": {
+        "op": "and",
+        "items": [
+          {
+            "op": "no",
+            "tag": "#ResetFault"
+          },
+          {
+            "op": "nc",
+            "tag": "#JamSensor"
+          }
+        ]
+      },
+      "outputs": [
+        {
+          "op": "reset",
+          "tag": "#sFault"
+        }
+      ]
+    },
+    {
+      "title": {
+        "en-US": "Network 5: Fault Output & Status Codes",
+        "pl-PL": "Siec 5: Wyjscie awarii i kody statusu"
+      },
+      "logic": {
+        "op": "no",
+        "tag": "#sFault"
+      },
+      "outputs": [
+        {
+          "op": "coil",
+          "tag": "#Fault"
+        },
+        {
+          "op": "move",
+          "from": "90",
+          "to": "#StatusCode"
+        }
+      ]
+    },
+    {
+      "title": {
+        "en-US": "Network 6: Idle Status Code",
+        "pl-PL": "Siec 6: Kod statusu postoju"
+      },
+      "logic": {
+        "op": "and",
+        "items": [
+          {
+            "op": "nc",
+            "tag": "#sLatched"
+          },
+          {
+            "op": "nc",
+            "tag": "#sFault"
+          }
+        ]
+      },
+      "outputs": [
+        {
+          "op": "move",
+          "from": "0",
+          "to": "#StatusCode"
+        }
+      ]
+    }
+  ]
+}

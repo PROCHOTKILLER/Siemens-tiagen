@@ -1,0 +1,7 @@
+TYPE "UDT_ConveyorCfg"
+VERSION : 0.1
+   STRUCT
+      StartDelay : Time := T#2s;
+      MaxJamCycles : Int := 3;
+   END_STRUCT;
+END_TYPE

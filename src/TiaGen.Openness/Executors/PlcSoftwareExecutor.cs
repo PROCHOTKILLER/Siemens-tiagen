@@ -1,7 +1,9 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.IO;
 using System.Linq;
+using System.Text;
 using Siemens.Engineering;
 using Siemens.Engineering.HW;
 using Siemens.Engineering.HW.Features;
@@ -13,6 +15,7 @@ using Siemens.Engineering.SW.Blocks.Interface;
 using Siemens.Engineering.SW.ExternalSources;
 using Siemens.Engineering.SW.Tags;
 using Siemens.Engineering.SW.Types;
+using TiaGen.Core.Lad;
 using TiaGen.Core.Manifest;
 using TiaGen.Core.Planning;
 using TiaGen.Openness.Libraries;
@@ -43,21 +46,28 @@ namespace TiaGen.Openness.Executors
             // 2. Tag tables, tags & user constants
             ApplyTagTables(project, plc, plcSpec.TagTables);
 
-            var nonObSources = (plan.ResolvedSources ?? new List<ResolvedSourceItem>())
-                .Where(s => !string.Equals(s.Kind, "ob", StringComparison.OrdinalIgnoreCase))
-                .ToList();
-            var obSources = (plan.ResolvedSources ?? new List<ResolvedSourceItem>())
-                .Where(s => string.Equals(s.Kind, "ob", StringComparison.OrdinalIgnoreCase))
-                .ToList();
+            var allSources = plan.ResolvedSources ?? new List<ResolvedSourceItem>();
+            var nonObSources = allSources.Where(s => !IsObKind(s.Kind)).ToList();
+            var obSources = allSources.Where(s => IsObKind(s.Kind)).ToList();
 
-            // 3. External sources for UDTs, DBs and FBs/FCs (ordered UDT -> DB -> SCL/AWL)
-            ApplyExternalSources(plc, nonObSources, plcSpec.CleanupExternalSources);
+            var nonObExternal = nonObSources.Where(s => !IsXmlOrLadKind(s.Kind)).ToList();
+            var nonObXmlLad = nonObSources.Where(s => IsXmlOrLadKind(s.Kind)).ToList();
 
-            // 4. Instance DBs (must exist before OBs that call them; works for both library FBs and SCL FBs)
+            var obExternal = obSources.Where(s => !IsXmlOrLadKind(s.Kind)).ToList();
+            var obXmlLad = obSources.Where(s => IsXmlOrLadKind(s.Kind)).ToList();
+
+            // 3a. External sources for UDTs, DBs and SCL/AWL FBs/FCs (ordered UDT -> DB -> SCL/AWL)
+            ApplyExternalSources(plc, nonObExternal, plcSpec.CleanupExternalSources);
+
+            // 3b. SimaticML XML & declarative LAD (.lad.json) FBs/FCs via Blocks.Import
+            ApplyXmlAndLadBlocks(plc, nonObXmlLad, plan);
+
+            // 4. Instance DBs (must exist before OBs that call them; works for library, SCL, XML & LAD FBs)
             ApplyInstanceDbs(plc, plcSpec.InstanceDbs);
 
-            // 5. Organization Blocks (e.g. Main.scl calling generated Instance DBs)
-            ApplyExternalSources(plc, obSources, plcSpec.CleanupExternalSources);
+            // 5. Organization Blocks (SCL/AWL OBs and LAD/XML OBs calling generated Instance DBs)
+            ApplyExternalSources(plc, obExternal, plcSpec.CleanupExternalSources);
+            ApplyXmlAndLadBlocks(plc, obXmlLad, plan);
 
             // 6. Direct DB StartValue overrides (V17 API without XML re-import)
             ApplyStartValueOverrides(plc, plcSpec.StartValueOverrides);
@@ -198,6 +208,71 @@ namespace TiaGen.Openness.Executors
                         created.SetAttribute("DataTypeName", constSpec.DataType);
                     if (constSpec.Value != null)
                         created.SetAttribute("Value", constSpec.Value);
+                }
+            }
+        }
+
+
+        private static bool IsObKind(string kind)
+        {
+            return string.Equals(kind, "ob", StringComparison.OrdinalIgnoreCase) ||
+                   string.Equals(kind, "xmlob", StringComparison.OrdinalIgnoreCase) ||
+                   string.Equals(kind, "ladob", StringComparison.OrdinalIgnoreCase);
+        }
+
+        private static bool IsXmlOrLadKind(string kind)
+        {
+            return string.Equals(kind, "xml", StringComparison.OrdinalIgnoreCase) ||
+                   string.Equals(kind, "xmlob", StringComparison.OrdinalIgnoreCase) ||
+                   string.Equals(kind, "lad", StringComparison.OrdinalIgnoreCase) ||
+                   string.Equals(kind, "ladob", StringComparison.OrdinalIgnoreCase);
+        }
+
+        private static void ApplyXmlAndLadBlocks(PlcSoftware plc, List<ResolvedSourceItem> items, ExecutionPlan plan)
+        {
+            if (items == null || items.Count == 0) return;
+
+            var langs = plan.Manifest?.Project?.Languages?.Active;
+            string tempDir = Path.Combine(Path.GetTempPath(), "tiagen-lad-" + Guid.NewGuid().ToString("N"));
+            bool createdTempDir = false;
+
+            try
+            {
+                foreach (var item in items)
+                {
+                    PlcBlockGroup targetGroup = string.IsNullOrWhiteSpace(item.TargetGroup)
+                        ? (PlcBlockGroup)plc.BlockGroup
+                        : EnsureBlockGroup(plc.BlockGroup, item.TargetGroup);
+
+                    string xmlFileToImport = item.AbsolutePath;
+                    bool isLad = string.Equals(item.Kind, "lad", StringComparison.OrdinalIgnoreCase) ||
+                                 string.Equals(item.Kind, "ladob", StringComparison.OrdinalIgnoreCase) ||
+                                 item.AbsolutePath.EndsWith(".lad.json", StringComparison.OrdinalIgnoreCase);
+
+                    if (isLad)
+                    {
+                        LadBlockSpec spec = LadValidator.LoadFromFile(item.AbsolutePath);
+                        string xmlContent = LadXmlGenerator.GenerateXml(spec, plan.TiaMajorVersion, langs);
+
+                        if (!createdTempDir)
+                        {
+                            Directory.CreateDirectory(tempDir);
+                            createdTempDir = true;
+                        }
+
+                        string safeName = Path.GetFileNameWithoutExtension(item.SourceName);
+                        xmlFileToImport = Path.Combine(tempDir, safeName + ".xml");
+                        File.WriteAllText(xmlFileToImport, xmlContent, new UTF8Encoding(false));
+                    }
+
+                    targetGroup.Blocks.Import(new FileInfo(xmlFileToImport), ImportOptions.Override);
+                }
+            }
+            finally
+            {
+                if (createdTempDir)
+                {
+                    try { Directory.Delete(tempDir, true); } catch { }
                 }
             }
         }

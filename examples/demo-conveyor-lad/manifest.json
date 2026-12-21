@@ -1,0 +1,239 @@
+{
+  "schemaVersion": "1.0",
+  "tia": {
+    "majorVersion": 17,
+    "mode": "WithoutUserInterface",
+    "disableGlobalSearch": true
+  },
+  "project": {
+    "name": "DemoConveyorLad_V17",
+    "targetDirectory": "D:\\TiaBuilds",
+    "mode": "CreateOrOverwrite",
+    "author": "TiaGen",
+    "comment": "Pure LAD project generated from declarative .lad.json -> TIA V17 SimaticML XML",
+    "simulationSupport": true,
+    "languages": {
+      "active": [
+        "en-US",
+        "pl-PL"
+      ],
+      "editing": "en-US",
+      "reference": "en-US"
+    },
+    "archive": {
+      "enabled": true,
+      "fileName": "DemoConveyorLad_V17.zap17",
+      "mode": "DiscardRestorableDataAndCompressed"
+    }
+  },
+  "hardware": {
+    "strategy": "OpennessApi",
+    "subnets": [
+      {
+        "name": "PN_IE_Line",
+        "type": "System:Subnet.Ethernet"
+      }
+    ],
+    "devices": [
+      {
+        "name": "PLC_Conveyor_1",
+        "itemName": "PLC_1",
+        "typeIdentifier": "OrderNumber:6ES7 511-1AK02-0AB0/V2.9",
+        "ip": {
+          "subnet": "PN_IE_Line",
+          "address": "192.168.20.10",
+          "mask": "255.255.255.0"
+        },
+        "security": {
+          "accessLevel": "HMIAccess",
+          "fullAccessPassword": "Admin#2026!",
+          "readAccessPassword": "Read#2026!",
+          "masterSecretMode": "Protect",
+          "masterSecretPassword": "Master#2026!",
+          "displayPassword": "4321"
+        },
+        "modules": [
+          {
+            "slot": 2,
+            "name": "DI_16_Line",
+            "typeIdentifier": "OrderNumber:6ES7 521-1BH10-0AA0/V1.0",
+            "startAddressIn": 0,
+            "byteLengthIn": 2
+          },
+          {
+            "slot": 3,
+            "name": "DQ_16_Line",
+            "typeIdentifier": "OrderNumber:6ES7 522-1BH10-0AA0/V1.0",
+            "startAddressOut": 0,
+            "byteLengthOut": 2
+          }
+        ]
+      }
+    ]
+  },
+  "plc": {
+    "targetDevice": "PLC_Conveyor_1",
+    "cleanupExternalSources": true,
+    "tagTables": [
+      {
+        "name": "01_IO_Conveyor",
+        "tags": [
+          {
+            "name": "I_EStopOk",
+            "dataType": "Bool",
+            "address": "%I0.0",
+            "comment": {
+              "en-US": "Emergency stop OK (NC)",
+              "pl-PL": "Obwod E-Stop OK (NC)"
+            }
+          },
+          {
+            "name": "I_ResetBtn",
+            "dataType": "Bool",
+            "address": "%I0.1",
+            "comment": {
+              "en-US": "Reset faults button",
+              "pl-PL": "Przycisk kasowania bledow"
+            }
+          },
+          {
+            "name": "I_StartZ1",
+            "dataType": "Bool",
+            "address": "%I0.2",
+            "comment": {
+              "en-US": "Start Zone 1",
+              "pl-PL": "Start strefy 1"
+            }
+          },
+          {
+            "name": "I_StopZ1",
+            "dataType": "Bool",
+            "address": "%I0.3",
+            "comment": {
+              "en-US": "Stop Zone 1 (NC)",
+              "pl-PL": "Stop strefy 1 (NC)"
+            }
+          },
+          {
+            "name": "I_JamZ1",
+            "dataType": "Bool",
+            "address": "%I0.4",
+            "comment": {
+              "en-US": "Jam sensor Zone 1",
+              "pl-PL": "Czujnik zatoru strefy 1"
+            }
+          },
+          {
+            "name": "I_StartZ2",
+            "dataType": "Bool",
+            "address": "%I0.5",
+            "comment": {
+              "en-US": "Start Zone 2",
+              "pl-PL": "Start strefy 2"
+            }
+          },
+          {
+            "name": "I_StopZ2",
+            "dataType": "Bool",
+            "address": "%I0.6",
+            "comment": {
+              "en-US": "Stop Zone 2 (NC)",
+              "pl-PL": "Stop strefy 2 (NC)"
+            }
+          },
+          {
+            "name": "I_JamZ2",
+            "dataType": "Bool",
+            "address": "%I0.7",
+            "comment": {
+              "en-US": "Jam sensor Zone 2",
+              "pl-PL": "Czujnik zatoru strefy 2"
+            }
+          },
+          {
+            "name": "Q_MotorZ1",
+            "dataType": "Bool",
+            "address": "%Q0.0",
+            "comment": {
+              "en-US": "Motor Zone 1",
+              "pl-PL": "Silnik strefy 1"
+            }
+          },
+          {
+            "name": "Q_MotorZ2",
+            "dataType": "Bool",
+            "address": "%Q0.1",
+            "comment": {
+              "en-US": "Motor Zone 2",
+              "pl-PL": "Silnik strefy 2"
+            }
+          },
+          {
+            "name": "Q_LampRunning",
+            "dataType": "Bool",
+            "address": "%Q0.2",
+            "comment": {
+              "en-US": "Line running lamp",
+              "pl-PL": "Lampka praca linii"
+            }
+          },
+          {
+            "name": "Q_LampFault",
+            "dataType": "Bool",
+            "address": "%Q0.3",
+            "comment": {
+              "en-US": "General fault lamp",
+              "pl-PL": "Lampka awarii zbiorczej"
+            }
+          }
+        ],
+        "constants": []
+      }
+    ],
+    "sources": [
+      {
+        "kind": "Udt",
+        "file": "src/UDT_ConveyorCfg.udt",
+        "targetGroup": "00_Types"
+      },
+      {
+        "kind": "Lad",
+        "file": "src/FB_ConveyorZone.lad.json",
+        "targetGroup": "01_Zones"
+      },
+      {
+        "kind": "LadOb",
+        "file": "src/Main.lad.json",
+        "targetGroup": null
+      }
+    ],
+    "instanceDbs": [
+      {
+        "name": "DB_Zone1",
+        "fbName": "FB_ConveyorZone",
+        "autoNumber": false,
+        "number": 101,
+        "targetGroup": "01_Zones"
+      },
+      {
+        "name": "DB_Zone2",
+        "fbName": "FB_ConveyorZone",
+        "autoNumber": false,
+        "number": 102,
+        "targetGroup": "01_Zones"
+      }
+    ],
+    "startValueOverrides": [
+      {
+        "dbName": "DB_Zone1",
+        "memberPath": "Cfg.StartDelay",
+        "value": "T#1s500ms"
+      },
+      {
+        "dbName": "DB_Zone2",
+        "memberPath": "Cfg.StartDelay",
+        "value": "T#3s"
+      }
+    ]
+  }
+}

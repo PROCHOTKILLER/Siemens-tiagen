@@ -9,7 +9,7 @@ namespace TiaGen.Core.Schema
             return new Dictionary<string, object>
             {
                 ["tool"] = "tiagen",
-                ["version"] = "0.3.0",
+                ["version"] = "0.4.0",
                 ["targetTiaPortal"] = "V17 (net48 host, forward-compatible via Registry lookup)",
                 ["commands"] = new[]
                 {
@@ -21,7 +21,9 @@ namespace TiaGen.Core.Schema
                     "build",
                     "verify",
                     "inspect",
-                    "inspect-library"
+                    "inspect-library",
+                    "compile-lad",
+                    "export-blocks"
                 },
                 ["plcFeatures"] = new[]
                 {
@@ -32,14 +34,15 @@ namespace TiaGen.Core.Schema
                     "TIA V17 CPU Security (PlcAccessLevelProvider, PlcMasterSecretConfigurator, DisplayProtection)",
                     "PlcTagTables + PlcTags + PlcUserConstants",
                     "ExternalSources (.udt/.scl/.db/.awl) -> GenerateBlocksFromSource into subgroups (V17)",
+                    "LAD / SimaticML XML (.lad.json compiler + .xml Blocks.Import / Blocks.Export, FlgNet/v4 + Interface/v5)",
                     "CreateInstanceDB + direct DB StartValue override (V17)",
                     "ICompilable.Compile() recursive diagnostics"
                 },
                 ["roadmap"] = new[]
                 {
-                    "v0.4.0: PROFINET IoSystem topology & CAx/AutomationML (.aml) hardware import/export",
-                    "v0.5.0: HMI Classic (XML/SiVArc) & WinCC Unified (HmiSoftware API)",
-                    "v0.6.0: Openness XML LAD/FBD block import & Technology Objects (PID_Compact, Motion Control)"
+                    "v0.5.0: PROFINET IoSystem topology & CAx/AutomationML (.aml) hardware import/export",
+                    "v0.6.0: HMI Classic (XML/SiVArc) & WinCC Unified (HmiSoftware API)",
+                    "v0.7.0: Technology Objects (PID_Compact, Motion Control) & FBD extensions"
                 }
             };
         }

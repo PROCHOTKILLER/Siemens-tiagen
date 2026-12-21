@@ -1,0 +1,219 @@
+{
+  "blockType": "OB",
+  "name": "Main",
+  "secondaryType": "ProgramCycle",
+  "autoNumber": true,
+  "optimizedAccess": true,
+  "title": {
+    "en-US": "Main Program Sweep - Conveyor Line (LAD)",
+    "pl-PL": "Cykl glowny - Linia transportowa (LAD)"
+  },
+  "interface": {
+    "temp": [
+      {
+        "name": "tZone1Fault",
+        "dataType": "Bool"
+      },
+      {
+        "name": "tZone2Fault",
+        "dataType": "Bool"
+      }
+    ]
+  },
+  "networks": [
+    {
+      "title": {
+        "en-US": "Network 1: Call Conveyor Zone 1",
+        "pl-PL": "Siec 1: Wywolanie strefy przenosnika 1"
+      },
+      "outputs": [
+        {
+          "op": "call",
+          "block": "FB_ConveyorZone",
+          "blockType": "FB",
+          "instance": "DB_Zone1",
+          "parameters": [
+            {
+              "name": "EStopOk",
+              "section": "Input",
+              "dataType": "Bool",
+              "value": "I_EStopOk"
+            },
+            {
+              "name": "StartBtn",
+              "section": "Input",
+              "dataType": "Bool",
+              "value": "I_StartZ1"
+            },
+            {
+              "name": "StopBtnNc",
+              "section": "Input",
+              "dataType": "Bool",
+              "value": "I_StopZ1"
+            },
+            {
+              "name": "JamSensor",
+              "section": "Input",
+              "dataType": "Bool",
+              "value": "I_JamZ1"
+            },
+            {
+              "name": "ResetFault",
+              "section": "Input",
+              "dataType": "Bool",
+              "value": "I_ResetBtn"
+            },
+            {
+              "name": "JamCount",
+              "section": "Input",
+              "dataType": "Int",
+              "value": "0"
+            },
+            {
+              "name": "MotorRun",
+              "section": "Output",
+              "dataType": "Bool",
+              "value": "Q_MotorZ1"
+            },
+            {
+              "name": "Fault",
+              "section": "Output",
+              "dataType": "Bool",
+              "value": "#tZone1Fault"
+            },
+            {
+              "name": "StatusCode",
+              "section": "Output",
+              "dataType": "Int",
+              "value": null
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "title": {
+        "en-US": "Network 2: Call Conveyor Zone 2",
+        "pl-PL": "Siec 2: Wywolanie strefy przenosnika 2"
+      },
+      "outputs": [
+        {
+          "op": "call",
+          "block": "FB_ConveyorZone",
+          "blockType": "FB",
+          "instance": "DB_Zone2",
+          "parameters": [
+            {
+              "name": "EStopOk",
+              "section": "Input",
+              "dataType": "Bool",
+              "value": "I_EStopOk"
+            },
+            {
+              "name": "StartBtn",
+              "section": "Input",
+              "dataType": "Bool",
+              "value": "I_StartZ2"
+            },
+            {
+              "name": "StopBtnNc",
+              "section": "Input",
+              "dataType": "Bool",
+              "value": "I_StopZ2"
+            },
+            {
+              "name": "JamSensor",
+              "section": "Input",
+              "dataType": "Bool",
+              "value": "I_JamZ2"
+            },
+            {
+              "name": "ResetFault",
+              "section": "Input",
+              "dataType": "Bool",
+              "value": "I_ResetBtn"
+            },
+            {
+              "name": "JamCount",
+              "section": "Input",
+              "dataType": "Int",
+              "value": "0"
+            },
+            {
+              "name": "MotorRun",
+              "section": "Output",
+              "dataType": "Bool",
+              "value": "Q_MotorZ2"
+            },
+            {
+              "name": "Fault",
+              "section": "Output",
+              "dataType": "Bool",
+              "value": "#tZone2Fault"
+            },
+            {
+              "name": "StatusCode",
+              "section": "Output",
+              "dataType": "Int",
+              "value": null
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "title": {
+        "en-US": "Network 3: General Fault Indicator Lamp",
+        "pl-PL": "Siec 3: Lampka zbiorczej awarii"
+      },
+      "logic": {
+        "op": "or",
+        "items": [
+          {
+            "op": "no",
+            "tag": "#tZone1Fault"
+          },
+          {
+            "op": "no",
+            "tag": "#tZone2Fault"
+          },
+          {
+            "op": "nc",
+            "tag": "I_EStopOk"
+          }
+        ]
+      },
+      "outputs": [
+        {
+          "op": "coil",
+          "tag": "Q_LampFault"
+        }
+      ]
+    },
+    {
+      "title": {
+        "en-US": "Network 4: Line Running Lamp",
+        "pl-PL": "Siec 4: Lampka pracy linii"
+      },
+      "logic": {
+        "op": "or",
+        "items": [
+          {
+            "op": "no",
+            "tag": "Q_MotorZ1"
+          },
+          {
+            "op": "no",
+            "tag": "Q_MotorZ2"
+          }
+        ]
+      },
+      "outputs": [
+        {
+          "op": "coil",
+          "tag": "Q_LampRunning"
+        }
+      ]
+    }
+  ]
+}
