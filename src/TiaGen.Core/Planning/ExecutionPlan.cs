@@ -26,6 +26,7 @@ namespace TiaGen.Core.Planning
         public string TargetDirectoryAbsolute { get; set; }
         public string ExpectedProjectFileAbsolute { get; set; }
         public string TemplateArchiveAbsolute { get; set; }
+        public string AmlImportFileAbsolute { get; set; }
         public ProjectManifest Manifest { get; set; }
         public List<ResolvedLibraryReference> ResolvedLibraries { get; set; } = new List<ResolvedLibraryReference>();
         public List<LibraryImportSpec> ResolvedLibraryImports { get; set; } = new List<LibraryImportSpec>();

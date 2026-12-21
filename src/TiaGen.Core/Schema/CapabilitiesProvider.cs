@@ -9,8 +9,8 @@ namespace TiaGen.Core.Schema
             return new Dictionary<string, object>
             {
                 ["tool"] = "tiagen",
-                ["version"] = "0.5.1",
-                ["targetTiaPortal"] = "V17 (net48 host, forward-compatible via Registry lookup)",
+                ["version"] = "0.6.0",
+                ["targetTiaPortal"] = "V17 (net48 single-file portable host, forward-compatible via Registry lookup)",
                 ["commands"] = new[]
                 {
                     "doctor",
@@ -24,6 +24,8 @@ namespace TiaGen.Core.Schema
                     "inspect-library",
                     "topology",
                     "export",
+                    "cax export",
+                    "cax import",
                     "compile-lad",
                     "export-blocks"
                 },
@@ -33,22 +35,23 @@ namespace TiaGen.Core.Schema
                     "LanguageSettings activation before import",
                     "GlobalLibraries (.al17) & ProjectLibrary: MasterCopies & versioned LibraryTypeVersion instantiation",
                     "Subnets + Devices.CreateWithItem / Devices.CreateFrom(MasterCopy) + PlugNew + IP/SubnetMask + StartAddress",
+                    "PROFINET IoSystem generation (IoController.CreateIoSystem + IoConnector.ConnectToIoSystem + PnDeviceName/PnDeviceNumber)",
+                    "CAx / AutomationML (.aml) hardware import & export via CaxProvider (manifest strategy=Aml, export --cax, cax import/export)",
                     "TIA V17 CPU Security (PlcAccessLevelProvider, PlcMasterSecretConfigurator, DisplayProtection)",
                     "PlcTagTables + PlcTags + PlcUserConstants",
                     "ExternalSources (.udt/.scl/.db/.awl) -> GenerateBlocksFromSource into subgroups (V17)",
                     "LAD / SimaticML XML (.lad.json compiler + .xml Blocks.Import / Blocks.Export, FlgNet/v4 + Interface/v5)",
                     "Project topology discovery (DeviceGroups, Subnets, PROFINET IoSystems, PLC/HMI/VFD/IO role classification)",
-                    "Selective multi-device export (--device/--group/--plc/--hmi/--vfd/--block-group/--block, --compile-before-export, --format raw|ai|both) with SimaticML -> AI LAD/SCL summarizer",
+                    "Selective multi-device export (--device/--group/--plc/--hmi/--vfd/--block-group/--block, --compile-before-export, --cax, --format raw|ai|both) with SimaticML -> AI LAD/SCL summarizer",
                     "CreateInstanceDB + direct DB StartValue override (V17)",
-                    "WinCC Comfort/Advanced HMI export (--hmi-tags/--hmi-connections/--hmi-screens/--hmi-scripts/--hmi-textlists) with AI summarizer",
-                    "SINAMICS Startdrive VFD export (--drive-params: DriveObjects, Telegrams, IO addresses & parameters)",
+                    "WinCC Comfort/Advanced (HmiTarget) & WinCC Unified (HmiSoftware via reflection) HMI export (--hmi-tags/--hmi-connections/--hmi-screens/--hmi-scripts/--hmi-textlists/--hmi-alarms)",
+                    "SINAMICS Startdrive VFD export (--drive-params: DriveObjects, Telegrams, IO addresses & parameters with BICO-safe serialization)",
                     "ICompilable.Compile() recursive diagnostics"
                 },
                 ["roadmap"] = new[]
                 {
-                    "v0.6.0: WinCC Unified (HmiSoftware) export & PROFINET IoSystem / CAx (.aml) project generation",
-                    "v0.6.0: PROFINET IoSystem generation & CAx/AutomationML (.aml) hardware import/export",
-                    "v0.7.0: Extended LAD/FBD instruction set (CTU/SR/Math) & Technology Objects generation"
+                    "v0.7.0: Extended LAD/FBD instruction set (CTU/SR/Math) & Technology Objects generation",
+                    "v0.8.0: Multi-PLC manifest builds & HMI tag/connection generation"
                 }
             };
         }
@@ -93,7 +96,29 @@ namespace TiaGen.Core.Schema
         }
       }
     },
-    ""hardware"": { ""type"": ""object"" },
+    ""hardware"": {
+      ""type"": ""object"",
+      ""properties"": {
+        ""strategy"": { ""type"": ""string"", ""enum"": [""OpennessApi"", ""Aml""], ""default"": ""OpennessApi"" },
+        ""amlImportFile"": { ""type"": [""string"", ""null""] },
+        ""amlImportOptions"": { ""type"": ""string"", ""enum"": [""OverwriteTiaDevice"", ""RetainTiaDevice"", ""MoveToParkingLot""] },
+        ""subnets"": { ""type"": ""array"" },
+        ""devices"": { ""type"": ""array"" },
+        ""ioSystems"": {
+          ""type"": ""array"",
+          ""items"": {
+            ""type"": ""object"",
+            ""required"": [""name"", ""controllerDevice""],
+            ""properties"": {
+              ""name"": { ""type"": ""string"" },
+              ""subnet"": { ""type"": [""string"", ""null""] },
+              ""controllerDevice"": { ""type"": ""string"" },
+              ""ioDevices"": { ""type"": ""array"" }
+            }
+          }
+        }
+      }
+    },
     ""plc"": { ""type"": ""object"" }
   }
 }";

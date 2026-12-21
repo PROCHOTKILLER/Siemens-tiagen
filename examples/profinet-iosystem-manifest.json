@@ -1,0 +1,71 @@
+{
+  "schemaVersion": "1.0",
+  "tia": {
+    "majorVersion": 17,
+    "mode": "WithoutUserInterface",
+    "disableGlobalSearch": true
+  },
+  "project": {
+    "name": "ProfinetLineDemo",
+    "targetDirectory": "D:\\TiaBuilds\\ProfinetLineDemo",
+    "mode": "CreateOrOverwrite",
+    "simulationSupport": true,
+    "languages": {
+      "active": [
+        "en-US",
+        "pl-PL"
+      ],
+      "editing": "en-US",
+      "reference": "en-US"
+    }
+  },
+  "hardware": {
+    "strategy": "OpennessApi",
+    "subnets": [
+      {
+        "name": "PN/IE_1",
+        "type": "System:Subnet.Ethernet"
+      }
+    ],
+    "devices": [
+      {
+        "name": "PLC_Line1",
+        "itemName": "PLC_1511",
+        "typeIdentifier": "OrderNumber:6ES7 511-1AK02-0AB0/V2.9",
+        "ip": {
+          "subnet": "PN/IE_1",
+          "address": "192.168.10.10",
+          "mask": "255.255.255.0"
+        },
+        "security": {
+          "accessLevel": "FullAccess",
+          "masterSecretMode": "Skip"
+        }
+      },
+      {
+        "name": "ET200SP_RIO1",
+        "itemName": "IM155_6PN",
+        "typeIdentifier": "OrderNumber:6ES7 155-6AU01-0BN0/V4.2",
+        "ip": {
+          "subnet": "PN/IE_1",
+          "address": "192.168.10.21",
+          "mask": "255.255.255.0"
+        }
+      }
+    ],
+    "ioSystems": [
+      {
+        "name": "PROFINET IO-System",
+        "subnet": "PN/IE_1",
+        "controllerDevice": "PLC_Line1",
+        "ioDevices": [
+          {
+            "device": "ET200SP_RIO1",
+            "pnDeviceName": "et200sp-rio1",
+            "deviceNumber": 1
+          }
+        ]
+      }
+    ]
+  }
+}

@@ -1,4 +1,4 @@
-# TiaGen — Generator projektów TIA Portal V17+ (`v0.5.1`)
+# TiaGen — Generator projektów TIA Portal V17+ (`v0.6.0`)
 
 Deterministyczny generator projektów Siemens **TIA Portal V17** oparty o manifesty JSON oraz oficjalne API **TIA Portal Openness** (`plan` → `build` → `verify` → `inspect` → `inspect-library` → `topology` → `export` → `compile-lad` → `export-blocks`, ustrukturyzowany wynik JSON dla CLI, CI i agentów AI).
 
@@ -50,13 +50,13 @@ et48	iagen.exe inspect D:\TiaBuilds\DemoZbiornik_V17\DemoZbiornik_V17.ap17 --jso
 et48	iagen.exe inspect-library D:\TiaLibraries\CompanyStd\CompanyStd.al17 --json
 ```
 
-## Obsługa Bibliotek Globalnych (`.al17`, od `v0.5.1`)
+## Obsługa Bibliotek Globalnych (`.al17`, od `v0.6.0`)
 
 1. Zadeklaruj biblioteki w sekcji `libraries` manifestu (lub użyj wbudowanego aliasu `"ProjectLibrary"` przy pracy z szablonem `.zap17`).
 2. Sprawdź dokładne ścieżki `MasterCopies` i wersje `Types` poleceniem `tiagen inspect-library <plik.al17> --json`.
 3. Importuj obiekty w `plc.libraryImports` (`Udt`, `TagTable`, `BlockGroup`, `Block`) lub całe stacje sprzętowe przez `hardware.devices[].fromMasterCopy` — wzór znajdziesz w `examples/demo-libraries/manifest.json`.
 
-## Obsługa programów LAD i SimaticML XML (od `v0.5.1`)
+## Obsługa programów LAD i SimaticML XML (od `v0.6.0`)
 
 TIA Portal Openness nie obsługuje LAD przez `ExternalSources`, dlatego `tiagen` wspiera dwie ścieżki oparte o **SimaticML XML** (`Interface/v5` + `FlgNet/v4`):
 
@@ -74,7 +74,7 @@ TIA Portal Openness nie obsługuje LAD przez `ExternalSources`, dlatego `tiagen`
 .\src\TiaGen.Cli\bin\Release\net48\tiagen.exe export-blocks D:\TiaBuilds\DemoConveyorLad_V17\DemoConveyorLad_V17.ap17 -o .tiagen\exported-lad --json
 ```
 
-## Topologia i selektywny eksport pod agentów AI (od `v0.5.1`)
+## Topologia i selektywny eksport pod agentów AI (od `v0.6.0`)
 
 W projektach wielourządzeniowych (wiele PLC, HMI i falowników VFD w folderach `DeviceGroups`) praca z agentem AI przebiega dwuetapowo:
 
@@ -98,3 +98,8 @@ W projektach wielourządzeniowych (wiele PLC, HMI i falowników VFD w folderach 
 
    # Eksport HMI (tagi, połączenia, ekrany, skrypty VB, listy tekstowe) i falowników SINAMICS Startdrive (telegramy + parametry)
    .\src\TiaGen.Cli\bin\Release\net48\tiagen.exe export "D:\Projekty\Linia.ap17" -o .tiagen\ctx-hmi-vfd --hmi --vfd --hmi-all --drive-params --format ai --json
+
+   # Eksport / import topologii sprzętowej CAx / AutomationML (.aml)
+   .\tiagen.exe cax export "D:\Projekty\Linia.ap17" -o .tiagen\linia.aml --json
+   .\tiagen.exe cax import "D:\Projekty\Linia.ap17" --aml .tiagen\linia.aml --option OverwriteTiaDevice --json
+   .\tiagen.exe export "D:\Projekty\Linia.ap17" -o .tiagen\ctx-cax --cax --json

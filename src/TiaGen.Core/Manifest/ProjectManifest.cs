@@ -70,15 +70,41 @@ namespace TiaGen.Core.Manifest
     {
         /// <summary>OpennessApi | Aml</summary>
         public string Strategy { get; set; } = "OpennessApi";
+        /// <summary>Path to CAx / AutomationML (.aml) hardware topology file to import before OpennessApi overlays.</summary>
         public string AmlImportFile { get; set; }
+        /// <summary>OverwriteTiaDevice | RetainTiaDevice | MoveToParkingLot</summary>
+        public string AmlImportOptions { get; set; } = "OverwriteTiaDevice";
         public List<SubnetSpec> Subnets { get; set; } = new List<SubnetSpec>();
         public List<DeviceSpec> Devices { get; set; } = new List<DeviceSpec>();
+        public List<IoSystemSpec> IoSystems { get; set; } = new List<IoSystemSpec>();
     }
 
     public sealed class SubnetSpec
     {
         public string Name { get; set; }
         public string Type { get; set; } = "System:Subnet.Ethernet";
+    }
+
+    public sealed class IoSystemSpec
+    {
+        /// <summary>PROFINET IO-System name (e.g. "PROFINET IO-System").</summary>
+        public string Name { get; set; }
+        /// <summary>Optional Ethernet subnet name declared in $.hardware.subnets.</summary>
+        public string Subnet { get; set; }
+        /// <summary>Controller PLC device name (must expose an IoController interface).</summary>
+        public string ControllerDevice { get; set; }
+        /// <summary>IO-Devices to attach to this PROFINET IO-System.</summary>
+        public List<IoDeviceLinkSpec> IoDevices { get; set; } = new List<IoDeviceLinkSpec>();
+    }
+
+    public sealed class IoDeviceLinkSpec
+    {
+        /// <summary>Target IO-Device name (ET 200SP, SINAMICS, GSDML device, etc.).</summary>
+        public string Device { get; set; }
+        /// <summary>Optional PROFINET device name override.</summary>
+        public string PnDeviceName { get; set; }
+        /// <summary>Optional PROFINET device number (1..65535).</summary>
+        public int? DeviceNumber { get; set; }
     }
 
     public sealed class DeviceSpec
@@ -147,7 +173,6 @@ namespace TiaGen.Core.Manifest
         public string SourceKind { get; set; } = "MasterCopy";
         /// <summary>Slash-separated path inside library MasterCopies or Types (e.g. "01_Drives/FB_DriveControl").</summary>
         public string Path { get; set; }
-        /// <summary>For SourceKind = Type: explicit version (e.g. "1.0.0") or "latest" (default).</summary>
         public string Version { get; set; } = "latest";
         /// <summary>Udt | TagTable | BlockGroup | Block</summary>
         public string TargetKind { get; set; } = "Block";

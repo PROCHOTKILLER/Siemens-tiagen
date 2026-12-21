@@ -528,14 +528,23 @@ namespace TiaGen.Openness.Inspection
 
         private static HmiTopologySummary BuildHmiTopology(object hmiSoftware, TopologyDepth depth)
         {
+            Type swType = hmiSoftware.GetType();
             var info = new HmiTopologySummary
             {
-                RuntimeType = hmiSoftware.GetType().Name
+                RuntimeType = swType.Name
             };
+
+            bool isUnified = string.Equals(swType.Name, "HmiSoftware", StringComparison.OrdinalIgnoreCase) ||
+                             (swType.FullName != null && swType.FullName.IndexOf("HmiUnified", StringComparison.OrdinalIgnoreCase) >= 0);
+
+            if (isUnified)
+            {
+                return BuildUnifiedHmiTopology(hmiSoftware, info, depth);
+            }
 
             try
             {
-                object screenFolder = hmiSoftware.GetType().GetProperty("ScreenFolder")?.GetValue(hmiSoftware, null);
+                object screenFolder = swType.GetProperty("ScreenFolder")?.GetValue(hmiSoftware, null);
                 if (screenFolder != null)
                 {
                     var screens = CollectNamesRecursive(screenFolder, "Screens", "Folders");
@@ -589,6 +598,67 @@ namespace TiaGen.Openness.Inspection
             catch
             {
                 // Ignore optional HMI API differences across Classic vs Unified
+            }
+
+            return info;
+        }
+
+        private static HmiTopologySummary BuildUnifiedHmiTopology(object hmiSoftware, HmiTopologySummary info, TopologyDepth depth)
+        {
+            try
+            {
+                Type t = hmiSoftware.GetType();
+
+                object screens = t.GetProperty("Screens")?.GetValue(hmiSoftware, null);
+                if (screens != null)
+                {
+                    var scrNames = CollectDirectNames(screens);
+                    info.ScreensCount = scrNames.Count;
+                    if (depth == TopologyDepth.Tree) info.Screens = scrNames;
+                }
+
+                object tagTables = t.GetProperty("TagTables")?.GetValue(hmiSoftware, null);
+                if (tagTables != null)
+                {
+                    var tblNames = CollectDirectNames(tagTables);
+                    info.TagTablesCount = tblNames.Count;
+                    if (depth == TopologyDepth.Tree) info.TagTables = tblNames;
+                }
+
+                object connections = t.GetProperty("Connections")?.GetValue(hmiSoftware, null);
+                if (connections != null)
+                {
+                    var connNames = CollectDirectNames(connections);
+                    info.ConnectionsCount = connNames.Count;
+                    if (depth == TopologyDepth.Tree) info.Connections = connNames;
+                }
+
+                object scripts = t.GetProperty("Scripts")?.GetValue(hmiSoftware, null)
+                    ?? t.GetProperty("ScriptModules")?.GetValue(hmiSoftware, null);
+                if (scripts != null)
+                {
+                    var scriptNames = CollectDirectNames(scripts);
+                    info.ScriptsCount = scriptNames.Count;
+                    if (depth == TopologyDepth.Tree) info.Scripts = scriptNames;
+                }
+
+                object textLists = t.GetProperty("TextLists")?.GetValue(hmiSoftware, null);
+                if (textLists != null)
+                    info.TextListsCount = GetCount(textLists);
+
+                int alarmCount = 0;
+                object dAlarms = t.GetProperty("DiscreteAlarms")?.GetValue(hmiSoftware, null);
+                object aAlarms = t.GetProperty("AnalogAlarms")?.GetValue(hmiSoftware, null);
+                if (dAlarms != null || aAlarms != null)
+                {
+                    if (dAlarms != null) alarmCount += GetCount(dAlarms);
+                    if (aAlarms != null) alarmCount += GetCount(aAlarms);
+                    info.AlarmsCount = alarmCount;
+                }
+            }
+            catch
+            {
+                // Ignore optional WinCC Unified API differences across TIA versions
             }
 
             return info;

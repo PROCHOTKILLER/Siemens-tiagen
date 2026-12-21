@@ -37,6 +37,10 @@ namespace TiaGen.Core.Planning
         {
             "Replace", "Skip", "Fail"
         };
+        private static readonly HashSet<string> AllowedAmlImportOptions = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+        {
+            "OverwriteTiaDevice", "RetainTiaDevice", "MoveToParkingLot"
+        };
 
         public PlanOutcome CreatePlan(ProjectManifest manifest, string manifestDirectory)
         {
@@ -161,7 +165,55 @@ namespace TiaGen.Core.Planning
                 });
             }
 
-            // 5. Hardware validation: duplicate device names, duplicate slots, overlapping IO start addresses
+            // 5. Hardware validation: CAx/AML strategy, devices, slots, IO overlaps, PROFINET IoSystems
+            string hwStrategy = string.IsNullOrWhiteSpace(manifest.Hardware?.Strategy)
+                ? "OpennessApi"
+                : manifest.Hardware.Strategy;
+
+            bool isAmlStrategy = string.Equals(hwStrategy, "Aml", StringComparison.OrdinalIgnoreCase);
+            bool isOpennessStrategy = string.Equals(hwStrategy, "OpennessApi", StringComparison.OrdinalIgnoreCase);
+            if (!isAmlStrategy && !isOpennessStrategy)
+            {
+                AddError(outcome, "PLAN_HW_STRATEGY",
+                    $"Unsupported hardware strategy '{hwStrategy}'. Allowed: OpennessApi, Aml.",
+                    "$.hardware.strategy");
+            }
+
+            string amlImportAbs = null;
+            bool hasAmlImport = !string.IsNullOrWhiteSpace(manifest.Hardware?.AmlImportFile);
+            if (isAmlStrategy && !hasAmlImport)
+            {
+                AddError(outcome, "PLAN_HW_AML_REQUIRED",
+                    "hardware.amlImportFile is required when hardware.strategy is 'Aml'.",
+                    "$.hardware.amlImportFile");
+            }
+            if (hasAmlImport)
+            {
+                amlImportAbs = ResolveAbsolute(manifest.Hardware.AmlImportFile, manifestDirectory);
+                if (!string.Equals(Path.GetExtension(amlImportAbs), ".aml", StringComparison.OrdinalIgnoreCase))
+                {
+                    AddError(outcome, "PLAN_HW_AML_EXT",
+                        $"Unsupported CAx/AML file extension '{Path.GetExtension(amlImportAbs)}'. Expected '.aml'.",
+                        "$.hardware.amlImportFile");
+                }
+                else if (!File.Exists(amlImportAbs))
+                {
+                    AddError(outcome, "PLAN_HW_AML_MISSING",
+                        $"CAx/AML file not found: {amlImportAbs}",
+                        "$.hardware.amlImportFile");
+                }
+
+                string amlOpt = string.IsNullOrWhiteSpace(manifest.Hardware.AmlImportOptions)
+                    ? "OverwriteTiaDevice"
+                    : manifest.Hardware.AmlImportOptions;
+                if (!AllowedAmlImportOptions.Contains(amlOpt))
+                {
+                    AddError(outcome, "PLAN_HW_AML_OPTION",
+                        $"Invalid amlImportOptions '{amlOpt}'. Allowed: OverwriteTiaDevice, RetainTiaDevice, MoveToParkingLot.",
+                        "$.hardware.amlImportOptions");
+                }
+            }
+
             var deviceNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             var subnetNames = new HashSet<string>(
                 (manifest.Hardware?.Subnets ?? new List<SubnetSpec>())
@@ -182,7 +234,7 @@ namespace TiaGen.Core.Planning
 
                 bool hasTypeId = !string.IsNullOrWhiteSpace(dev.TypeIdentifier);
                 bool hasMasterCopy = dev.FromMasterCopy != null;
-                if (!hasTypeId && !hasMasterCopy)
+                if (!hasTypeId && !hasMasterCopy && !hasAmlImport)
                 {
                     AddError(outcome, "PLAN_HW_TYPEID",
                         $"Device '{dev.Name}' must specify either typeIdentifier or fromMasterCopy.",
@@ -204,7 +256,7 @@ namespace TiaGen.Core.Planning
                     }
                 }
 
-                if (dev.Ip != null && !string.IsNullOrWhiteSpace(dev.Ip.Subnet) && !subnetNames.Contains(dev.Ip.Subnet))
+                if (dev.Ip != null && !string.IsNullOrWhiteSpace(dev.Ip.Subnet) && !subnetNames.Contains(dev.Ip.Subnet) && !hasAmlImport)
                 {
                     AddError(outcome, "PLAN_HW_SUBNET_REF",
                         $"Device '{dev.Name}' references undefined subnet '{dev.Ip.Subnet}'.",
@@ -245,10 +297,13 @@ namespace TiaGen.Core.Planning
                 CheckAddressOverlaps(outcome, dev.Name, "Output", outputRanges);
             }
 
+            // Validate PROFINET IO-Systems
+            ValidateIoSystems(outcome, manifest.Hardware?.IoSystems, deviceNames, subnetNames, hasAmlImport);
+
             // 6. PLC target, library imports & external sources validation
             if (manifest.Plc != null && !string.IsNullOrWhiteSpace(manifest.Plc.TargetDevice))
             {
-                if (deviceNames.Count > 0 && !deviceNames.Contains(manifest.Plc.TargetDevice))
+                if (!hasAmlImport && deviceNames.Count > 0 && !deviceNames.Contains(manifest.Plc.TargetDevice))
                 {
                     AddError(outcome, "PLAN_PLC_TARGET",
                         $"PLC targetDevice '{manifest.Plc.TargetDevice}' not found in hardware.devices.",
@@ -354,6 +409,7 @@ namespace TiaGen.Core.Planning
                 TargetDirectoryAbsolute = targetDirAbs,
                 ExpectedProjectFileAbsolute = projectFile,
                 TemplateArchiveAbsolute = templateAbs,
+                AmlImportFileAbsolute = amlImportAbs,
                 Manifest = manifest,
                 ResolvedLibraries = resolvedLibraries,
                 ResolvedLibraryImports = resolvedLibImports,
@@ -361,6 +417,92 @@ namespace TiaGen.Core.Planning
             };
 
             return outcome;
+        }
+
+        private static void ValidateIoSystems(
+            PlanOutcome outcome,
+            List<IoSystemSpec> ioSystems,
+            HashSet<string> deviceNames,
+            HashSet<string> subnetNames,
+            bool hasAmlImport)
+        {
+            if (ioSystems == null || ioSystems.Count == 0) return;
+
+            var seenIoSys = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            for (int i = 0; i < ioSystems.Count; i++)
+            {
+                var io = ioSystems[i];
+                string jPath = $"$.hardware.ioSystems[{i}]";
+
+                if (string.IsNullOrWhiteSpace(io.Name))
+                {
+                    AddError(outcome, "PLAN_HW_IOSYS_NAME", "PROFINET IoSystem name is required.", jPath + ".name");
+                }
+                else if (!seenIoSys.Add(io.Name))
+                {
+                    AddError(outcome, "PLAN_HW_IOSYS_DUP", $"Duplicate PROFINET IoSystem name: '{io.Name}'.", jPath + ".name");
+                }
+
+                if (!string.IsNullOrWhiteSpace(io.Subnet) && !subnetNames.Contains(io.Subnet) && !hasAmlImport)
+                {
+                    AddError(outcome, "PLAN_HW_IOSYS_SUBNET",
+                        $"IoSystem '{io.Name}' references undefined subnet '{io.Subnet}'.",
+                        jPath + ".subnet");
+                }
+
+                if (string.IsNullOrWhiteSpace(io.ControllerDevice))
+                {
+                    AddError(outcome, "PLAN_HW_IOSYS_CTRL",
+                        $"IoSystem '{io.Name}' requires controllerDevice.",
+                        jPath + ".controllerDevice");
+                }
+                else if (!hasAmlImport && deviceNames.Count > 0 && !deviceNames.Contains(io.ControllerDevice))
+                {
+                    AddError(outcome, "PLAN_HW_IOSYS_CTRL_REF",
+                        $"IoSystem '{io.Name}' controllerDevice '{io.ControllerDevice}' not found in hardware.devices.",
+                        jPath + ".controllerDevice");
+                }
+
+                var seenIoDevices = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                foreach (var link in io.IoDevices ?? new List<IoDeviceLinkSpec>())
+                {
+                    if (string.IsNullOrWhiteSpace(link.Device))
+                    {
+                        AddError(outcome, "PLAN_HW_IOSYS_DEV",
+                            $"IoSystem '{io.Name}' contains an ioDevice entry with empty device name.",
+                            jPath + ".ioDevices");
+                        continue;
+                    }
+
+                    if (string.Equals(link.Device, io.ControllerDevice, StringComparison.OrdinalIgnoreCase))
+                    {
+                        AddError(outcome, "PLAN_HW_IOSYS_SELF",
+                            $"IoSystem '{io.Name}' cannot attach controller '{link.Device}' as its own IO-Device.",
+                            jPath + ".ioDevices");
+                    }
+
+                    if (!seenIoDevices.Add(link.Device))
+                    {
+                        AddError(outcome, "PLAN_HW_IOSYS_DEV_DUP",
+                            $"Duplicate IO-Device '{link.Device}' in IoSystem '{io.Name}'.",
+                            jPath + ".ioDevices");
+                    }
+
+                    if (!hasAmlImport && deviceNames.Count > 0 && !deviceNames.Contains(link.Device))
+                    {
+                        AddError(outcome, "PLAN_HW_IOSYS_DEV_REF",
+                            $"IoSystem '{io.Name}' references unknown IO-Device '{link.Device}'.",
+                            jPath + ".ioDevices");
+                    }
+
+                    if (link.DeviceNumber.HasValue && (link.DeviceNumber.Value < 1 || link.DeviceNumber.Value > 65535))
+                    {
+                        AddError(outcome, "PLAN_HW_IOSYS_DEVNUM",
+                            $"Invalid PROFINET deviceNumber {link.DeviceNumber.Value} for '{link.Device}' (expected 1..65535).",
+                            jPath + ".ioDevices");
+                    }
+                }
+            }
         }
 
         private static List<LibraryImportSpec> ValidateAndOrderLibraryImports(

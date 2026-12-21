@@ -14,6 +14,7 @@ using Siemens.Engineering.SW.Tags;
 using Siemens.Engineering.SW.Types;
 using TiaGen.Core.Export;
 using TiaGen.Core.Reporting;
+using TiaGen.Openness.Cax;
 using TiaGen.Openness.Executors;
 using TiaGen.Openness.Inspection;
 using TiaGen.Openness.Session;
@@ -92,6 +93,57 @@ namespace TiaGen.Openness.Export
                         WriteJson(hwPath, hwDoc);
                         index.HardwareFile = "hardware.json";
                         result.Artifacts.Add(hwPath);
+                    }
+
+                    // 1b. Optional CAx / AutomationML (.aml) export
+                    if (request.ExportCax)
+                    {
+                        try
+                        {
+                            string caxDir = Path.Combine(absOut, "cax");
+                            Directory.CreateDirectory(caxDir);
+
+                            bool singleFilteredDevice = matched.Count == 1 && matched.Count < snapshot.Devices.Count;
+                            string amlBaseName = singleFilteredDevice
+                                ? SanitizeSegment(matched[0].Info.Name)
+                                : SanitizeSegment(project.Name);
+                            string amlAbs = Path.Combine(caxDir, amlBaseName + ".aml");
+                            string logAbs = Path.Combine(caxDir, amlBaseName + ".export.log");
+
+                            CaxOperationSummary caxSum = CaxService.ExportProject(
+                                project,
+                                amlAbs,
+                                singleFilteredDevice ? matched[0].Info.Name : null,
+                                logAbs);
+
+                            if (caxSum.Succeeded)
+                            {
+                                index.CaxFile = $"cax/{amlBaseName}.aml";
+                                index.CaxLogFile = $"cax/{amlBaseName}.export.log";
+                                if (File.Exists(amlAbs)) result.Artifacts.Add(amlAbs);
+                                if (File.Exists(logAbs)) result.Artifacts.Add(logAbs);
+                            }
+                            else
+                            {
+                                index.Skipped.Add(new ExportSkippedItem
+                                {
+                                    Device = singleFilteredDevice ? matched[0].Info.Name : project.Name,
+                                    Scope = "cax",
+                                    Item = amlBaseName + ".aml",
+                                    Reason = $"CaxProvider.Export returned false. See {logAbs}"
+                                });
+                            }
+                        }
+                        catch (Exception caxEx)
+                        {
+                            index.Skipped.Add(new ExportSkippedItem
+                            {
+                                Device = project.Name,
+                                Scope = "cax",
+                                Item = "project.aml",
+                                Reason = caxEx.Message
+                            });
+                        }
                     }
 
                     // 2. Per-device software exports

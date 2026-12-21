@@ -1,6 +1,10 @@
+using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using TiaGen.Core.Export;
+using TiaGen.Core.Manifest;
+using TiaGen.Core.Planning;
 using TiaGen.Core.Lad;
 using Xunit;
 
@@ -63,7 +67,7 @@ namespace TiaGen.Core.Tests
             Assert.True(req.ExportPlcTypes);
             Assert.True(req.ExportProgramBlocks);
             Assert.True(req.ExportTechnologyObjects);
-            Assert.Equal(11, ExportSelector.GetActiveScopeNames(req).Count);
+            Assert.Equal(12, ExportSelector.GetActiveScopeNames(req).Count);
         }
 
         [Fact]
@@ -633,6 +637,109 @@ namespace TiaGen.Core.Tests
             AiHmiScriptSummary sc = HmiMlAiSummarizer.SummarizeVbScriptXml(scriptXml);
             Assert.Equal("LogRecipeCsv", sc.Name);
             Assert.Equal("SmartTags(\"Zapis\") = True", sc.Code);
+        }
+
+
+        [Fact]
+        public void ExportSelector_Keeps_Cax_OptIn_And_Allows_Standalone_Cax_Scope()
+        {
+            var allReq = new ExportRequest { AllScopes = true };
+            ExportSelector.NormalizeScopes(allReq);
+            Assert.False(allReq.ExportCax);
+            Assert.True(allReq.ExportHmiAlarms);
+
+            var caxOnly = new ExportRequest { ExportCax = true };
+            ExportSelector.NormalizeScopes(caxOnly);
+            Assert.True(caxOnly.ExportCax);
+            Assert.False(caxOnly.ExportProgramBlocks);
+            Assert.Equal(new[] { "cax" }, ExportSelector.GetActiveScopeNames(caxOnly));
+        }
+
+        [Fact]
+        public void Planner_Validates_Profinet_IoSystems_Success_And_Errors()
+        {
+            var manifest = new ProjectManifest
+            {
+                Project = new ProjectOptions { Name = "PN_Line", TargetDirectory = "out" },
+                Hardware = new HardwareOptions
+                {
+                    Subnets = new List<SubnetSpec> { new SubnetSpec { Name = "PN_IE_1" } },
+                    Devices = new List<DeviceSpec>
+                    {
+                        new DeviceSpec { Name = "PLC_1", TypeIdentifier = "OrderNumber:6ES7 511-1AK02-0AB0/V2.9", Ip = new IpConfigSpec { Subnet = "PN_IE_1", Address = "192.168.0.1" } },
+                        new DeviceSpec { Name = "ET200SP_1", TypeIdentifier = "OrderNumber:6ES7 155-6AU01-0BN0/V4.2", Ip = new IpConfigSpec { Subnet = "PN_IE_1", Address = "192.168.0.10" } }
+                    },
+                    IoSystems = new List<IoSystemSpec>
+                    {
+                        new IoSystemSpec
+                        {
+                            Name = "PROFINET IO-System",
+                            Subnet = "PN_IE_1",
+                            ControllerDevice = "PLC_1",
+                            IoDevices = new List<IoDeviceLinkSpec>
+                            {
+                                new IoDeviceLinkSpec { Device = "ET200SP_1", PnDeviceName = "et200sp-1", DeviceNumber = 1 }
+                            }
+                        }
+                    }
+                }
+            };
+
+            var planner = new ProjectPlanner();
+            PlanOutcome ok = planner.CreatePlan(manifest, Environment.CurrentDirectory);
+            Assert.False(ok.HasErrors);
+
+            // Break controller ref, self-reference and deviceNumber out of range
+            manifest.Hardware.IoSystems[0].IoDevices.Add(new IoDeviceLinkSpec { Device = "PLC_1", DeviceNumber = 70000 });
+            manifest.Hardware.IoSystems[0].IoDevices.Add(new IoDeviceLinkSpec { Device = "UnknownVfd" });
+            PlanOutcome bad = planner.CreatePlan(manifest, Environment.CurrentDirectory);
+            Assert.True(bad.HasErrors);
+            Assert.Contains(bad.Diagnostics, d => d.Code == "PLAN_HW_IOSYS_SELF");
+            Assert.Contains(bad.Diagnostics, d => d.Code == "PLAN_HW_IOSYS_DEVNUM");
+            Assert.Contains(bad.Diagnostics, d => d.Code == "PLAN_HW_IOSYS_DEV_REF");
+        }
+
+        [Fact]
+        public void Planner_Validates_Aml_Hardware_Strategy_And_Options()
+        {
+            string tmpDir = Path.Combine(Path.GetTempPath(), "tiagen-aml-test-" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(tmpDir);
+            string amlPath = Path.Combine(tmpDir, "station.aml");
+            File.WriteAllText(amlPath, "<CAEXFile />");
+
+            try
+            {
+                var manifest = new ProjectManifest
+                {
+                    Project = new ProjectOptions { Name = "AmlProject", TargetDirectory = tmpDir },
+                    Hardware = new HardwareOptions
+                    {
+                        Strategy = "Aml",
+                        AmlImportFile = amlPath,
+                        AmlImportOptions = "OverwriteTiaDevice"
+                    },
+                    Plc = new PlcOptions { TargetDevice = "PLC_From_Aml" }
+                };
+
+                var planner = new ProjectPlanner();
+                PlanOutcome ok = planner.CreatePlan(manifest, tmpDir);
+                Assert.False(ok.HasErrors);
+                Assert.Equal(Path.GetFullPath(amlPath), ok.Plan.AmlImportFileAbsolute);
+
+                manifest.Hardware.AmlImportOptions = "InvalidOption";
+                PlanOutcome badOpt = planner.CreatePlan(manifest, tmpDir);
+                Assert.True(badOpt.HasErrors);
+                Assert.Contains(badOpt.Diagnostics, d => d.Code == "PLAN_HW_AML_OPTION");
+
+                manifest.Hardware.AmlImportFile = null;
+                PlanOutcome missingAml = planner.CreatePlan(manifest, tmpDir);
+                Assert.True(missingAml.HasErrors);
+                Assert.Contains(missingAml.Diagnostics, d => d.Code == "PLAN_HW_AML_REQUIRED");
+            }
+            finally
+            {
+                try { Directory.Delete(tmpDir, true); } catch { }
+            }
         }
 
     }

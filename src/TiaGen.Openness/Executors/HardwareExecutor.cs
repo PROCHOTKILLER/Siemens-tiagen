@@ -21,6 +21,10 @@ namespace TiaGen.Openness.Executors
 
             // 1. Subnets
             var subnets = new Dictionary<string, Subnet>(StringComparer.OrdinalIgnoreCase);
+            foreach (Subnet existingSubnet in project.Subnets)
+            {
+                subnets[existingSubnet.Name] = existingSubnet;
+            }
             foreach (var subSpec in hw.Subnets ?? new List<SubnetSpec>())
             {
                 Subnet existing = project.Subnets.Find(subSpec.Name);
@@ -48,10 +52,15 @@ namespace TiaGen.Openness.Executors
                             device.Name = devSpec.Name;
                         }
                     }
-                    else
+                    else if (!string.IsNullOrWhiteSpace(devSpec.TypeIdentifier))
                     {
                         string itemName = string.IsNullOrWhiteSpace(devSpec.ItemName) ? devSpec.Name : devSpec.ItemName;
                         device = project.Devices.CreateWithItem(devSpec.TypeIdentifier, itemName, devSpec.Name);
+                    }
+                    else
+                    {
+                        throw new InvalidOperationException(
+                            $"Device '{devSpec.Name}' was not found in project (e.g. from AML import) and has no typeIdentifier or fromMasterCopy.");
                     }
                 }
 
@@ -84,7 +93,158 @@ namespace TiaGen.Openness.Executors
                 ConfigurePlcSecurity(device, devSpec.Security);
             }
 
+            // 3. PROFINET IO-Systems (create IoSystem on controller & attach IO-Devices)
+            ConfigureProfinetIoSystems(project, hw, devicesByName, subnets);
+
             return devicesByName;
+        }
+
+        private static void ConfigureProfinetIoSystems(
+            Project project,
+            HardwareOptions hw,
+            Dictionary<string, Device> devicesByName,
+            Dictionary<string, Subnet> subnets)
+        {
+            if (hw.IoSystems == null || hw.IoSystems.Count == 0) return;
+
+            foreach (var ioSpec in hw.IoSystems)
+            {
+                Device ctrlDevice = ResolveDevice(project, devicesByName, ioSpec.ControllerDevice)
+                    ?? throw new InvalidOperationException($"PROFINET IoSystem '{ioSpec.Name}': controller device '{ioSpec.ControllerDevice}' not found.");
+
+                NetworkInterface ctrlNetIf = FindNetworkInterfaceWithController(ctrlDevice)
+                    ?? throw new InvalidOperationException($"Device '{ctrlDevice.Name}' has no PROFINET IoController interface for IoSystem '{ioSpec.Name}'.");
+
+                Subnet targetSubnet = null;
+                if (!string.IsNullOrWhiteSpace(ioSpec.Subnet))
+                {
+                    subnets.TryGetValue(ioSpec.Subnet, out targetSubnet);
+                    if (targetSubnet == null)
+                        targetSubnet = project.Subnets.Find(ioSpec.Subnet);
+                    if (targetSubnet == null)
+                        throw new InvalidOperationException($"PROFINET IoSystem '{ioSpec.Name}': subnet '{ioSpec.Subnet}' not found.");
+                }
+
+                // Ensure controller node is connected to the Ethernet subnet before CreateIoSystem
+                Node ctrlNode = FindEthernetNode(ctrlNetIf);
+                if (ctrlNode != null && targetSubnet != null && ctrlNode.ConnectedSubnet == null)
+                {
+                    ctrlNode.ConnectToSubnet(targetSubnet);
+                }
+
+                IoController controller = ctrlNetIf.IoControllers.First();
+                IoSystem ioSystem = controller.IoSystem ?? controller.CreateIoSystem(ioSpec.Name);
+
+                if (ioSystem == null)
+                {
+                    throw new InvalidOperationException(
+                        $"Failed to create PROFINET IoSystem '{ioSpec.Name}' on controller '{ctrlDevice.Name}'. Ensure the controller interface is connected to an Ethernet subnet.");
+                }
+
+                if (!string.IsNullOrWhiteSpace(ioSpec.Name) &&
+                    !string.Equals(ioSystem.Name, ioSpec.Name, StringComparison.Ordinal))
+                {
+                    try { ioSystem.SetAttribute("Name", ioSpec.Name); } catch { }
+                }
+
+                Subnet ioSubnet = ioSystem.Subnet ?? targetSubnet;
+
+                foreach (var link in ioSpec.IoDevices ?? new List<IoDeviceLinkSpec>())
+                {
+                    Device ioDev = ResolveDevice(project, devicesByName, link.Device)
+                        ?? throw new InvalidOperationException($"PROFINET IoSystem '{ioSpec.Name}': IO-Device '{link.Device}' not found.");
+
+                    NetworkInterface devNetIf = FindNetworkInterfaceWithConnector(ioDev)
+                        ?? throw new InvalidOperationException($"Device '{ioDev.Name}' has no PROFINET IoConnector interface to attach to IoSystem '{ioSpec.Name}'.");
+
+                    Node devNode = FindEthernetNode(devNetIf);
+                    if (devNode != null && ioSubnet != null && devNode.ConnectedSubnet == null)
+                    {
+                        devNode.ConnectToSubnet(ioSubnet);
+                    }
+
+                    IoConnector connector = devNetIf.IoConnectors.First();
+                    if (connector.ConnectedToIoSystem == null)
+                    {
+                        connector.ConnectToIoSystem(ioSystem);
+                    }
+                    else if (!string.Equals(connector.ConnectedToIoSystem.Name, ioSystem.Name, StringComparison.OrdinalIgnoreCase))
+                    {
+                        connector.DisconnectFromIoSystem();
+                        connector.ConnectToIoSystem(ioSystem);
+                    }
+
+                    if (!string.IsNullOrWhiteSpace(link.PnDeviceName))
+                    {
+                        TrySetAttribute(devNode, "PnDeviceNameAutoGeneration", false);
+                        TrySetAttribute(connector, "PnDeviceNameAutoGeneration", false);
+                        if (!TrySetAttribute(devNode, "PnDeviceName", link.PnDeviceName))
+                        {
+                            TrySetAttribute(connector, "PnDeviceName", link.PnDeviceName);
+                        }
+                    }
+
+                    if (link.DeviceNumber.HasValue)
+                    {
+                        TrySetAttribute(connector, "PnDeviceNumber", link.DeviceNumber.Value);
+                    }
+                }
+            }
+        }
+
+        private static Device ResolveDevice(Project project, Dictionary<string, Device> devicesByName, string name)
+        {
+            if (string.IsNullOrWhiteSpace(name)) return null;
+            if (devicesByName != null && devicesByName.TryGetValue(name, out Device cached))
+                return cached;
+            return project.Devices.Find(name);
+        }
+
+        private static NetworkInterface FindNetworkInterfaceWithController(Device device)
+        {
+            foreach (DeviceItem item in EnumerateAllDeviceItems(device))
+            {
+                NetworkInterface netIf = item.GetService<NetworkInterface>();
+                if (netIf != null && netIf.IoControllers != null && netIf.IoControllers.Count > 0)
+                    return netIf;
+            }
+            return null;
+        }
+
+        private static NetworkInterface FindNetworkInterfaceWithConnector(Device device)
+        {
+            foreach (DeviceItem item in EnumerateAllDeviceItems(device))
+            {
+                NetworkInterface netIf = item.GetService<NetworkInterface>();
+                if (netIf != null && netIf.IoConnectors != null && netIf.IoConnectors.Count > 0)
+                    return netIf;
+            }
+            return null;
+        }
+
+        private static Node FindEthernetNode(NetworkInterface netIf)
+        {
+            if (netIf?.Nodes == null) return null;
+            foreach (Node node in netIf.Nodes)
+            {
+                if (node.NodeType == NetType.Ethernet)
+                    return node;
+            }
+            return netIf.Nodes.FirstOrDefault();
+        }
+
+        private static bool TrySetAttribute(IEngineeringObject obj, string attrName, object value)
+        {
+            if (obj == null) return false;
+            try
+            {
+                obj.SetAttribute(attrName, value);
+                return true;
+            }
+            catch
+            {
+                return false;
+            }
         }
 
         private static void ConfigurePlcSecurity(Device device, DeviceSecuritySpec security)
@@ -195,7 +355,6 @@ namespace TiaGen.Openness.Executors
 
         private static void EnableDisplayAuthentication(DeviceItem item, DisplayProtection displayProtection)
         {
-            // 1. Check writable boolean property on DisplayProtection service itself
             foreach (PropertyInfo prop in displayProtection.GetType().GetProperties(BindingFlags.Public | BindingFlags.Instance))
             {
                 if (prop.CanWrite && prop.PropertyType == typeof(bool) &&
@@ -209,7 +368,6 @@ namespace TiaGen.Openness.Executors
                 }
             }
 
-            // 2. Check parameterless enable method on DisplayProtection service (e.g. EnableAuthentication)
             foreach (MethodInfo method in displayProtection.GetType().GetMethods(BindingFlags.Public | BindingFlags.Instance))
             {
                 if (method.GetParameters().Length == 0 &&
@@ -220,13 +378,11 @@ namespace TiaGen.Openness.Executors
                 }
             }
 
-            // 3. Check EngineeringAttribute on DisplayProtection (if IEngineeringObject)
             if (displayProtection is IEngineeringObject serviceObj && TryEnableDisplayAttribute(serviceObj, requireDisplayPrefix: false))
             {
                 return;
             }
 
-            // 4. Check display-authentication EngineeringAttribute on the DeviceItem itself
             TryEnableDisplayAttribute(item, requireDisplayPrefix: true);
         }
 
@@ -287,8 +443,6 @@ namespace TiaGen.Openness.Executors
             bool appliedIn = !spec.StartAddressIn.HasValue;
             bool appliedOut = !spec.StartAddressOut.HasValue;
 
-            // On S7-1500 modules, IO Addresses reside on child submodule DeviceItems (positionNumber 1),
-            // not on the outer module DeviceItem returned by PlugNew().
             foreach (DeviceItem item in EnumerateSubtree(module))
             {
                 foreach (Address addr in item.Addresses)
@@ -339,12 +493,13 @@ namespace TiaGen.Openness.Executors
                 NetworkInterface netIf = item.GetService<NetworkInterface>();
                 if (netIf == null || netIf.Nodes.Count == 0) continue;
 
-                Node node = netIf.Nodes.First();
-                if (node.NodeType != NetType.Ethernet) continue;
+                Node node = FindEthernetNode(netIf);
+                if (node == null || node.NodeType != NetType.Ethernet) continue;
 
                 if (!string.IsNullOrWhiteSpace(ip.Subnet) && subnets.TryGetValue(ip.Subnet, out Subnet subnet))
                 {
-                    node.ConnectToSubnet(subnet);
+                    if (node.ConnectedSubnet == null)
+                        node.ConnectToSubnet(subnet);
                 }
 
                 if (!string.IsNullOrWhiteSpace(ip.Address))

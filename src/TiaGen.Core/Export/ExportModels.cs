@@ -48,6 +48,10 @@ namespace TiaGen.Core.Export
         public bool ExportHmiScreens { get; set; }
         public bool ExportHmiScripts { get; set; }
         public bool ExportHmiTextLists { get; set; }
+        public bool ExportHmiAlarms { get; set; }
+
+        // CAx / AutomationML (.aml) export
+        public bool ExportCax { get; set; }
 
         // VFD / SINAMICS Startdrive scopes
         public bool ExportDriveParams { get; set; }
@@ -139,6 +143,7 @@ namespace TiaGen.Core.Export
         public int? ConnectionsCount { get; set; }
         public int? ScriptsCount { get; set; }
         public int? TextListsCount { get; set; }
+        public int? AlarmsCount { get; set; }
         // Populated when Depth == TopologyDepth.Tree
         public List<string> Screens { get; set; }
         public List<string> TagTables { get; set; }
@@ -209,6 +214,7 @@ namespace TiaGen.Core.Export
         public int ExportedHmiScreens { get; set; }
         public int ExportedHmiScripts { get; set; }
         public int ExportedHmiTextLists { get; set; }
+        public int ExportedHmiAlarms { get; set; }
         public int ExportedDriveObjects { get; set; }
         public int ExportedDriveParameters { get; set; }
         public int SkippedCount { get; set; }
@@ -216,7 +222,7 @@ namespace TiaGen.Core.Export
 
     public sealed class ExportIndexReport
     {
-        public string ToolVersion { get; set; } = "0.5.1";
+        public string ToolVersion { get; set; } = "0.6.0";
         public string ExportedAtUtc { get; set; } = DateTime.UtcNow.ToString("o");
         public string ProjectName { get; set; }
         public string ProjectPath { get; set; }
@@ -225,6 +231,8 @@ namespace TiaGen.Core.Export
         public Dictionary<string, object> Filters { get; set; } = new Dictionary<string, object>();
         public List<string> Scopes { get; set; } = new List<string>();
         public string HardwareFile { get; set; }
+        public string CaxFile { get; set; }
+        public string CaxLogFile { get; set; }
         public List<ExportedDeviceSummary> Devices { get; set; } = new List<ExportedDeviceSummary>();
         public List<ExportSkippedItem> Skipped { get; set; } = new List<ExportSkippedItem>();
         public ExportStats Stats { get; set; } = new ExportStats();

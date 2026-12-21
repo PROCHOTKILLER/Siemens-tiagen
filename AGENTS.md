@@ -1,12 +1,92 @@
-# AGENTS.md — TiaGen (TIA Portal V17 Generator)
+# AGENTS.md — TiaGen Engineering & AI Workflow Guide
 
-## Knowledge Base
-- Before changing anything in `src/TiaGen.Openness/`, read `docs/openness/AGENTS.md` and `docs/openness/CONSTRAINTS.md`.
-- Keep `src/TiaGen.Core/` completely free of `Siemens.Engineering.*` references.
+This repository contains **TiaGen**, a single-file portable CLI (`tiagen.exe`) for automating **Siemens TIA Portal Openness** (V17+, `.NET Framework 4.8` host + `.NET Standard 2.0` core).
 
-## Hard Invariants in This Repo
-1. **JIT Isolation:** `src/TiaGen.Cli/Program.cs` must NEVER contain `using Siemens.*` or reference any type from `TiaGen.Openness` that touches `Siemens.Engineering.*` before `OpennessAssemblyLoader.Register(...)` runs. Keep `RunCliHost` marked `[MethodImpl(MethodImplOptions.NoInlining)]`.
-2. **CopyLocal = False:** `Siemens.Engineering.dll` references must keep `<Private>false</Private>`.
-3. **Transaction Boundary:** Never call `Projects.Create`, `Open`, `OpenWithUpgrade`, `Save`, `SaveAs`, `Close`, `Archive`, `GlobalLibraries.Open/Close`, or `ICompilable.Compile()` inside `ExclusiveAccess.Transaction(...)`.
-4. **Absolute Paths:** Always normalize paths via `Path.GetFullPath(...)` before passing `FileInfo` / `DirectoryInfo` to Openness.
-5. **CLI Contract:** Every command must support `--json` and return a deterministic `ToolResult` envelope.
+## 1. Repository Layout
+
+- `Directory.Build.props` — single source of truth for `<Version>` and default `TiaOpennessApiDir`.
+- `src/TiaGen.Core/` — TIA-independent models, manifest validation/planning, LAD compiler, SimaticML & HMI XML-to-AI summarizers (`netstandard2.0`).
+- `src/TiaGen.Openness/` — TIA Portal Openness runtime loader, whitelist manager, hardware/SW builders, topology discovery, selective PLC/HMI/VFD exporters (`net48`).
+- `src/TiaGen.Cli/` — single-file portable CLI host (`net48`); embeds non-Siemens managed DLLs via MSBuild `EmbedManagedDependencies` and resolves `Siemens.Engineering*.dll` dynamically from the local TIA Portal installation.
+- `tests/TiaGen.Core.Tests/` — fast offline unit tests (`net8.0`) that run in CI without TIA Portal installed.
+- `scripts/release.ps1` — version-agnostic build, test, portable ZIP packaging, and GitHub Release publication script (reads `<Version>` from `Directory.Build.props`).
+
+## 2. Hard Rules for Agents & Contributors
+
+1. **Never commit or package `Siemens.*.dll`:** Siemens Openness assemblies are proprietary and must never enter Git or release ZIPs.
+2. **Never add `using Siemens.*` or `using TiaGen.*` in `src/TiaGen.Cli/Program.cs`:** `Main()` must register the embedded-assembly resolver before JITting any method that touches external types.
+3. **Read-only inspection/export:** `topology`, `inspect`, and `export` (even with `--compile-before-export`) must never save modifications back to the source `.ap17` project.
+4. **Always run offline tests before finishing changes:**
+   ```powershell
+   dotnet test tests\TiaGen.Core.Tests\TiaGen.Core.Tests.csproj -c Release
+   ```
+5. **Never commit `.tiagen/`:** all temporary exports, staging directories, and local probe outputs belong under `.tiagen/` (gitignored).
+6. **Refresh Openness Whitelist after rebuilding `tiagen.exe`:** TIA Portal validates the SHA-256 hash of `tiagen.exe`; after `dotnet build -c Release`, run as Administrator:
+   ```powershell
+   Start-Process -FilePath ".\src\TiaGen.Cli\bin\Release\net48\tiagen.exe" -ArgumentList "setup", "whitelist", "--tia", "17" -Verb RunAs -Wait
+   ```
+
+## 3. Standard Two-Phase AI Workflow for Analyzing TIA Projects
+
+Whenever asked to understand, audit, debug, or modify an existing TIA Portal project (`.ap17`), **always follow the two-phase workflow** instead of dumping everything blindly:
+
+### Phase 1 — Discover Project Topology (fast, token-efficient)
+```powershell
+.\tiagen.exe topology "D:\Path\Project.ap17" --depth summary --json
+```
+Use `--depth tree` when you need exact block/type/screen names before filtering. Always wrap paths containing spaces in quotes.
+
+### Phase 2 — Selective AI-Optimized Export
+Export only the devices, roles, or block groups relevant to the task using `--format ai` (compact JSON with reconstructed SCL/LAD rungs, HMI tag/screen/script summaries, and VFD telegram/parameter maps) or `--format both` when raw SimaticML XML is also needed:
+
+```powershell
+# PLC logic (add --compile-before-export if any blocks are inconsistent/uncompiled)
+.\tiagen.exe export "D:\Path\Project.ap17" -o .tiagen\ctx-plc --plc --block-group "03_Regulatory" --compile-before-export --format ai --json
+
+# Specific blocks only
+.\tiagen.exe export "D:\Path\Project.ap17" -o .tiagen\ctx-blocks --device "ET 200SP station_1" --program-blocks --block "Main,Grzanie,Wentylatory" --compile-before-export --format ai --json
+
+# HMI (WinCC Comfort/Advanced & WinCC Unified) + VFD (SINAMICS Startdrive)
+.\tiagen.exe export "D:\Path\Project.ap17" -o .tiagen\ctx-hmi-vfd --hmi --vfd --hmi-all --drive-params --format ai --json
+
+# Full project context (PLC + HMI + VFD + Hardware)
+.\tiagen.exe export "D:\Path\Project.ap17" -o .tiagen\ctx-all --all --compile-before-export --format ai --json
+```
+
+### Reading the Export Output
+Start from `<output>/index.json`, then inspect only the targeted files:
+- `hardware.json` — subnets, PROFINET `ioSystems`, device racks, slots, order numbers, and I/O byte addresses.
+- `plc/<device>/plc-tags.json` — tag tables, addresses (`%I`, `%Q`, `%M`), types, and user constants.
+- `plc/<device>/blocks-summary.json` — block interfaces + reconstructed LAD rungs (with `.%X` bit slices, `CTU.Q`, `GlobalConstant`, timers, calls) and SCL source.
+- `plc/<device>/technology-objects-summary.json` — PID / motion TO instances and configured `StartValue` parameters.
+- `hmi/<device>/hmi-*.json` — HMI connections, tag tables (`PlcTag` mapping), screens (`ReferencedTags`, `VisibleTexts`, button `Events`), VBScripts, and text lists.
+- `drives/<device>/drive-params.json` — Startdrive `DriveObjects`, PROFINET telegrams (`startAddress`, `lengthBits`), curated `keyParameters`, and full parameter list.
+
+## 4. Generating / Verifying Projects from Manifests
+
+```powershell
+.\tiagen.exe capabilities --json
+.\tiagen.exe schema
+.\tiagen.exe plan ".\manifest.json" --json
+.\tiagen.exe build ".\manifest.json" --json
+.\tiagen.exe verify ".\manifest.json" --json
+```
+
+## 5. Releasing a New Version
+
+1. Bump `<Version>` in `Directory.Build.props` (and update `CapabilitiesProvider.cs` / `ExportIndexReport.ToolVersion` if applicable).
+2. Commit your changes to `main`.
+3. Run the release script (no version argument needed):
+   ```powershell
+   .\scripts\release.ps1 -Prerelease
+   ```
+
+## 6. CAx / AutomationML (.aml) & PROFINET IoSystem (v0.6.0+)
+
+- **Standalone CAx export/import:**
+  ```powershell
+  .\tiagen.exe cax export "D:\Path\Project.ap17" -o .tiagen\project.aml [--device "PLC_1"] --json
+  .\tiagen.exe cax import "D:\Path\Project.ap17" --aml .tiagen\project.aml --option OverwriteTiaDevice --json
+  ```
+- **Export alongside AI context:** add `--cax` to `tiagen export ...` (opt-in scope; outputs `cax/<name>.aml` and `.export.log`).
+- **Manifest hardware builds:** set `hardware.strategy = "Aml"` + `hardware.amlImportFile` (optional `amlImportOptions`), and/or declare `hardware.ioSystems` (`controllerDevice`, `subnet`, `ioDevices` with optional `pnDeviceName` and `deviceNumber`) to wire PROFINET IO-Systems automatically during `tiagen build`.

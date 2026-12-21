@@ -12,6 +12,7 @@ using TiaGen.Core.Manifest;
 using TiaGen.Core.Planning;
 using TiaGen.Core.Reporting;
 using TiaGen.Core.Schema;
+using TiaGen.Openness.Cax;
 using TiaGen.Openness.Executors;
 using TiaGen.Openness.Export;
 using TiaGen.Openness.Inspection;
@@ -76,6 +77,9 @@ namespace TiaGen.Cli
                         break;
                     case "export":
                         result = HandleExport(args);
+                        break;
+                    case "cax":
+                        result = HandleCax(args);
                         break;
                     case "compile-lad":
                         result = HandleCompileLad(args, tiaMajorVersion);
@@ -274,7 +278,9 @@ namespace TiaGen.Cli
                 ExportHmiScreens = HasFlag(args, "--hmi-screens") || HasFlag(args, "--hmi-all"),
                 ExportHmiScripts = HasFlag(args, "--hmi-scripts") || HasFlag(args, "--hmi-all"),
                 ExportHmiTextLists = HasFlag(args, "--hmi-textlists") || HasFlag(args, "--hmi-all"),
+                ExportHmiAlarms = HasFlag(args, "--hmi-alarms") || HasFlag(args, "--hmi-all"),
                 ExportDriveParams = HasFlag(args, "--drive-params"),
+                ExportCax = HasFlag(args, "--cax"),
                 IncludeReadOnlyDriveParams = HasFlag(args, "--include-readonly-drive-params"),
                 BlockGroupPatterns = ExportSelector.SplitPatterns(GetOptions(args, "--block-group")),
                 BlockPatterns = ExportSelector.SplitPatterns(GetOptions(args, "--block")),
@@ -283,6 +289,43 @@ namespace TiaGen.Cli
             };
 
             return new ProjectExporter().Export(req);
+        }
+
+        private static ToolResult HandleCax(string[] args)
+        {
+            if (args.Length < 2)
+                throw new ArgumentException("Usage: tiagen cax <export|import> <project.ap17> ...");
+
+            string sub = args[1].ToLowerInvariant();
+            string projectPath = GetPositionalArg(args, 2)
+                ?? throw new ArgumentException($"Usage: tiagen cax {sub} <project.ap17> ...");
+
+            bool attach = HasFlag(args, "--attach");
+
+            if (sub == "export")
+            {
+                string outAml = GetOption(args, "-o") ?? GetOption(args, "--out") ?? GetOption(args, "--aml");
+                if (string.IsNullOrWhiteSpace(outAml))
+                {
+                    string baseName = Path.GetFileNameWithoutExtension(projectPath);
+                    outAml = Path.Combine(Environment.CurrentDirectory, baseName + ".aml");
+                }
+                string deviceName = GetOption(args, "--device");
+                return CaxService.ExportStandalone(projectPath, outAml, deviceName, attach);
+            }
+
+            if (sub == "import")
+            {
+                string inAml = GetOption(args, "--aml") ?? GetOption(args, "-i") ?? GetOption(args, "--in");
+                if (string.IsNullOrWhiteSpace(inAml))
+                    throw new ArgumentException("Usage: tiagen cax import <project.ap17> --aml <file.aml> [--option OverwriteTiaDevice|RetainTiaDevice|MoveToParkingLot] [--no-save] [--attach] [--json]");
+
+                string optName = GetOption(args, "--option") ?? "OverwriteTiaDevice";
+                bool save = !HasFlag(args, "--no-save");
+                return CaxService.ImportStandalone(projectPath, inAml, optName, save, attach);
+            }
+
+            throw new ArgumentException($"Unknown cax subcommand '{sub}'. Allowed: export, import.");
         }
 
         private static ToolResult HandleCompileLad(string[] args, int tiaMajorVersion)
@@ -396,7 +439,7 @@ namespace TiaGen.Cli
                 }
                 else if (d.Hmi != null)
                 {
-                    Console.WriteLine($"        HMI ({d.Hmi.RuntimeType}): screens={d.Hmi.ScreensCount?.ToString() ?? "?"}, templates={d.Hmi.TemplatesCount?.ToString() ?? "?"}, popups={d.Hmi.PopupsCount?.ToString() ?? "?"}, tagTables={d.Hmi.TagTablesCount?.ToString() ?? "?"}, connections={d.Hmi.ConnectionsCount?.ToString() ?? "?"}, scripts={d.Hmi.ScriptsCount?.ToString() ?? "?"}, textLists={d.Hmi.TextListsCount?.ToString() ?? "?"}");
+                    Console.WriteLine($"        HMI ({d.Hmi.RuntimeType}): screens={d.Hmi.ScreensCount?.ToString() ?? "?"}, templates={d.Hmi.TemplatesCount?.ToString() ?? "?"}, popups={d.Hmi.PopupsCount?.ToString() ?? "?"}, tagTables={d.Hmi.TagTablesCount?.ToString() ?? "?"}, connections={d.Hmi.ConnectionsCount?.ToString() ?? "?"}, scripts={d.Hmi.ScriptsCount?.ToString() ?? "?"}, textLists={d.Hmi.TextListsCount?.ToString() ?? "?"}" + (d.Hmi.AlarmsCount.HasValue ? $", alarms={d.Hmi.AlarmsCount}" : ""));
                 }
                 else if (d.Vfd != null)
                 {
@@ -434,7 +477,7 @@ namespace TiaGen.Cli
         {
             var valueOptions = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
             {
-                "-o", "--out", "--tia", "--depth", "--format", "--device", "--group", "--block-group", "--block"
+                "-o", "--out", "-i", "--in", "--aml", "--option", "--tia", "--depth", "--format", "--device", "--group", "--block-group", "--block"
             };
 
             var positionals = new List<string>();
@@ -475,7 +518,9 @@ namespace TiaGen.Cli
             Console.WriteLine("  export <project.ap17> -o <outDir> [filters] [scopes] [--compile-before-export] [--format raw|ai|both] [--attach] [--json]");
             Console.WriteLine("      Filters: --device <pat>  --group <pat>  --plc  --hmi  --vfd  --io  --block-group <pat>  --block <pat>");
             Console.WriteLine("      PLC:     --all  --hardware  --plc-tags  --plc-types  --program-blocks  --technology-objects  --include-system-blocks  --compile-before-export");
-            Console.WriteLine("      HMI/VFD: --hmi-all  --hmi-tags  --hmi-connections  --hmi-screens  --hmi-scripts  --hmi-textlists  --drive-params  --include-readonly-drive-params");
+            Console.WriteLine("      HMI/VFD: --hmi-all  --hmi-tags  --hmi-connections  --hmi-screens  --hmi-scripts  --hmi-textlists  --hmi-alarms  --drive-params  --include-readonly-drive-params  --cax");
+            Console.WriteLine("  cax export <project.ap17> -o <out.aml> [--device <name>] [--attach] [--json]");
+            Console.WriteLine("  cax import <project.ap17> --aml <in.aml> [--option OverwriteTiaDevice|RetainTiaDevice|MoveToParkingLot] [--no-save] [--attach] [--json]");
             Console.WriteLine("  compile-lad <block.lad.json> [-o <out.xml>] [--json]");
             Console.WriteLine("  export-blocks <project.ap17> -o <outDir> [--attach] [--json]");
         }

@@ -7,6 +7,7 @@ using Siemens.Engineering.HW;
 using Siemens.Engineering.SW;
 using TiaGen.Core.Planning;
 using TiaGen.Core.Reporting;
+using TiaGen.Openness.Cax;
 using TiaGen.Openness.Libraries;
 using TiaGen.Openness.Session;
 
@@ -20,7 +21,7 @@ namespace TiaGen.Openness.Executors
             var manifest = plan.Manifest;
             bool withUi = forceUi || string.Equals(manifest.Tia.Mode, "WithUserInterface", StringComparison.OrdinalIgnoreCase);
 
-            // PHASE 1: Session, Project & GlobalLibraries open (MUST stay outside Transaction)
+            // PHASE 1: Session, Project, GlobalLibraries & optional CAx/AML import (MUST stay outside Transaction)
             using (var session = attachRunning
                 ? TiaSession.AttachFirstRunning(manifest.Tia.DisableGlobalSearch)
                 : TiaSession.StartNew(withUi, manifest.Tia.DisableGlobalSearch))
@@ -31,6 +32,27 @@ namespace TiaGen.Openness.Executors
                 {
                     project = OpenOrCreateProject(session.Portal, plan);
                     ConfigureLanguagesAndProjectOptions(project, plan);
+
+                    // Optional CAx / AutomationML (.aml) hardware import (runs outside ExclusiveAccess/Transaction)
+                    if (!string.IsNullOrWhiteSpace(plan.AmlImportFileAbsolute))
+                    {
+                        string amlLogPath = Path.Combine(plan.TargetDirectoryAbsolute, $"{plan.ProjectName}.cax-import.log");
+                        CaxOperationSummary caxSum = CaxService.ImportIntoProject(
+                            project,
+                            plan.AmlImportFileAbsolute,
+                            manifest.Hardware?.AmlImportOptions,
+                            amlLogPath);
+
+                        result.Data["caxImport"] = caxSum;
+                        if (File.Exists(caxSum.LogFile))
+                            result.Artifacts.Add(caxSum.LogFile);
+
+                        if (!caxSum.Succeeded)
+                        {
+                            throw new InvalidOperationException(
+                                $"CAx/AML import of '{plan.AmlImportFileAbsolute}' failed. See log: '{caxSum.LogFile}'.");
+                        }
+                    }
 
                     libraries = new GlobalLibraryRegistry(project);
                     libraries.OpenGlobalLibraries(session.Portal, plan.ResolvedLibraries);
