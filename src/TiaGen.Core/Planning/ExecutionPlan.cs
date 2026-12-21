@@ -3,6 +3,13 @@ using TiaGen.Core.Manifest;
 
 namespace TiaGen.Core.Planning
 {
+    public sealed class ResolvedLibraryReference
+    {
+        public string Alias { get; set; }
+        public string AbsolutePath { get; set; }
+        public string OpenMode { get; set; }
+    }
+
     public sealed class ResolvedSourceItem
     {
         public string Kind { get; set; }
@@ -20,6 +27,8 @@ namespace TiaGen.Core.Planning
         public string ExpectedProjectFileAbsolute { get; set; }
         public string TemplateArchiveAbsolute { get; set; }
         public ProjectManifest Manifest { get; set; }
+        public List<ResolvedLibraryReference> ResolvedLibraries { get; set; } = new List<ResolvedLibraryReference>();
+        public List<LibraryImportSpec> ResolvedLibraryImports { get; set; } = new List<LibraryImportSpec>();
         public List<ResolvedSourceItem> ResolvedSources { get; set; } = new List<ResolvedSourceItem>();
     }
 }

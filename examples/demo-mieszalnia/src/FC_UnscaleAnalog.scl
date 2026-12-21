@@ -1,0 +1,19 @@
+FUNCTION "FC_UnscaleAnalog" : Int
+{ S7_Optimized_Access := 'TRUE' }
+VERSION : 0.1
+   VAR_INPUT
+      Percent : Real;
+   END_VAR
+   VAR_TEMP
+      tClamped : Real;
+   END_VAR
+BEGIN
+   #tClamped := #Percent;
+   IF #tClamped < 0.0 THEN
+      #tClamped := 0.0;
+   ELSIF #tClamped > 100.0 THEN
+      #tClamped := 100.0;
+   END_IF;
+
+   #FC_UnscaleAnalog := REAL_TO_INT((#tClamped / 100.0) * 27648.0);
+END_FUNCTION

@@ -1,0 +1,20 @@
+DATA_BLOCK "DB_PlantState"
+{ S7_Optimized_Access := 'TRUE' }
+VERSION : 0.1
+NON_RETAIN
+   VAR
+      TankLevel_mm : Real := 0.0;
+      TankTemp_C : Real := 20.0;
+      InletFlow_lpm : Real := 0.0;
+      HeaterOutPct : Real := 0.0;
+      CurrentStep : Int := 0;
+      BatchActive : Bool := FALSE;
+      BatchDoneCount : DInt := 0;
+      PumpA : "UDT_MotorData";
+      PumpB : "UDT_MotorData";
+      Mixer : "UDT_MotorData";
+      ValveInlet : "UDT_ValveData";
+      ValveDrain : "UDT_ValveData";
+   END_VAR
+BEGIN
+END_DATA_BLOCK

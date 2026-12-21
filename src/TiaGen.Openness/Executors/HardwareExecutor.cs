@@ -1,17 +1,20 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Reflection;
 using System.Security;
 using Siemens.Engineering;
 using Siemens.Engineering.HW;
 using Siemens.Engineering.HW.Features;
+using Siemens.Engineering.Library.MasterCopies;
 using TiaGen.Core.Manifest;
+using TiaGen.Openness.Libraries;
 
 namespace TiaGen.Openness.Executors
 {
     public sealed class HardwareExecutor
     {
-        public Dictionary<string, Device> Apply(Project project, HardwareOptions hw)
+        public Dictionary<string, Device> Apply(Project project, HardwareOptions hw, GlobalLibraryRegistry libraries = null)
         {
             var devicesByName = new Dictionary<string, Device>(StringComparer.OrdinalIgnoreCase);
             if (hw == null) return devicesByName;
@@ -31,8 +34,25 @@ namespace TiaGen.Openness.Executors
                 Device device = project.Devices.Find(devSpec.Name);
                 if (device == null)
                 {
-                    string itemName = string.IsNullOrWhiteSpace(devSpec.ItemName) ? devSpec.Name : devSpec.ItemName;
-                    device = project.Devices.CreateWithItem(devSpec.TypeIdentifier, itemName, devSpec.Name);
+                    if (devSpec.FromMasterCopy != null)
+                    {
+                        if (libraries == null)
+                            throw new InvalidOperationException("GlobalLibraryRegistry is required when using device.fromMasterCopy.");
+
+                        MasterCopy copy = libraries.ResolveMasterCopy(devSpec.FromMasterCopy.Library, devSpec.FromMasterCopy.Path);
+                        device = project.Devices.CreateFrom(copy);
+
+                        if (!string.IsNullOrWhiteSpace(devSpec.Name) &&
+                            !string.Equals(device.Name, devSpec.Name, StringComparison.Ordinal))
+                        {
+                            device.Name = devSpec.Name;
+                        }
+                    }
+                    else
+                    {
+                        string itemName = string.IsNullOrWhiteSpace(devSpec.ItemName) ? devSpec.Name : devSpec.ItemName;
+                        device = project.Devices.CreateWithItem(devSpec.TypeIdentifier, itemName, devSpec.Name);
+                    }
                 }
 
                 devicesByName[devSpec.Name] = device;
@@ -43,11 +63,14 @@ namespace TiaGen.Openness.Executors
                 {
                     foreach (var modSpec in devSpec.Modules)
                     {
-                        if (rack.CanPlugNew(modSpec.TypeIdentifier, modSpec.Name, modSpec.Slot))
+                        if (!rack.CanPlugNew(modSpec.TypeIdentifier, modSpec.Name, modSpec.Slot))
                         {
-                            DeviceItem plugged = rack.PlugNew(modSpec.TypeIdentifier, modSpec.Name, modSpec.Slot);
-                            ApplyModuleAddresses(plugged, modSpec);
+                            throw new InvalidOperationException(
+                                $"Cannot plug module '{modSpec.Name}' ({modSpec.TypeIdentifier}) into slot {modSpec.Slot} of '{devSpec.Name}'.");
                         }
+
+                        DeviceItem plugged = rack.PlugNew(modSpec.TypeIdentifier, modSpec.Name, modSpec.Slot);
+                        ApplyModuleAddresses(plugged, modSpec);
                     }
                 }
 
@@ -66,7 +89,6 @@ namespace TiaGen.Openness.Executors
 
         private static void ConfigurePlcSecurity(Device device, DeviceSecuritySpec security)
         {
-            // Default to FullAccess + Unprotect/Protect handling if user omitted security block
             string accessLevelName = security?.AccessLevel ?? "FullAccess";
             string masterSecretMode = security?.MasterSecretMode ?? "Skip";
 
@@ -134,10 +156,118 @@ namespace TiaGen.Openness.Executors
                     DisplayProtection displayProtection = item.GetService<DisplayProtection>();
                     if (displayProtection != null)
                     {
-                        displayProtection.SetPassword(ToSecureString(security.DisplayPassword));
+                        ApplyDisplayPassword(item, displayProtection, security.DisplayPassword);
                     }
                 }
             }
+        }
+
+        private static void ApplyDisplayPassword(DeviceItem item, DisplayProtection displayProtection, string password)
+        {
+            EnableDisplayAuthentication(item, displayProtection);
+
+            try
+            {
+                displayProtection.SetPassword(ToSecureString(password));
+            }
+            catch (Exception ex)
+            {
+                string serviceMembers = string.Join(", ",
+                    displayProtection.GetType()
+                        .GetMembers(BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly)
+                        .Select(m => $"{m.MemberType}:{m.Name}"));
+
+                var itemAttrs = item.GetAttributeInfos()
+                    .Select(a => $"{a.Name}({a.AccessMode})")
+                    .Where(n =>
+                        n.IndexOf("Display", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                        n.IndexOf("Auth", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                        n.IndexOf("Pass", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                        n.IndexOf("Prot", StringComparison.OrdinalIgnoreCase) >= 0)
+                    .ToList();
+
+                throw new InvalidOperationException(
+                    $"DisplayProtection.SetPassword failed on '{item.Name}': {ex.Message} | " +
+                    $"ServiceMembers=[{serviceMembers}] | ItemSecurityAttrs=[{string.Join(", ", itemAttrs)}]",
+                    ex);
+            }
+        }
+
+        private static void EnableDisplayAuthentication(DeviceItem item, DisplayProtection displayProtection)
+        {
+            // 1. Check writable boolean property on DisplayProtection service itself
+            foreach (PropertyInfo prop in displayProtection.GetType().GetProperties(BindingFlags.Public | BindingFlags.Instance))
+            {
+                if (prop.CanWrite && prop.PropertyType == typeof(bool) &&
+                    (prop.Name.IndexOf("Auth", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                     prop.Name.IndexOf("Protect", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                     prop.Name.IndexOf("Password", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                     prop.Name.IndexOf("Enable", StringComparison.OrdinalIgnoreCase) >= 0))
+                {
+                    prop.SetValue(displayProtection, true);
+                    return;
+                }
+            }
+
+            // 2. Check parameterless enable method on DisplayProtection service (e.g. EnableAuthentication)
+            foreach (MethodInfo method in displayProtection.GetType().GetMethods(BindingFlags.Public | BindingFlags.Instance))
+            {
+                if (method.GetParameters().Length == 0 &&
+                    method.Name.IndexOf("Enable", StringComparison.OrdinalIgnoreCase) >= 0)
+                {
+                    method.Invoke(displayProtection, null);
+                    return;
+                }
+            }
+
+            // 3. Check EngineeringAttribute on DisplayProtection (if IEngineeringObject)
+            if (displayProtection is IEngineeringObject serviceObj && TryEnableDisplayAttribute(serviceObj, requireDisplayPrefix: false))
+            {
+                return;
+            }
+
+            // 4. Check display-authentication EngineeringAttribute on the DeviceItem itself
+            TryEnableDisplayAttribute(item, requireDisplayPrefix: true);
+        }
+
+        private static bool TryEnableDisplayAttribute(IEngineeringObject obj, bool requireDisplayPrefix)
+        {
+            foreach (EngineeringAttributeInfo attr in obj.GetAttributeInfos())
+            {
+                if (attr.AccessMode == EngineeringAttributeAccessMode.Read) continue;
+
+                string name = attr.Name ?? string.Empty;
+                bool looksLikeAuthOrProt =
+                    name.IndexOf("Auth", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                    name.IndexOf("Protect", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                    name.IndexOf("Password", StringComparison.OrdinalIgnoreCase) >= 0;
+
+                if (!looksLikeAuthOrProt) continue;
+
+                bool hasDisplayPrefix = name.IndexOf("Display", StringComparison.OrdinalIgnoreCase) >= 0;
+                if (requireDisplayPrefix && !hasDisplayPrefix &&
+                    !string.Equals(name, "IsAuthenticationEnabled", StringComparison.OrdinalIgnoreCase) &&
+                    !string.Equals(name, "AuthenticationEnabled", StringComparison.OrdinalIgnoreCase))
+                {
+                    continue;
+                }
+
+                try
+                {
+                    object currentVal = obj.GetAttribute(name);
+                    if (currentVal is bool b)
+                    {
+                        if (!b) obj.SetAttribute(name, true);
+                        return true;
+                    }
+                }
+                catch
+                {
+                    // Skip non-boolean or read-restricted attributes and continue probing
+                }
+            }
+
+            return false;
         }
 
         private static SecureString ToSecureString(string value)
@@ -151,12 +281,54 @@ namespace TiaGen.Openness.Executors
 
         private static void ApplyModuleAddresses(DeviceItem module, ModuleSpec spec)
         {
-            foreach (Address addr in module.Addresses)
+            if (!spec.StartAddressIn.HasValue && !spec.StartAddressOut.HasValue)
+                return;
+
+            bool appliedIn = !spec.StartAddressIn.HasValue;
+            bool appliedOut = !spec.StartAddressOut.HasValue;
+
+            // On S7-1500 modules, IO Addresses reside on child submodule DeviceItems (positionNumber 1),
+            // not on the outer module DeviceItem returned by PlugNew().
+            foreach (DeviceItem item in EnumerateSubtree(module))
             {
-                if (addr.IoType == AddressIoType.Input && spec.StartAddressIn.HasValue)
-                    addr.StartAddress = spec.StartAddressIn.Value;
-                else if (addr.IoType == AddressIoType.Output && spec.StartAddressOut.HasValue)
-                    addr.StartAddress = spec.StartAddressOut.Value;
+                foreach (Address addr in item.Addresses)
+                {
+                    if (!appliedIn && addr.IoType == AddressIoType.Input && spec.StartAddressIn.HasValue)
+                    {
+                        addr.StartAddress = spec.StartAddressIn.Value;
+                        appliedIn = true;
+                    }
+                    else if (!appliedOut && addr.IoType == AddressIoType.Output && spec.StartAddressOut.HasValue)
+                    {
+                        addr.StartAddress = spec.StartAddressOut.Value;
+                        appliedOut = true;
+                    }
+                }
+            }
+
+            if (!appliedIn)
+            {
+                throw new InvalidOperationException(
+                    $"Module '{spec.Name}' ({spec.TypeIdentifier}) has no Input Address to assign startAddressIn={spec.StartAddressIn}.");
+            }
+
+            if (!appliedOut)
+            {
+                throw new InvalidOperationException(
+                    $"Module '{spec.Name}' ({spec.TypeIdentifier}) has no Output Address to assign startAddressOut={spec.StartAddressOut}.");
+            }
+        }
+
+        private static IEnumerable<DeviceItem> EnumerateSubtree(DeviceItem root)
+        {
+            var stack = new Stack<DeviceItem>();
+            stack.Push(root);
+            while (stack.Count > 0)
+            {
+                DeviceItem current = stack.Pop();
+                yield return current;
+                foreach (DeviceItem child in current.DeviceItems)
+                    stack.Push(child);
             }
         }
 

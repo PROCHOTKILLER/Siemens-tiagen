@@ -1,0 +1,13 @@
+TYPE "UDT_BatchRecipe"
+VERSION : 0.1
+   STRUCT
+      RecipeId : Int := 1;
+      TargetLevelA_mm : Real := 800.0;
+      TargetLevelB_mm : Real := 1500.0;
+      TargetTemp_C : Real := 65.0;
+      TempHysteresis_C : Real := 2.0;
+      MixTime : Time := T#20s;
+      DrainEndLevel_mm : Real := 120.0;
+      HeaterPowerPct : Real := 75.0;
+   END_STRUCT;
+END_TYPE

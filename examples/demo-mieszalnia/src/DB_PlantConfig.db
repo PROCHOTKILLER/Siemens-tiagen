@@ -1,0 +1,33 @@
+DATA_BLOCK "DB_PlantConfig"
+{ S7_Optimized_Access := 'TRUE' }
+VERSION : 0.1
+NON_RETAIN
+   VAR
+      LevelCfg : "UDT_AnalogConfig";
+      TempCfg : "UDT_AnalogConfig";
+      FlowCfg : "UDT_AnalogConfig";
+      ActiveRecipe : "UDT_BatchRecipe";
+      AutoEnable : Bool := TRUE;
+   END_VAR
+BEGIN
+   LevelCfg.EngMin := 0.0;
+   LevelCfg.EngMax := 2500.0;
+   LevelCfg.LimitHH := 2300.0;
+   LevelCfg.LimitH := 2000.0;
+   LevelCfg.LimitL := 200.0;
+   LevelCfg.LimitLL := 100.0;
+
+   TempCfg.EngMin := 0.0;
+   TempCfg.EngMax := 120.0;
+   TempCfg.LimitHH := 105.0;
+   TempCfg.LimitH := 95.0;
+   TempCfg.LimitL := 10.0;
+   TempCfg.LimitLL := 5.0;
+
+   FlowCfg.EngMin := 0.0;
+   FlowCfg.EngMax := 500.0;
+   FlowCfg.LimitHH := 480.0;
+   FlowCfg.LimitH := 420.0;
+   FlowCfg.LimitL := 10.0;
+   FlowCfg.LimitLL := 0.0;
+END_DATA_BLOCK

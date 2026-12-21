@@ -63,6 +63,9 @@ namespace TiaGen.Cli
                     case "inspect":
                         result = HandleInspect(args);
                         break;
+                    case "inspect-library":
+                        result = HandleInspectLibrary(args);
+                        break;
                     default:
                         result = new ToolResult
                         {
@@ -196,6 +199,14 @@ namespace TiaGen.Cli
             return new ProjectInspector().Inspect(projectPath, HasFlag(args, "--attach"));
         }
 
+        private static ToolResult HandleInspectLibrary(string[] args)
+        {
+            string libraryPath = args.Skip(1).FirstOrDefault(a => !a.StartsWith("-"))
+                ?? throw new ArgumentException("Usage: tiagen inspect-library <library.al17> [--attach] [--json]");
+
+            return new LibraryInspector().InspectLibrary(libraryPath, HasFlag(args, "--attach"));
+        }
+
         private static void EmitResult(ToolResult result, bool asJson)
         {
             if (asJson)
@@ -242,6 +253,7 @@ namespace TiaGen.Cli
             Console.WriteLine("  build <manifest.json> [--ui] [--attach] [--tia 17] [--json]");
             Console.WriteLine("  verify <project.ap17> [--attach] [--json]");
             Console.WriteLine("  inspect <project.ap17> [--attach] [--json]");
+            Console.WriteLine("  inspect-library <library.al17> [--attach] [--json]");
         }
     }
 }

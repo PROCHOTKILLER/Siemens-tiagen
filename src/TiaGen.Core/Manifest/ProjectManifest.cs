@@ -50,9 +50,20 @@ namespace TiaGen.Core.Manifest
 
     public sealed class LibraryReference
     {
+        /// <summary>Logical alias referenced by devices/plc imports (e.g. "StdLib"). Reserved: "ProjectLibrary".</summary>
         public string Alias { get; set; }
+        /// <summary>Path to global library file (e.g. D:\Libraries\StdLib\StdLib.al17).</summary>
         public string Path { get; set; }
+        /// <summary>ReadOnly | ReadWrite</summary>
         public string OpenMode { get; set; } = "ReadOnly";
+    }
+
+    public sealed class LibraryMasterCopyRef
+    {
+        /// <summary>Library alias declared in $.libraries or "ProjectLibrary".</summary>
+        public string Library { get; set; }
+        /// <summary>Slash-separated path inside MasterCopies (e.g. "Hardware/PLC_1511_Standard").</summary>
+        public string Path { get; set; }
     }
 
     public sealed class HardwareOptions
@@ -74,7 +85,10 @@ namespace TiaGen.Core.Manifest
     {
         public string Name { get; set; }
         public string ItemName { get; set; }
+        /// <summary>Catalog OrderNumber TypeIdentifier. Optional when FromMasterCopy is used.</summary>
         public string TypeIdentifier { get; set; }
+        /// <summary>Optional: instantiate entire station from a GlobalLibrary/ProjectLibrary MasterCopy.</summary>
+        public LibraryMasterCopyRef FromMasterCopy { get; set; }
         public IpConfigSpec Ip { get; set; }
         public DeviceSecuritySpec Security { get; set; }
         public List<ModuleSpec> Modules { get; set; } = new List<ModuleSpec>();
@@ -118,10 +132,31 @@ namespace TiaGen.Core.Manifest
     {
         public string TargetDevice { get; set; }
         public bool CleanupExternalSources { get; set; } = true;
+        public List<LibraryImportSpec> LibraryImports { get; set; } = new List<LibraryImportSpec>();
         public List<TagTableSpec> TagTables { get; set; } = new List<TagTableSpec>();
         public List<ExternalSourceSpec> Sources { get; set; } = new List<ExternalSourceSpec>();
         public List<InstanceDbSpec> InstanceDbs { get; set; } = new List<InstanceDbSpec>();
         public List<StartValueOverrideSpec> StartValueOverrides { get; set; } = new List<StartValueOverrideSpec>();
+    }
+
+    public sealed class LibraryImportSpec
+    {
+        /// <summary>Library alias declared in $.libraries or "ProjectLibrary".</summary>
+        public string Library { get; set; }
+        /// <summary>MasterCopy | Type</summary>
+        public string SourceKind { get; set; } = "MasterCopy";
+        /// <summary>Slash-separated path inside library MasterCopies or Types (e.g. "01_Drives/FB_DriveControl").</summary>
+        public string Path { get; set; }
+        /// <summary>For SourceKind = Type: explicit version (e.g. "1.0.0") or "latest" (default).</summary>
+        public string Version { get; set; } = "latest";
+        /// <summary>Udt | TagTable | BlockGroup | Block</summary>
+        public string TargetKind { get; set; } = "Block";
+        /// <summary>Optional target folder path inside PLC (e.g. "01_Equipment/Drives").</summary>
+        public string TargetGroup { get; set; }
+        /// <summary>Optional rename after instantiation (applies to MasterCopy items).</summary>
+        public string TargetName { get; set; }
+        /// <summary>Replace | Skip | Fail</summary>
+        public string IfExists { get; set; } = "Replace";
     }
 
     public sealed class TagTableSpec

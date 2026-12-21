@@ -1,0 +1,28 @@
+# Enforce consistent line endings across Windows/Linux machines
+* text=auto
+
+*.cs        text eol=lf
+*.csproj    text eol=lf
+*.props     text eol=lf
+*.json      text eol=lf
+*.yml       text eol=lf
+*.yaml      text eol=lf
+*.md        text eol=lf
+*.scl       text eol=lf
+*.udt       text eol=lf
+*.db        text eol=lf
+*.awl       text eol=lf
+*.xml       text eol=lf
+*.gitignore text eol=lf
+
+# Visual Studio solution files expect CRLF
+*.sln       text eol=crlf
+
+# Binary files
+*.dll       binary
+*.exe       binary
+*.ap17      binary
+*.zap17     binary
+*.al17      binary
+*.zal17     binary
+*.zip       binary

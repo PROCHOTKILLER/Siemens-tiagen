@@ -1,0 +1,48 @@
+name: CI (Core & Tests)
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+
+jobs:
+  core-build-and-test:
+    name: Build TiaGen.Core & Run Offline Tests
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup .NET 8 SDK
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+
+      - name: Restore TiaGen.Core & Tests
+        run: |
+          dotnet restore src/TiaGen.Core/TiaGen.Core.csproj
+          dotnet restore tests/TiaGen.Core.Tests/TiaGen.Core.Tests.csproj
+
+      - name: Build TiaGen.Core (Release)
+        run: dotnet build src/TiaGen.Core/TiaGen.Core.csproj -c Release --no-restore
+
+      - name: Run Unit Tests
+        run: dotnet test tests/TiaGen.Core.Tests/TiaGen.Core.Tests.csproj -c Release --verbosity normal
+
+      - name: Validate Example Manifests JSON
+        run: |
+          python3 -c '
+          import glob, json, sys
+          files = sorted(glob.glob("examples/**/manifest.json", recursive=True))
+          assert files, "No example manifests found"
+          for f in files:
+              with open(f, "r", encoding="utf-8") as fh:
+                  json.load(fh)
+              print("JSON OK:", f)
+          '
+
+# Note: TiaGen.Openness and TiaGen.Cli target net48 and reference Siemens.Engineering.dll
+# from a local TIA Portal V17 installation (CopyLocal=False). They are built and E2E-tested
+# on a Windows engineering workstation or self-hosted runner with TIA Portal V17 installed.

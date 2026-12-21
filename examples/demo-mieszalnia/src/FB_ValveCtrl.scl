@@ -1,0 +1,57 @@
+FUNCTION_BLOCK "FB_ValveCtrl"
+{ S7_Optimized_Access := 'TRUE' }
+VERSION : 0.1
+   VAR_INPUT
+      Enable : Bool;
+      LimitOpened : Bool;
+      LimitClosed : Bool;
+      ResetFault : Bool;
+   END_VAR
+   VAR_OUTPUT
+      CmdOpen : Bool;
+      Fault : Bool;
+   END_VAR
+   VAR_IN_OUT
+      Data : "UDT_ValveData";
+   END_VAR
+   VAR
+      tOpenTimer {InstructionName := 'TON_TIME'; LibVersion := '1.0'} : TON_TIME;
+      tCloseTimer {InstructionName := 'TON_TIME'; LibVersion := '1.0'} : TON_TIME;
+      sCmdOpen : Bool;
+   END_VAR
+   VAR_TEMP
+      tReqOpen : Bool;
+   END_VAR
+BEGIN
+   IF #ResetFault THEN
+      #Data.FaultTravel := FALSE;
+   END_IF;
+
+   IF #Data.ManualMode THEN
+      #tReqOpen := #Data.ManualOpen;
+   ELSE
+      #tReqOpen := #Data.AutoOpen;
+   END_IF;
+
+   #sCmdOpen := #Enable AND #Data.InterlockOk AND NOT #Data.FaultTravel AND #tReqOpen;
+
+   #tOpenTimer(
+      IN := #sCmdOpen AND NOT #LimitOpened,
+      PT := #Data.TravelTimeout
+   );
+
+   #tCloseTimer(
+      IN := (NOT #sCmdOpen) AND NOT #LimitClosed,
+      PT := #Data.TravelTimeout
+   );
+
+   IF #tOpenTimer.Q OR #tCloseTimer.Q THEN
+      #Data.FaultTravel := TRUE;
+      #sCmdOpen := FALSE;
+   END_IF;
+
+   #Data.IsOpened := #LimitOpened;
+   #Data.IsClosed := #LimitClosed;
+   #CmdOpen := #sCmdOpen;
+   #Fault := #Data.FaultTravel;
+END_FUNCTION_BLOCK

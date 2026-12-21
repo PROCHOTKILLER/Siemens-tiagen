@@ -17,10 +17,24 @@ namespace TiaGen.Core.Planning
 
     public sealed class ProjectPlanner
     {
+        public const string ProjectLibraryAlias = "ProjectLibrary";
+
         private static readonly Regex ValidTiaNameRegex = new Regex(@"^[A-Za-z_][A-Za-z0-9_\- ]{0,127}$", RegexOptions.Compiled);
         private static readonly HashSet<string> AllowedSourceExts = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
         {
             ".scl", ".udt", ".db", ".awl"
+        };
+        private static readonly HashSet<string> AllowedLibraryExts = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+        {
+            ".al15", ".al15_1", ".al16", ".al17", ".al18", ".al19"
+        };
+        private static readonly HashSet<string> AllowedLibraryTargetKinds = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+        {
+            "Udt", "TagTable", "BlockGroup", "Block"
+        };
+        private static readonly HashSet<string> AllowedIfExistsPolicies = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+        {
+            "Replace", "Skip", "Fail"
         };
 
         public PlanOutcome CreatePlan(ProjectManifest manifest, string manifestDirectory)
@@ -32,7 +46,7 @@ namespace TiaGen.Core.Planning
                 return outcome;
             }
 
-            // 1. TIA version check (Sprint 1 targets V17+)
+            // 1. TIA version check (minimum supported: TIA Portal V17)
             if (manifest.Tia.MajorVersion < 17)
             {
                 AddError(outcome, "PLAN_TIA_VERSION",
@@ -76,7 +90,77 @@ namespace TiaGen.Core.Planning
                 AddError(outcome, "PLAN_LANG_EMPTY", "At least one active project language is required.", "$.project.languages.active");
             }
 
-            // 4. Hardware validation: duplicate device names, duplicate slots, overlapping IO start addresses
+            // 4. Global Libraries validation
+            var resolvedLibraries = new List<ResolvedLibraryReference>();
+            var libraryAliases = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+            {
+                ProjectLibraryAlias
+            };
+
+            foreach (var lib in manifest.Libraries ?? new List<LibraryReference>())
+            {
+                if (string.IsNullOrWhiteSpace(lib.Alias))
+                {
+                    AddError(outcome, "PLAN_LIB_ALIAS", "Library alias is required.", "$.libraries");
+                    continue;
+                }
+
+                if (string.Equals(lib.Alias, ProjectLibraryAlias, StringComparison.OrdinalIgnoreCase))
+                {
+                    AddError(outcome, "PLAN_LIB_ALIAS_RESERVED",
+                        $"Library alias '{ProjectLibraryAlias}' is reserved for the active project's built-in ProjectLibrary.",
+                        "$.libraries");
+                    continue;
+                }
+
+                if (!libraryAliases.Add(lib.Alias))
+                {
+                    AddError(outcome, "PLAN_LIB_ALIAS_DUP", $"Duplicate library alias: '{lib.Alias}'.", "$.libraries");
+                    continue;
+                }
+
+                string openMode = string.IsNullOrWhiteSpace(lib.OpenMode) ? "ReadOnly" : lib.OpenMode;
+                if (!string.Equals(openMode, "ReadOnly", StringComparison.OrdinalIgnoreCase) &&
+                    !string.Equals(openMode, "ReadWrite", StringComparison.OrdinalIgnoreCase))
+                {
+                    AddError(outcome, "PLAN_LIB_OPENMODE",
+                        $"Unsupported library openMode '{openMode}' for '{lib.Alias}'. Allowed: ReadOnly, ReadWrite.",
+                        $"$.libraries[{lib.Alias}].openMode");
+                }
+
+                if (string.IsNullOrWhiteSpace(lib.Path))
+                {
+                    AddError(outcome, "PLAN_LIB_PATH", $"Library '{lib.Alias}' is missing path.", $"$.libraries[{lib.Alias}].path");
+                    continue;
+                }
+
+                string absLibPath = ResolveAbsolute(lib.Path, manifestDirectory);
+                string libExt = Path.GetExtension(absLibPath);
+                if (!AllowedLibraryExts.Contains(libExt))
+                {
+                    AddError(outcome, "PLAN_LIB_EXT",
+                        $"Unsupported global library extension '{libExt}' for '{lib.Alias}'. Use an unpacked TIA library file (e.g. .al17); extract .zal17 archives first.",
+                        $"$.libraries[{lib.Alias}].path");
+                    continue;
+                }
+
+                if (!File.Exists(absLibPath))
+                {
+                    AddError(outcome, "PLAN_LIB_MISSING",
+                        $"Global library file not found: {absLibPath}",
+                        $"$.libraries[{lib.Alias}].path");
+                    continue;
+                }
+
+                resolvedLibraries.Add(new ResolvedLibraryReference
+                {
+                    Alias = lib.Alias,
+                    AbsolutePath = absLibPath,
+                    OpenMode = openMode
+                });
+            }
+
+            // 5. Hardware validation: duplicate device names, duplicate slots, overlapping IO start addresses
             var deviceNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             var subnetNames = new HashSet<string>(
                 (manifest.Hardware?.Subnets ?? new List<SubnetSpec>())
@@ -95,9 +179,28 @@ namespace TiaGen.Core.Planning
                     AddError(outcome, "PLAN_HW_DEV_DUP", $"Duplicate device name: '{dev.Name}'.", "$.hardware.devices");
                 }
 
-                if (string.IsNullOrWhiteSpace(dev.TypeIdentifier))
+                bool hasTypeId = !string.IsNullOrWhiteSpace(dev.TypeIdentifier);
+                bool hasMasterCopy = dev.FromMasterCopy != null;
+                if (!hasTypeId && !hasMasterCopy)
                 {
-                    AddError(outcome, "PLAN_HW_TYPEID", $"Device '{dev.Name}' is missing TypeIdentifier.", $"$.hardware.devices[{dev.Name}]");
+                    AddError(outcome, "PLAN_HW_TYPEID",
+                        $"Device '{dev.Name}' must specify either typeIdentifier or fromMasterCopy.",
+                        $"$.hardware.devices[{dev.Name}]");
+                }
+                else if (hasMasterCopy)
+                {
+                    if (string.IsNullOrWhiteSpace(dev.FromMasterCopy.Library) || !libraryAliases.Contains(dev.FromMasterCopy.Library))
+                    {
+                        AddError(outcome, "PLAN_HW_LIB_REF",
+                            $"Device '{dev.Name}' references unknown library alias '{dev.FromMasterCopy.Library}'.",
+                            $"$.hardware.devices[{dev.Name}].fromMasterCopy.library");
+                    }
+                    if (string.IsNullOrWhiteSpace(dev.FromMasterCopy.Path))
+                    {
+                        AddError(outcome, "PLAN_HW_LIB_PATH",
+                            $"Device '{dev.Name}' fromMasterCopy.path is required.",
+                            $"$.hardware.devices[{dev.Name}].fromMasterCopy.path");
+                    }
                 }
 
                 if (dev.Ip != null && !string.IsNullOrWhiteSpace(dev.Ip.Subnet) && !subnetNames.Contains(dev.Ip.Subnet))
@@ -141,7 +244,7 @@ namespace TiaGen.Core.Planning
                 CheckAddressOverlaps(outcome, dev.Name, "Output", outputRanges);
             }
 
-            // 5. PLC target and external sources validation (ordered: UDT -> DB -> SCL/AWL)
+            // 6. PLC target, library imports & external sources validation
             if (manifest.Plc != null && !string.IsNullOrWhiteSpace(manifest.Plc.TargetDevice))
             {
                 if (deviceNames.Count > 0 && !deviceNames.Contains(manifest.Plc.TargetDevice))
@@ -151,6 +254,8 @@ namespace TiaGen.Core.Planning
                         "$.plc.targetDevice");
                 }
             }
+
+            var resolvedLibImports = ValidateAndOrderLibraryImports(outcome, manifest.Plc?.LibraryImports, libraryAliases);
 
             var resolvedSources = new List<ResolvedSourceItem>();
             foreach (var src in manifest.Plc?.Sources ?? new List<ExternalSourceSpec>())
@@ -182,12 +287,12 @@ namespace TiaGen.Core.Planning
                 });
             }
 
-            // Ensure UDTs are generated before DBs and SCL blocks
+            // Ensure UDTs are generated before DBs, SCL/AWL blocks and finally OBs
             resolvedSources = resolvedSources
                 .OrderBy(s => SourceOrderRank(s.Kind))
                 .ToList();
 
-            // 6. Validate Tag names (no leading/trailing whitespace)
+            // 7. Validate Tag names (no leading/trailing whitespace)
             var seenTags = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             foreach (var table in manifest.Plc?.TagTables ?? new List<TagTableSpec>())
             {
@@ -217,10 +322,98 @@ namespace TiaGen.Core.Planning
                 ExpectedProjectFileAbsolute = projectFile,
                 TemplateArchiveAbsolute = templateAbs,
                 Manifest = manifest,
+                ResolvedLibraries = resolvedLibraries,
+                ResolvedLibraryImports = resolvedLibImports,
                 ResolvedSources = resolvedSources
             };
 
             return outcome;
+        }
+
+        private static List<LibraryImportSpec> ValidateAndOrderLibraryImports(
+            PlanOutcome outcome,
+            List<LibraryImportSpec> imports,
+            HashSet<string> validAliases)
+        {
+            var valid = new List<LibraryImportSpec>();
+            if (imports == null) return valid;
+
+            for (int i = 0; i < imports.Count; i++)
+            {
+                var imp = imports[i];
+                string jsonPath = $"$.plc.libraryImports[{i}]";
+
+                if (string.IsNullOrWhiteSpace(imp.Library) || !validAliases.Contains(imp.Library))
+                {
+                    AddError(outcome, "PLAN_PLC_LIB_REF",
+                        $"Library import references unknown library alias '{imp.Library}'.",
+                        jsonPath + ".library");
+                }
+
+                if (string.IsNullOrWhiteSpace(imp.Path))
+                {
+                    AddError(outcome, "PLAN_PLC_LIB_PATH",
+                        "Library import path is required.",
+                        jsonPath + ".path");
+                }
+
+                string sourceKind = string.IsNullOrWhiteSpace(imp.SourceKind) ? "MasterCopy" : imp.SourceKind;
+                bool isMasterCopy = string.Equals(sourceKind, "MasterCopy", StringComparison.OrdinalIgnoreCase);
+                bool isType = string.Equals(sourceKind, "Type", StringComparison.OrdinalIgnoreCase);
+                if (!isMasterCopy && !isType)
+                {
+                    AddError(outcome, "PLAN_PLC_LIB_SOURCEKIND",
+                        $"Invalid sourceKind '{sourceKind}'. Allowed: MasterCopy, Type.",
+                        jsonPath + ".sourceKind");
+                }
+
+                string targetKind = string.IsNullOrWhiteSpace(imp.TargetKind) ? "Block" : imp.TargetKind;
+                if (!AllowedLibraryTargetKinds.Contains(targetKind))
+                {
+                    AddError(outcome, "PLAN_PLC_LIB_TARGETKIND",
+                        $"Invalid targetKind '{targetKind}'. Allowed: Udt, TagTable, BlockGroup, Block.",
+                        jsonPath + ".targetKind");
+                }
+                else if (isType &&
+                         !string.Equals(targetKind, "Udt", StringComparison.OrdinalIgnoreCase) &&
+                         !string.Equals(targetKind, "Block", StringComparison.OrdinalIgnoreCase))
+                {
+                    AddError(outcome, "PLAN_PLC_LIB_TYPE_TARGET",
+                        $"Library 'Type' imports support only targetKind 'Udt' or 'Block' (got '{targetKind}').",
+                        jsonPath + ".targetKind");
+                }
+
+                if (isType &&
+                    !string.IsNullOrWhiteSpace(imp.Version) &&
+                    !string.Equals(imp.Version, "latest", StringComparison.OrdinalIgnoreCase) &&
+                    !Version.TryParse(imp.Version, out _))
+                {
+                    AddError(outcome, "PLAN_PLC_LIB_VER",
+                        $"Invalid library type version '{imp.Version}'. Use 'latest' or a dotted version like '1.0.0'.",
+                        jsonPath + ".version");
+                }
+
+                string ifExists = string.IsNullOrWhiteSpace(imp.IfExists) ? "Replace" : imp.IfExists;
+                if (!AllowedIfExistsPolicies.Contains(ifExists))
+                {
+                    AddError(outcome, "PLAN_PLC_LIB_IFEXISTS",
+                        $"Invalid ifExists policy '{ifExists}'. Allowed: Replace, Skip, Fail.",
+                        jsonPath + ".ifExists");
+                }
+
+                valid.Add(imp);
+            }
+
+            // Deterministic dependency order: Udt -> TagTable -> BlockGroup -> Block
+            return valid.OrderBy(i => LibraryTargetOrderRank(i.TargetKind)).ToList();
+        }
+
+        private static int LibraryTargetOrderRank(string targetKind)
+        {
+            if (string.Equals(targetKind, "Udt", StringComparison.OrdinalIgnoreCase)) return 0;
+            if (string.Equals(targetKind, "TagTable", StringComparison.OrdinalIgnoreCase)) return 1;
+            if (string.Equals(targetKind, "BlockGroup", StringComparison.OrdinalIgnoreCase)) return 2;
+            return 3;
         }
 
         private static void ValidateDeviceSecurity(PlanOutcome outcome, DeviceSpec dev)

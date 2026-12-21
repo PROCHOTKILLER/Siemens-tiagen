@@ -1,0 +1,55 @@
+FUNCTION_BLOCK "FB_MotorCtrl"
+{ S7_Optimized_Access := 'TRUE' }
+VERSION : 0.1
+   VAR_INPUT
+      Enable : Bool;
+      FeedbackRun : Bool;
+      ResetFault : Bool;
+   END_VAR
+   VAR_OUTPUT
+      CmdRun : Bool;
+      Fault : Bool;
+   END_VAR
+   VAR_IN_OUT
+      Data : "UDT_MotorData";
+   END_VAR
+   VAR
+      tFbTimer {InstructionName := 'TON_TIME'; LibVersion := '1.0'} : TON_TIME;
+      sPrevRun : Bool;
+      sCmdInternal : Bool;
+   END_VAR
+   VAR_TEMP
+      tReqRun : Bool;
+   END_VAR
+BEGIN
+   IF #ResetFault THEN
+      #Data.FaultFeedback := FALSE;
+   END_IF;
+
+   IF #Data.ManualMode THEN
+      #tReqRun := #Data.ManualStart;
+   ELSE
+      #tReqRun := #Data.AutoCmd;
+   END_IF;
+
+   #sCmdInternal := #Enable AND #Data.InterlockOk AND NOT #Data.FaultFeedback AND #tReqRun;
+
+   #tFbTimer(
+      IN := #sCmdInternal AND NOT #FeedbackRun,
+      PT := #Data.FeedbackTimeout
+   );
+
+   IF #tFbTimer.Q THEN
+      #Data.FaultFeedback := TRUE;
+      #sCmdInternal := FALSE;
+   END_IF;
+
+   IF #sCmdInternal AND NOT #sPrevRun THEN
+      #Data.StartCount := #Data.StartCount + 1;
+   END_IF;
+   #sPrevRun := #sCmdInternal;
+
+   #Data.Running := #FeedbackRun;
+   #CmdRun := #sCmdInternal;
+   #Fault := #Data.FaultFeedback;
+END_FUNCTION_BLOCK

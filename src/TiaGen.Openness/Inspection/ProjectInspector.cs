@@ -117,6 +117,21 @@ namespace TiaGen.Openness.Inspection
                     ["isPlugged"] = item.IsPlugged
                 };
 
+                if (item.Addresses != null && item.Addresses.Count > 0)
+                {
+                    var addrs = new List<Dictionary<string, object>>();
+                    foreach (Address addr in item.Addresses)
+                    {
+                        addrs.Add(new Dictionary<string, object>
+                        {
+                            ["ioType"] = addr.IoType.ToString(),
+                            ["startAddress"] = addr.StartAddress,
+                            ["lengthBits"] = addr.Length
+                        });
+                    }
+                    entry["addresses"] = addrs;
+                }
+
                 SoftwareContainer sc = item.GetService<SoftwareContainer>();
                 if (sc?.Software is PlcSoftware plc)
                 {

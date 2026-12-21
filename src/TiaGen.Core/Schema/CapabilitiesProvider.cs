@@ -9,25 +9,37 @@ namespace TiaGen.Core.Schema
             return new Dictionary<string, object>
             {
                 ["tool"] = "tiagen",
-                ["version"] = "0.2.0",
+                ["version"] = "0.3.0",
                 ["targetTiaPortal"] = "V17 (net48 host, forward-compatible via Registry lookup)",
-                ["commands"] = new[] { "doctor", "setup whitelist", "capabilities", "schema", "plan", "build", "verify", "inspect" },
+                ["commands"] = new[]
+                {
+                    "doctor",
+                    "setup whitelist",
+                    "capabilities",
+                    "schema",
+                    "plan",
+                    "build",
+                    "verify",
+                    "inspect",
+                    "inspect-library"
+                },
                 ["plcFeatures"] = new[]
                 {
                     "Projects.Create / OpenWithUpgrade / Retrieve / Archive (.zap17)",
                     "LanguageSettings activation before import",
-                    "Subnets + Devices.CreateWithItem + PlugNew + IP/SubnetMask + StartAddress",
+                    "GlobalLibraries (.al17) & ProjectLibrary: MasterCopies & versioned LibraryTypeVersion instantiation",
+                    "Subnets + Devices.CreateWithItem / Devices.CreateFrom(MasterCopy) + PlugNew + IP/SubnetMask + StartAddress",
+                    "TIA V17 CPU Security (PlcAccessLevelProvider, PlcMasterSecretConfigurator, DisplayProtection)",
                     "PlcTagTables + PlcTags + PlcUserConstants",
                     "ExternalSources (.udt/.scl/.db/.awl) -> GenerateBlocksFromSource into subgroups (V17)",
                     "CreateInstanceDB + direct DB StartValue override (V17)",
                     "ICompilable.Compile() recursive diagnostics"
                 },
-                ["plannedSprint2And3"] = new[]
+                ["roadmap"] = new[]
                 {
-                    "CAx/AutomationML (.aml) hardware import/export",
-                    "GlobalLibraries MasterCopies & LibraryTypeVersion instantiation",
-                    "HMI Classic (XML/SiVArc) & WinCC Unified (HmiSoftware API)",
-                    "Technology Objects (PID_Compact, Motion Control)"
+                    "v0.4.0: PROFINET IoSystem topology & CAx/AutomationML (.aml) hardware import/export",
+                    "v0.5.0: HMI Classic (XML/SiVArc) & WinCC Unified (HmiSoftware API)",
+                    "v0.6.0: Openness XML LAD/FBD block import & Technology Objects (PID_Compact, Motion Control)"
                 }
             };
         }
@@ -58,6 +70,18 @@ namespace TiaGen.Core.Schema
         ""mode"": { ""type"": ""string"", ""enum"": [""CreateNew"", ""CreateOrOverwrite"", ""OpenExisting"", ""RetrieveTemplate""] },
         ""templateArchive"": { ""type"": [""string"", ""null""] },
         ""simulationSupport"": { ""type"": ""boolean"" }
+      }
+    },
+    ""libraries"": {
+      ""type"": ""array"",
+      ""items"": {
+        ""type"": ""object"",
+        ""required"": [""alias"", ""path""],
+        ""properties"": {
+          ""alias"": { ""type"": ""string"" },
+          ""path"": { ""type"": ""string"" },
+          ""openMode"": { ""type"": ""string"", ""enum"": [""ReadOnly"", ""ReadWrite""] }
+        }
       }
     },
     ""hardware"": { ""type"": ""object"" },

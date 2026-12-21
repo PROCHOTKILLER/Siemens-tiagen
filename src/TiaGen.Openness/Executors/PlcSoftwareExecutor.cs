@@ -1,11 +1,12 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
-using System.IO;
 using System.Linq;
 using Siemens.Engineering;
 using Siemens.Engineering.HW;
 using Siemens.Engineering.HW.Features;
+using Siemens.Engineering.Library.MasterCopies;
+using Siemens.Engineering.Library.Types;
 using Siemens.Engineering.SW;
 using Siemens.Engineering.SW.Blocks;
 using Siemens.Engineering.SW.Blocks.Interface;
@@ -14,6 +15,7 @@ using Siemens.Engineering.SW.Tags;
 using Siemens.Engineering.SW.Types;
 using TiaGen.Core.Manifest;
 using TiaGen.Core.Planning;
+using TiaGen.Openness.Libraries;
 
 namespace TiaGen.Openness.Executors
 {
@@ -30,12 +32,15 @@ namespace TiaGen.Openness.Executors
             return null;
         }
 
-        public void Apply(Project project, PlcSoftware plc, ExecutionPlan plan)
+        public void Apply(Project project, PlcSoftware plc, ExecutionPlan plan, GlobalLibraryRegistry libraries = null)
         {
             var plcSpec = plan.Manifest.Plc;
             if (plcSpec == null) return;
 
-            // 1. Tag tables, tags & user constants
+            // 1. Library imports first (ordered Udt -> TagTable -> BlockGroup -> Block) so project SCL/InstanceDBs can reference them
+            ApplyLibraryImports(plc, plan.ResolvedLibraryImports, libraries);
+
+            // 2. Tag tables, tags & user constants
             ApplyTagTables(project, plc, plcSpec.TagTables);
 
             var nonObSources = (plan.ResolvedSources ?? new List<ResolvedSourceItem>())
@@ -45,17 +50,126 @@ namespace TiaGen.Openness.Executors
                 .Where(s => string.Equals(s.Kind, "ob", StringComparison.OrdinalIgnoreCase))
                 .ToList();
 
-            // 2. External sources for UDTs, DBs and FBs/FCs (ordered UDT -> DB -> SCL/AWL)
+            // 3. External sources for UDTs, DBs and FBs/FCs (ordered UDT -> DB -> SCL/AWL)
             ApplyExternalSources(plc, nonObSources, plcSpec.CleanupExternalSources);
 
-            // 3. Instance DBs (must exist before OBs that call them; V17 supports CreateInstanceDB for SCL/LAD/FBD/STL/GRAPH/CEM)
+            // 4. Instance DBs (must exist before OBs that call them; works for both library FBs and SCL FBs)
             ApplyInstanceDbs(plc, plcSpec.InstanceDbs);
 
-            // 4. Organization Blocks (e.g. Main.scl calling generated Instance DBs)
+            // 5. Organization Blocks (e.g. Main.scl calling generated Instance DBs)
             ApplyExternalSources(plc, obSources, plcSpec.CleanupExternalSources);
 
-            // 5. Direct DB StartValue overrides (V17 API without XML re-import)
+            // 6. Direct DB StartValue overrides (V17 API without XML re-import)
             ApplyStartValueOverrides(plc, plcSpec.StartValueOverrides);
+        }
+
+        private static void ApplyLibraryImports(
+            PlcSoftware plc,
+            List<LibraryImportSpec> imports,
+            GlobalLibraryRegistry libraries)
+        {
+            if (imports == null || imports.Count == 0) return;
+            if (libraries == null)
+                throw new InvalidOperationException("GlobalLibraryRegistry is required when plc.libraryImports is configured.");
+
+            foreach (var imp in imports)
+            {
+                bool isType = string.Equals(imp.SourceKind, "Type", StringComparison.OrdinalIgnoreCase);
+                string targetKind = string.IsNullOrWhiteSpace(imp.TargetKind) ? "Block" : imp.TargetKind;
+                string ifExists = string.IsNullOrWhiteSpace(imp.IfExists) ? "Replace" : imp.IfExists;
+                string expectedName = !string.IsNullOrWhiteSpace(imp.TargetName)
+                    ? imp.TargetName
+                    : GlobalLibraryRegistry.GetLeafName(imp.Path);
+
+                if (string.Equals(targetKind, "Udt", StringComparison.OrdinalIgnoreCase))
+                {
+                    PlcTypeGroup group = string.IsNullOrWhiteSpace(imp.TargetGroup)
+                        ? (PlcTypeGroup)plc.TypeGroup
+                        : EnsureTypeGroup(plc.TypeGroup, imp.TargetGroup);
+
+                    if (!HandleExisting(() => group.Types.Find(expectedName), x => x.Delete(), expectedName, ifExists))
+                        continue;
+
+                    if (isType)
+                    {
+                        LibraryTypeVersion ver = libraries.ResolveTypeVersion(imp.Library, imp.Path, imp.Version);
+                        GlobalLibraryRegistry.InvokeCreateFromTypeVersion(group.Types, ver);
+                    }
+                    else
+                    {
+                        MasterCopy copy = libraries.ResolveMasterCopy(imp.Library, imp.Path);
+                        PlcType created = group.Types.CreateFrom(copy);
+                        if (!string.IsNullOrWhiteSpace(imp.TargetName) && created.Name != imp.TargetName)
+                            created.SetAttribute("Name", imp.TargetName);
+                    }
+                }
+                else if (string.Equals(targetKind, "TagTable", StringComparison.OrdinalIgnoreCase))
+                {
+                    PlcTagTableGroup group = string.IsNullOrWhiteSpace(imp.TargetGroup)
+                        ? (PlcTagTableGroup)plc.TagTableGroup
+                        : EnsureTagTableGroup(plc.TagTableGroup, imp.TargetGroup);
+
+                    if (!HandleExisting(() => group.TagTables.Find(expectedName), x => x.Delete(), expectedName, ifExists))
+                        continue;
+
+                    MasterCopy copy = libraries.ResolveMasterCopy(imp.Library, imp.Path);
+                    PlcTagTable created = group.TagTables.CreateFrom(copy);
+                    if (!string.IsNullOrWhiteSpace(imp.TargetName) && created.Name != imp.TargetName)
+                        created.SetAttribute("Name", imp.TargetName);
+                }
+                else if (string.Equals(targetKind, "BlockGroup", StringComparison.OrdinalIgnoreCase))
+                {
+                    PlcBlockGroup parent = string.IsNullOrWhiteSpace(imp.TargetGroup)
+                        ? (PlcBlockGroup)plc.BlockGroup
+                        : EnsureBlockGroup(plc.BlockGroup, imp.TargetGroup);
+
+                    if (!HandleExisting(() => parent.Groups.Find(expectedName), x => x.Delete(), expectedName, ifExists))
+                        continue;
+
+                    MasterCopy copy = libraries.ResolveMasterCopy(imp.Library, imp.Path);
+                    PlcBlockUserGroup created = parent.Groups.CreateFrom(copy);
+                    if (!string.IsNullOrWhiteSpace(imp.TargetName) && created.Name != imp.TargetName)
+                        created.SetAttribute("Name", imp.TargetName);
+                }
+                else
+                {
+                    PlcBlockGroup group = string.IsNullOrWhiteSpace(imp.TargetGroup)
+                        ? (PlcBlockGroup)plc.BlockGroup
+                        : EnsureBlockGroup(plc.BlockGroup, imp.TargetGroup);
+
+                    if (!HandleExisting(() => group.Blocks.Find(expectedName), x => x.Delete(), expectedName, ifExists))
+                        continue;
+
+                    if (isType)
+                    {
+                        LibraryTypeVersion ver = libraries.ResolveTypeVersion(imp.Library, imp.Path, imp.Version);
+                        GlobalLibraryRegistry.InvokeCreateFromTypeVersion(group.Blocks, ver);
+                    }
+                    else
+                    {
+                        MasterCopy copy = libraries.ResolveMasterCopy(imp.Library, imp.Path);
+                        PlcBlock created = group.Blocks.CreateFrom(copy);
+                        if (!string.IsNullOrWhiteSpace(imp.TargetName) && created.Name != imp.TargetName)
+                            created.SetAttribute("Name", imp.TargetName);
+                    }
+                }
+            }
+        }
+
+        private static bool HandleExisting<T>(Func<T> finder, Action<T> deleter, string name, string ifExists)
+            where T : class
+        {
+            T existing = finder();
+            if (existing == null) return true;
+
+            if (string.Equals(ifExists, "Skip", StringComparison.OrdinalIgnoreCase))
+                return false;
+
+            if (string.Equals(ifExists, "Fail", StringComparison.OrdinalIgnoreCase))
+                throw new InvalidOperationException($"Target item '{name}' already exists (ifExists='Fail').");
+
+            deleter(existing);
+            return true;
         }
 
         private static void ApplyTagTables(Project project, PlcSoftware plc, List<TagTableSpec> tables)
@@ -102,7 +216,7 @@ namespace TiaGen.Openness.Executors
                     src.AbsolutePath);
                 addedSources.Add(extSource);
 
-                // Note: In V17, GenerateBlocksFromSource supports targeting a user subgroup directly (Manual Sec. 5.12.3.27).
+                // In V17, GenerateBlocksFromSource supports targeting a user subgroup directly (Manual Sec. 5.12.3.27).
                 GenerateBlockOption option = src.KeepOnError ? GenerateBlockOption.KeepOnError : GenerateBlockOption.None;
 
                 if (string.Equals(src.Kind, "udt", StringComparison.OrdinalIgnoreCase))
@@ -187,6 +301,18 @@ namespace TiaGen.Openness.Executors
         {
             string[] parts = slashPath.Split(new[] { '/', '\\' }, StringSplitOptions.RemoveEmptyEntries);
             PlcTypeUserGroup current = null;
+            foreach (string part in parts)
+            {
+                var groups = current == null ? root.Groups : current.Groups;
+                current = groups.Find(part) ?? groups.Create(part);
+            }
+            return current;
+        }
+
+        private static PlcTagTableUserGroup EnsureTagTableGroup(PlcTagTableSystemGroup root, string slashPath)
+        {
+            string[] parts = slashPath.Split(new[] { '/', '\\' }, StringSplitOptions.RemoveEmptyEntries);
+            PlcTagTableUserGroup current = null;
             foreach (string part in parts)
             {
                 var groups = current == null ? root.Groups : current.Groups;

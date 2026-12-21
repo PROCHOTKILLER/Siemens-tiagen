@@ -1,0 +1,95 @@
+{
+  "schemaVersion": "1.0",
+  "tia": {
+    "majorVersion": 17,
+    "mode": "WithoutUserInterface",
+    "disableGlobalSearch": true
+  },
+  "project": {
+    "name": "DemoLibraries_V17",
+    "targetDirectory": "D:\\TiaBuilds",
+    "mode": "CreateOrOverwrite",
+    "author": "TiaGen",
+    "simulationSupport": true,
+    "languages": {
+      "active": ["en-US", "pl-PL"],
+      "editing": "en-US",
+      "reference": "en-US"
+    },
+    "archive": {
+      "enabled": true,
+      "fileName": "DemoLibraries_V17.zap17",
+      "mode": "DiscardRestorableDataAndCompressed"
+    }
+  },
+  "libraries": [
+    {
+      "alias": "CompanyStd",
+      "path": "D:\\TiaLibraries\\CompanyStd\\CompanyStd.al17",
+      "openMode": "ReadOnly"
+    }
+  ],
+  "hardware": {
+    "strategy": "OpennessApi",
+    "subnets": [
+      { "name": "PN_IE_1", "type": "System:Subnet.Ethernet" }
+    ],
+    "devices": [
+      {
+        "name": "PLC_Station_1",
+        "itemName": "PLC_1",
+        "typeIdentifier": "OrderNumber:6ES7 511-1AK02-0AB0/V2.9",
+        "ip": {
+          "subnet": "PN_IE_1",
+          "address": "192.168.0.10",
+          "mask": "255.255.255.0"
+        },
+        "security": {
+          "accessLevel": "FullAccess",
+          "masterSecretMode": "Protect",
+          "masterSecretPassword": "TiaGen#2026!"
+        }
+      }
+    ]
+  },
+  "plc": {
+    "targetDevice": "PLC_Station_1",
+    "cleanupExternalSources": true,
+    "libraryImports": [
+      {
+        "library": "CompanyStd",
+        "sourceKind": "Type",
+        "path": "00_Types/UDT_Motor",
+        "version": "latest",
+        "targetKind": "Udt",
+        "targetGroup": "00_Types",
+        "ifExists": "Replace"
+      },
+      {
+        "library": "CompanyStd",
+        "sourceKind": "Type",
+        "path": "01_Blocks/FB_Motor",
+        "version": "1.0.0",
+        "targetKind": "Block",
+        "targetGroup": "01_Equipment",
+        "ifExists": "Replace"
+      },
+      {
+        "library": "CompanyStd",
+        "sourceKind": "MasterCopy",
+        "path": "02_Tags/IO_Diagnostics",
+        "targetKind": "TagTable",
+        "ifExists": "Replace"
+      }
+    ],
+    "instanceDbs": [
+      {
+        "name": "DB_Motor1",
+        "fbName": "FB_Motor",
+        "autoNumber": true,
+        "number": 100,
+        "targetGroup": "01_Equipment"
+      }
+    ]
+  }
+}

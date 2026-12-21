@@ -7,6 +7,7 @@ using Siemens.Engineering.HW;
 using Siemens.Engineering.SW;
 using TiaGen.Core.Planning;
 using TiaGen.Core.Reporting;
+using TiaGen.Openness.Libraries;
 using TiaGen.Openness.Session;
 
 namespace TiaGen.Openness.Executors
@@ -19,16 +20,20 @@ namespace TiaGen.Openness.Executors
             var manifest = plan.Manifest;
             bool withUi = forceUi || string.Equals(manifest.Tia.Mode, "WithUserInterface", StringComparison.OrdinalIgnoreCase);
 
-            // PHASE 1: Session & Project lifecycle (MUST stay outside Transaction)
+            // PHASE 1: Session, Project & GlobalLibraries open (MUST stay outside Transaction)
             using (var session = attachRunning
                 ? TiaSession.AttachFirstRunning(manifest.Tia.DisableGlobalSearch)
                 : TiaSession.StartNew(withUi, manifest.Tia.DisableGlobalSearch))
             {
                 Project project = null;
+                GlobalLibraryRegistry libraries = null;
                 try
                 {
                     project = OpenOrCreateProject(session.Portal, plan);
                     ConfigureLanguagesAndProjectOptions(project, plan);
+
+                    libraries = new GlobalLibraryRegistry(project);
+                    libraries.OpenGlobalLibraries(session.Portal, plan.ResolvedLibraries);
 
                     // PHASE 2: Atomic project mutations inside ExclusiveAccess + Transaction
                     Dictionary<string, Device> devices;
@@ -37,7 +42,7 @@ namespace TiaGen.Openness.Executors
                         using (Transaction tx = access.Transaction(project, "TiaGen Apply Manifest"))
                         {
                             var hwExec = new HardwareExecutor();
-                            devices = hwExec.Apply(project, manifest.Hardware);
+                            devices = hwExec.Apply(project, manifest.Hardware, libraries);
 
                             if (manifest.Plc != null && !string.IsNullOrWhiteSpace(manifest.Plc.TargetDevice))
                             {
@@ -51,7 +56,7 @@ namespace TiaGen.Openness.Executors
                                 PlcSoftware plcSoftware = plcExec.FindPlcSoftware(targetDev)
                                     ?? throw new InvalidOperationException($"Device '{targetDev.Name}' has no PlcSoftware container.");
 
-                                plcExec.Apply(project, plcSoftware, plan);
+                                plcExec.Apply(project, plcSoftware, plan, libraries);
                             }
 
                             tx.CommitOnDispose();
@@ -103,6 +108,11 @@ namespace TiaGen.Openness.Executors
                 }
                 finally
                 {
+                    // PHASE 4: Close GlobalLibraries & Project (MUST stay outside Transaction)
+                    if (libraries != null)
+                    {
+                        try { libraries.Dispose(); } catch { }
+                    }
                     if (project != null)
                     {
                         try { project.Close(); } catch { }
