@@ -1,0 +1,486 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://github.com/PROCHOTKILLER/Siemens-tiagen/schemas/manifest.schema.json",
+  "title": "TiaGen Project Manifest (v1.0)",
+  "type": "object",
+  "required": [
+    "project"
+  ],
+  "properties": {
+    "$schema": {
+      "type": "string"
+    },
+    "schemaVersion": {
+      "type": "string",
+      "default": "1.0"
+    },
+    "tia": {
+      "type": "object",
+      "properties": {
+        "majorVersion": {
+          "type": "integer",
+          "minimum": 17,
+          "maximum": 20,
+          "default": 17
+        },
+        "mode": {
+          "type": "string",
+          "enum": [
+            "WithoutUserInterface",
+            "WithUserInterface"
+          ],
+          "default": "WithoutUserInterface"
+        },
+        "disableGlobalSearch": {
+          "type": "boolean",
+          "default": true
+        }
+      }
+    },
+    "project": {
+      "type": "object",
+      "required": [
+        "name",
+        "targetDirectory"
+      ],
+      "properties": {
+        "name": {
+          "type": "string",
+          "pattern": "^[A-Za-z_][A-Za-z0-9_\\- ]{0,127}$"
+        },
+        "targetDirectory": {
+          "type": "string",
+          "minLength": 1
+        },
+        "mode": {
+          "type": "string",
+          "enum": [
+            "CreateOrOverwrite",
+            "CreateNew",
+            "OpenExisting",
+            "RetrieveTemplate"
+          ],
+          "default": "CreateOrOverwrite"
+        },
+        "templateArchive": {
+          "type": "string"
+        },
+        "author": {
+          "type": "string"
+        },
+        "simulationSupport": {
+          "type": "boolean",
+          "default": true
+        },
+        "languages": {
+          "type": "object",
+          "properties": {
+            "active": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "minItems": 1
+            },
+            "editing": {
+              "type": "string"
+            },
+            "reference": {
+              "type": "string"
+            }
+          }
+        },
+        "archive": {
+          "type": "object",
+          "properties": {
+            "enabled": {
+              "type": "boolean",
+              "default": false
+            },
+            "fileName": {
+              "type": "string"
+            },
+            "mode": {
+              "type": "string",
+              "enum": [
+                "DiscardRestorableDataAndCompressed",
+                "Compressed"
+              ]
+            }
+          }
+        }
+      }
+    },
+    "libraries": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "alias",
+          "path"
+        ],
+        "properties": {
+          "alias": {
+            "type": "string"
+          },
+          "path": {
+            "type": "string"
+          },
+          "openMode": {
+            "type": "string",
+            "enum": [
+              "ReadOnly",
+              "ReadWrite"
+            ],
+            "default": "ReadOnly"
+          }
+        }
+      }
+    },
+    "hardware": {
+      "type": "object",
+      "properties": {
+        "strategy": {
+          "type": "string",
+          "enum": [
+            "OpennessApi",
+            "Aml"
+          ],
+          "default": "OpennessApi"
+        },
+        "amlImportFile": {
+          "type": "string"
+        },
+        "amlImportOptions": {
+          "type": "string",
+          "enum": [
+            "OverwriteTiaDevice",
+            "RetainTiaDevice",
+            "MoveToParkingLot"
+          ]
+        },
+        "subnets": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "name"
+            ],
+            "properties": {
+              "name": {
+                "type": "string"
+              },
+              "type": {
+                "type": "string",
+                "default": "System:Subnet.Ethernet"
+              }
+            }
+          }
+        },
+        "devices": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "name"
+            ],
+            "properties": {
+              "name": {
+                "type": "string"
+              },
+              "group": {
+                "type": "string",
+                "description": "Slash-separated DeviceUserGroup path (e.g. 'Line1/Controllers')."
+              },
+              "itemName": {
+                "type": "string"
+              },
+              "typeIdentifier": {
+                "type": "string"
+              },
+              "fromMasterCopy": {
+                "type": "object",
+                "required": [
+                  "library",
+                  "path"
+                ],
+                "properties": {
+                  "library": {
+                    "type": "string"
+                  },
+                  "path": {
+                    "type": "string"
+                  }
+                }
+              },
+              "ip": {
+                "type": "object",
+                "properties": {
+                  "subnet": {
+                    "type": "string"
+                  },
+                  "address": {
+                    "type": "string"
+                  },
+                  "mask": {
+                    "type": "string"
+                  },
+                  "router": {
+                    "type": "string"
+                  }
+                }
+              },
+              "security": {
+                "type": "object",
+                "properties": {
+                  "accessLevel": {
+                    "type": "string"
+                  },
+                  "fullAccessPassword": {
+                    "type": "string"
+                  },
+                  "masterSecretMode": {
+                    "type": "string"
+                  },
+                  "masterSecretPassword": {
+                    "type": "string"
+                  }
+                }
+              },
+              "modules": {
+                "type": "array",
+                "items": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        },
+        "ioSystems": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
+        }
+      }
+    },
+    "plc": {
+      "$ref": "#/definitions/plcOptions"
+    },
+    "plcs": {
+      "type": "array",
+      "items": {
+        "$ref": "#/definitions/plcOptions"
+      }
+    },
+    "hmis": {
+      "type": "array",
+      "items": {
+        "$ref": "#/definitions/hmiOptions"
+      }
+    }
+  },
+  "definitions": {
+    "plcOptions": {
+      "type": "object",
+      "properties": {
+        "targetDevice": {
+          "type": "string"
+        },
+        "compile": {
+          "type": "boolean",
+          "default": true
+        },
+        "cleanupExternalSources": {
+          "type": "boolean",
+          "default": true
+        },
+        "libraryImports": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
+        },
+        "tagTables": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
+        },
+        "sources": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "file"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string"
+              },
+              "file": {
+                "type": "string"
+              },
+              "targetGroup": {
+                "type": "string"
+              },
+              "keepOnError": {
+                "type": "boolean",
+                "default": false
+              }
+            }
+          }
+        },
+        "instanceDbs": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
+        },
+        "technologyObjects": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "name"
+            ],
+            "properties": {
+              "name": {
+                "type": "string"
+              },
+              "type": {
+                "type": "string"
+              },
+              "version": {
+                "type": "string"
+              },
+              "importXml": {
+                "type": "string"
+              },
+              "ifExists": {
+                "type": "string",
+                "enum": [
+                  "Replace",
+                  "Skip",
+                  "Fail",
+                  "Update"
+                ],
+                "default": "Replace"
+              },
+              "autoNumber": {
+                "type": "boolean"
+              },
+              "number": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "parameters": {
+                "type": "object"
+              }
+            }
+          }
+        },
+        "startValueOverrides": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "dbName",
+              "memberPath",
+              "value"
+            ],
+            "properties": {
+              "dbName": {
+                "type": "string"
+              },
+              "memberPath": {
+                "type": "string"
+              },
+              "value": {}
+            }
+          }
+        }
+      }
+    },
+    "hmiOptions": {
+      "type": "object",
+      "required": [
+        "targetDevice"
+      ],
+      "properties": {
+        "targetDevice": {
+          "type": "string"
+        },
+        "compile": {
+          "type": "boolean",
+          "default": true
+        },
+        "libraryImports": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
+        },
+        "xmlImports": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "kind",
+              "file"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "Cycle",
+                  "Connection",
+                  "TextList",
+                  "Graphic",
+                  "GraphicList",
+                  "TagTable",
+                  "Tag",
+                  "Template",
+                  "Popup",
+                  "Slidein",
+                  "Screen",
+                  "Script"
+                ]
+              },
+              "file": {
+                "type": "string"
+              },
+              "targetFolder": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        "connections": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
+        },
+        "tagTables": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
+        },
+        "textLists": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
+        },
+        "screens": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
+        }
+      }
+    }
+  }
+}

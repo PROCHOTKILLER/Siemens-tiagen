@@ -112,6 +112,9 @@ namespace TiaGen.Openness.Executors
                 string ifExists = string.IsNullOrWhiteSpace(spec.IfExists) ? "Replace" : spec.IfExists;
 
                 TechnologicalInstanceDB existing = composition.Find(spec.Name);
+                TechnologicalInstanceDB created = null;
+                bool isUpdateMode = string.Equals(ifExists, "Update", StringComparison.OrdinalIgnoreCase);
+
                 if (existing != null)
                 {
                     if (string.Equals(ifExists, "Skip", StringComparison.OrdinalIgnoreCase))
@@ -120,11 +123,21 @@ namespace TiaGen.Openness.Executors
                     if (string.Equals(ifExists, "Fail", StringComparison.OrdinalIgnoreCase))
                         throw new InvalidOperationException($"Technology Object '{spec.Name}' already exists (ifExists='Fail').");
 
-                    existing.Delete();
+                    if (isUpdateMode)
+                    {
+                        created = existing;
+                    }
+                    else
+                    {
+                        existing.Delete();
+                    }
                 }
 
-                TechnologicalInstanceDB created;
-                if (!string.IsNullOrWhiteSpace(resolved.ImportXmlAbsolute))
+                if (created != null)
+                {
+                    // Reuse existing TO in Update mode
+                }
+                else if (!string.IsNullOrWhiteSpace(resolved.ImportXmlAbsolute))
                 {
                     IList<TechnologicalInstanceDB> imported = composition.Import(
                         new FileInfo(resolved.ImportXmlAbsolute),
@@ -149,7 +162,7 @@ namespace TiaGen.Openness.Executors
                         created.SetAttribute("Name", spec.Name);
                     }
                 }
-                else
+                else if (!string.IsNullOrWhiteSpace(spec.Type) && !string.IsNullOrWhiteSpace(spec.Version))
                 {
                     Version ver = Version.Parse(spec.Version);
                     try
@@ -162,6 +175,12 @@ namespace TiaGen.Openness.Executors
                             $"Failed to create Technology Object '{spec.Name}' of type '{spec.Type}' version '{ver}': {ex.Message}",
                             ex);
                     }
+                }
+
+                else if (isUpdateMode)
+                {
+                    throw new InvalidOperationException(
+                        $"Technology Object '{spec.Name}' was not found for ifExists='Update' and no creation source (type/version, importXml, or fromMasterCopy) was provided.");
                 }
 
                 if (created == null)

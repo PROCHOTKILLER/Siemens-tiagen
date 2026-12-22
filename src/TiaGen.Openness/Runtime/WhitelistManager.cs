@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.Security.Cryptography;
@@ -8,6 +9,7 @@ namespace TiaGen.Openness.Runtime
 {
     public sealed class WhitelistStatus
     {
+        public int TiaMajorVersion { get; set; }
         public string ExecutablePath { get; set; }
         public string ExpectedHash { get; set; }
         public string ExpectedDateModifiedUtc { get; set; }
@@ -42,6 +44,7 @@ namespace TiaGen.Openness.Runtime
 
             var status = new WhitelistStatus
             {
+                TiaMajorVersion = majorVersion,
                 ExecutablePath = fullPath,
                 ExpectedHash = hash,
                 ExpectedDateModifiedUtc = date
@@ -79,6 +82,16 @@ namespace TiaGen.Openness.Runtime
             }
 
             return CheckStatus(fullPath, majorVersion);
+        }
+
+        public static List<WhitelistStatus> WriteWhitelistEntries(string exePath, IEnumerable<int> majorVersions)
+        {
+            var results = new List<WhitelistStatus>();
+            foreach (int ver in majorVersions)
+            {
+                results.Add(WriteWhitelistEntry(exePath, ver));
+            }
+            return results;
         }
     }
 }

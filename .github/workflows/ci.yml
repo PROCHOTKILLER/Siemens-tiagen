@@ -1,16 +1,19 @@
-name: CI (Core & Tests)
+name: TiaGen CI
 
 on:
   push:
-    branches: [ main ]
+    branches: [ main, master ]
   pull_request:
-    branches: [ main ]
+    branches: [ main, master ]
 
 jobs:
-  core-build-and-test:
-    name: Build TiaGen.Core & Run Offline Tests
-    runs-on: ubuntu-latest
-
+  core-tests:
+    name: Core Unit Tests (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ windows-latest, ubuntu-latest ]
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -20,29 +23,16 @@ jobs:
         with:
           dotnet-version: '8.0.x'
 
-      - name: Restore TiaGen.Core & Tests
+      - name: Restore TiaGen.Core.Tests
+        run: dotnet restore tests/TiaGen.Core.Tests/TiaGen.Core.Tests.csproj
+
+      - name: Run offline unit tests
+        run: dotnet test tests/TiaGen.Core.Tests/TiaGen.Core.Tests.csproj -c Release --no-restore --verbosity normal
+
+      - name: Validate JSON Schema files
+        shell: pwsh
         run: |
-          dotnet restore src/TiaGen.Core/TiaGen.Core.csproj
-          dotnet restore tests/TiaGen.Core.Tests/TiaGen.Core.Tests.csproj
-
-      - name: Build TiaGen.Core (Release)
-        run: dotnet build src/TiaGen.Core/TiaGen.Core.csproj -c Release --no-restore
-
-      - name: Run Unit Tests
-        run: dotnet test tests/TiaGen.Core.Tests/TiaGen.Core.Tests.csproj -c Release --verbosity normal
-
-      - name: Validate Example Manifests JSON
-        run: |
-          python3 -c '
-          import glob, json, sys
-          files = sorted(glob.glob("examples/**/*.json", recursive=True))
-          assert files, "No example manifests found"
-          for f in files:
-              with open(f, "r", encoding="utf-8") as fh:
-                  json.load(fh)
-              print("JSON OK:", f)
-          '
-
-# Note: TiaGen.Openness and TiaGen.Cli target net48 and reference Siemens.Engineering.dll
-# from a local TIA Portal V17 installation (CopyLocal=False). They are built and E2E-tested
-# on a Windows engineering workstation or self-hosted runner with TIA Portal V17 installed.
+          Get-ChildItem "schemas/*.schema.json" | ForEach-Object {
+            $null = Get-Content $_.FullName -Raw | ConvertFrom-Json
+            Write-Host "Valid JSON Schema: $($_.Name)"
+          }

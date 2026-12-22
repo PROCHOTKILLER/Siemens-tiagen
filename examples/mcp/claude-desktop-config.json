@@ -1,0 +1,12 @@
+{
+  "mcpServers": {
+    "tiagen": {
+      "command": "C:\\Tools\\tiagen\\tiagen.exe",
+      "args": [
+        "mcp",
+        "--tia",
+        "17"
+      ]
+    }
+  }
+}

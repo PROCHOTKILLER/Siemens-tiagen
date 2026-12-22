@@ -1,0 +1,143 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://github.com/PROCHOTKILLER/Siemens-tiagen/schemas/apply-patch.schema.json",
+  "title": "TiaGen Incremental Apply Patch Document (v1.0)",
+  "type": "object",
+  "properties": {
+    "$schema": {
+      "type": "string"
+    },
+    "schemaVersion": {
+      "type": "string",
+      "default": "1.0"
+    },
+    "targetDevice": {
+      "type": "string",
+      "description": "Target PLC or HMI device name (auto-detected when a single PLC exists)."
+    },
+    "plc": {
+      "type": "object",
+      "properties": {
+        "cleanupExternalSources": {
+          "type": "boolean",
+          "default": true
+        },
+        "tagTables": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
+        },
+        "sources": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
+        },
+        "instanceDbs": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
+        },
+        "technologyObjects": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "name"
+            ],
+            "properties": {
+              "name": {
+                "type": "string"
+              },
+              "type": {
+                "type": "string"
+              },
+              "version": {
+                "type": "string"
+              },
+              "ifExists": {
+                "type": "string",
+                "enum": [
+                  "Replace",
+                  "Skip",
+                  "Fail",
+                  "Update"
+                ],
+                "default": "Replace"
+              },
+              "parameters": {
+                "type": "object"
+              }
+            }
+          }
+        },
+        "startValueOverrides": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "dbName",
+              "memberPath",
+              "value"
+            ],
+            "properties": {
+              "dbName": {
+                "type": "string"
+              },
+              "memberPath": {
+                "type": "string"
+              },
+              "value": {}
+            }
+          }
+        },
+        "deleteBlocks": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "hmi": {
+      "type": "object",
+      "properties": {
+        "targetDevice": {
+          "type": "string"
+        },
+        "xmlImports": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
+        },
+        "connections": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
+        },
+        "tagTables": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
+        },
+        "textLists": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
+        },
+        "screens": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
+        }
+      }
+    }
+  }
+}

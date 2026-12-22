@@ -67,10 +67,26 @@ namespace TiaGen.Core.Diff
                     continue;
                 }
 
-                if (rel.EndsWith("/tags.json", StringComparison.OrdinalIgnoreCase) || rel.EndsWith("/plc-tags.json", StringComparison.OrdinalIgnoreCase))
+                if (rel.EndsWith("/tags.json", StringComparison.OrdinalIgnoreCase) ||
+                    rel.EndsWith("/plc-tags.json", StringComparison.OrdinalIgnoreCase))
                 {
                     string dev = ExtractDeviceFromRelPath(rel);
                     ComparePlcTagsJson(dev, inBase ? baseFile : null, inTarget ? targetFile : null, report);
+                    continue;
+                }
+
+                if (rel.EndsWith("/blocks-summary.json", StringComparison.OrdinalIgnoreCase))
+                {
+                    string dev = ExtractDeviceFromRelPath(rel);
+                    CompareSummaryCollectionJson(dev, "PlcBlocks", "blocks", inBase ? baseFile : null, inTarget ? targetFile : null, report);
+                    continue;
+                }
+
+                if (rel.EndsWith("/plc-types.json", StringComparison.OrdinalIgnoreCase) ||
+                    rel.EndsWith("/types-summary.json", StringComparison.OrdinalIgnoreCase))
+                {
+                    string dev = ExtractDeviceFromRelPath(rel);
+                    CompareSummaryCollectionJson(dev, "PlcTypes", "types", inBase ? baseFile : null, inTarget ? targetFile : null, report);
                     continue;
                 }
 
@@ -169,6 +185,110 @@ namespace TiaGen.Core.Diff
         private static void CompareDriveParamsJson(string device, string baseFile, string targetFile, ExportDiffReport report)
         {
             CompareKeyedEntries(report, "DriveParams", device, ReadDriveParams(baseFile), ReadDriveParams(targetFile), report.DriveParamChanges);
+        }
+
+
+        private static void CompareSummaryCollectionJson(
+            string device,
+            string category,
+            string subFolder,
+            string baseFile,
+            string targetFile,
+            ExportDiffReport report)
+        {
+            var baseMap = ReadNamedSummaryItems(baseFile);
+            var targetMap = ReadNamedSummaryItems(targetFile);
+
+            var names = new SortedSet<string>(baseMap.Keys, StringComparer.OrdinalIgnoreCase);
+            foreach (string n in targetMap.Keys) names.Add(n);
+
+            foreach (string name in names)
+            {
+                bool inA = baseMap.TryGetValue(name, out JObject a);
+                bool inB = targetMap.TryGetValue(name, out JObject b);
+                string relDisplay = $"plc/{device}/{subFolder}/{name}";
+
+                if (!inA && inB)
+                {
+                    string[] linesB = NormalizeJToken(b).ToString(Formatting.Indented).Replace("\r\n", "\n").Split('\n');
+                    report.FileChanges.Add(new DiffFileEntry
+                    {
+                        Category = category,
+                        Device = device,
+                        Item = name,
+                        RelativePath = relDisplay,
+                        Kind = DiffChangeKind.Added,
+                        LinesAdded = linesB.Length
+                    });
+                    RecordCount(report, category, DiffChangeKind.Added);
+                }
+                else if (inA && !inB)
+                {
+                    string[] linesA = NormalizeJToken(a).ToString(Formatting.Indented).Replace("\r\n", "\n").Split('\n');
+                    report.FileChanges.Add(new DiffFileEntry
+                    {
+                        Category = category,
+                        Device = device,
+                        Item = name,
+                        RelativePath = relDisplay,
+                        Kind = DiffChangeKind.Removed,
+                        LinesRemoved = linesA.Length
+                    });
+                    RecordCount(report, category, DiffChangeKind.Removed);
+                }
+                else if (inA && inB)
+                {
+                    string[] linesA = NormalizeJToken(a).ToString(Formatting.Indented).Replace("\r\n", "\n").Split('\n');
+                    string[] linesB = NormalizeJToken(b).ToString(Formatting.Indented).Replace("\r\n", "\n").Split('\n');
+                    if (linesA.Length == linesB.Length && linesA.SequenceEqual(linesB, StringComparer.Ordinal))
+                        continue;
+
+                    var diffLines = ComputeCompactUnifiedDiff(linesA, linesB, out int added, out int removed, out bool truncated);
+                    if (added == 0 && removed == 0) continue;
+
+                    report.FileChanges.Add(new DiffFileEntry
+                    {
+                        Category = category,
+                        Device = device,
+                        Item = name,
+                        RelativePath = relDisplay,
+                        Kind = DiffChangeKind.Modified,
+                        LinesAdded = added,
+                        LinesRemoved = removed,
+                        UnifiedDiff = diffLines,
+                        DiffTruncated = truncated
+                    });
+                    RecordCount(report, category, DiffChangeKind.Modified);
+                }
+            }
+        }
+
+        private static Dictionary<string, JObject> ReadNamedSummaryItems(string file)
+        {
+            var map = new Dictionary<string, JObject>(StringComparer.OrdinalIgnoreCase);
+            if (file == null || !File.Exists(file)) return map;
+            try
+            {
+                JToken root = JToken.Parse(File.ReadAllText(file, Encoding.UTF8));
+                JArray items = root as JArray
+                    ?? root["blocks"] as JArray
+                    ?? root["Blocks"] as JArray
+                    ?? root["types"] as JArray
+                    ?? root["Types"] as JArray;
+
+                if (items == null) return map;
+
+                foreach (var obj in items.OfType<JObject>())
+                {
+                    string name = obj.Value<string>("Name") ?? obj.Value<string>("name");
+                    if (string.IsNullOrWhiteSpace(name)) continue;
+                    string group = obj.Value<string>("Group") ?? obj.Value<string>("group") ?? obj.Value<string>("FolderPath") ?? "";
+                    string key = string.IsNullOrWhiteSpace(group) ? name : $"{group}/{name}";
+                    map[key] = obj;
+                }
+            }
+            catch { }
+            return map;
         }
 
         private static void CompareKeyedEntries(

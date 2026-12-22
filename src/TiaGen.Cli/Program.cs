@@ -8,6 +8,8 @@ using System.Collections.Generic;
 using System.IO;
 using System.Reflection;
 using System.Runtime.CompilerServices;
+using System.Text;
+using System.Text.RegularExpressions;
 
 namespace TiaGen.Cli
 {
@@ -29,8 +31,12 @@ namespace TiaGen.Cli
         [MethodImpl(MethodImplOptions.NoInlining)]
         private static int BootstrapAndRun(string[] args)
         {
-            int majorVersion = ParseTiaMajorVersion(args, defaultVersion: 17);
-            string publicApiDir = TiaGen.Openness.Runtime.OpennessRegistryLocator.ResolvePublicApiDirectory(majorVersion);
+            string explicitApiDir = ParseOption(args, "--tia-api-dir");
+            int? explicitOrInferred = ParseOrInferTiaMajorVersion(args);
+            int majorVersion = explicitOrInferred
+                ?? TiaGen.Openness.Runtime.OpennessRegistryLocator.DetectDefaultMajorVersion(preferredFallback: 17);
+
+            string publicApiDir = TiaGen.Openness.Runtime.OpennessRegistryLocator.ResolvePublicApiDirectory(majorVersion, explicitApiDir);
             TiaGen.Openness.Runtime.OpennessAssemblyLoader.Register(publicApiDir);
 
             return RunCliHost(args, majorVersion);
@@ -108,8 +114,21 @@ namespace TiaGen.Cli
             };
         }
 
-        private static int ParseTiaMajorVersion(string[] args, int defaultVersion)
+        private static string ParseOption(string[] args, string name)
         {
+            if (args == null) return null;
+            for (int i = 0; i < args.Length - 1; i++)
+            {
+                if (string.Equals(args[i], name, StringComparison.OrdinalIgnoreCase))
+                    return args[i + 1];
+            }
+            return null;
+        }
+
+        private static int? ParseOrInferTiaMajorVersion(string[] args)
+        {
+            if (args == null) return null;
+
             for (int i = 0; i < args.Length - 1; i++)
             {
                 if (string.Equals(args[i], "--tia", StringComparison.OrdinalIgnoreCase) &&
@@ -118,7 +137,35 @@ namespace TiaGen.Cli
                     return parsed;
                 }
             }
-            return defaultVersion;
+
+            foreach (string arg in args)
+            {
+                if (string.IsNullOrWhiteSpace(arg) || arg.StartsWith("-")) continue;
+                string ext = Path.GetExtension(arg);
+                if (string.IsNullOrWhiteSpace(ext)) continue;
+
+                string lower = ext.ToLowerInvariant();
+                if (lower.StartsWith(".ap") || lower.StartsWith(".al") || lower.StartsWith(".zap"))
+                {
+                    string digits = lower.StartsWith(".zap") ? lower.Substring(4) : lower.Substring(3);
+                    if (int.TryParse(digits, out int ver) && ver >= 17 && ver <= 20)
+                        return ver;
+                }
+                else if (lower == ".json" && File.Exists(arg))
+                {
+                    // Lightweight peek for "majorVersion": 17..20 in manifest.json (no Newtonsoft.Json dependency)
+                    try
+                    {
+                        string text = File.ReadAllText(arg, Encoding.UTF8);
+                        Match m = Regex.Match(text, @"""majorVersion""\s*:\s*(1[7-9]|20)\b", RegexOptions.IgnoreCase);
+                        if (m.Success && int.TryParse(m.Groups[1].Value, out int ver))
+                            return ver;
+                    }
+                    catch { }
+                }
+            }
+
+            return null;
         }
     }
 }

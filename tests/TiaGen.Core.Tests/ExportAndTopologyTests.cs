@@ -2,10 +2,15 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Text;
+using TiaGen.Core.Reporting;
+using TiaGen.Core.Runtime;
+using TiaGen.Core.Schema;
 using TiaGen.Core.Apply;
 using TiaGen.Core.Diff;
 using TiaGen.Core.Export;
 using TiaGen.Core.Manifest;
+using TiaGen.Core.Mcp;
 using TiaGen.Core.Planning;
 using TiaGen.Core.Hmi;
 using TiaGen.Core.Lad;
@@ -1578,6 +1583,296 @@ namespace TiaGen.Core.Tests
             Assert.False(ApplyPatchPlanner.IsSafetyProgrammingLanguage("LAD"));
             Assert.False(ApplyPatchPlanner.IsSafetyProgrammingLanguage("SCL"));
             Assert.False(ApplyPatchPlanner.IsSafetyProgrammingLanguage("DB"));
+        }
+
+
+        [Fact]
+        public void McpServer_Handles_Initialize_Ping_ToolsList_And_ToolCall()
+        {
+            var server = new McpServer((name, args) =>
+            {
+                if (name == "tiagen_capabilities")
+                {
+                    return new ToolResult
+                    {
+                        Command = "capabilities",
+                        Ok = true,
+                        ExitCode = 0,
+                        Data = CapabilitiesProvider.GetCapabilities()
+                    };
+                }
+                return null;
+            });
+
+            string initResp = server.HandleJsonRpcMessage("{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\",\"params\":{}}");
+            Assert.Contains("\"protocolVersion\":\"2024-11-05\"", initResp);
+            Assert.Contains("\"name\":\"tiagen\"", initResp);
+            Assert.Contains("\"version\":\"1.0.0\"", initResp);
+
+            Assert.Null(server.HandleJsonRpcMessage("{\"jsonrpc\":\"2.0\",\"method\":\"notifications/initialized\"}"));
+
+            string pingResp = server.HandleJsonRpcMessage("{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"ping\"}");
+            Assert.Contains("\"id\":2", pingResp);
+            Assert.Contains("\"result\":{}", pingResp);
+
+            string listResp = server.HandleJsonRpcMessage("{\"jsonrpc\":\"2.0\",\"id\":3,\"method\":\"tools/list\"}");
+            Assert.Contains("tiagen_apply", listResp);
+            Assert.Contains("tiagen_diff", listResp);
+            Assert.Contains("tiagen_export", listResp);
+            Assert.Equal(10, server.Tools.Count);
+
+            string callResp = server.HandleJsonRpcMessage("{\"jsonrpc\":\"2.0\",\"id\":4,\"method\":\"tools/call\",\"params\":{\"name\":\"tiagen_capabilities\",\"arguments\":{}}}");
+            Assert.Contains("\"isError\":false", callResp);
+            Assert.Contains("1.0.0", callResp);
+
+            string unknownResp = server.HandleJsonRpcMessage("{\"jsonrpc\":\"2.0\",\"id\":5,\"method\":\"tools/call\",\"params\":{\"name\":\"tiagen_bogus\",\"arguments\":{}}}");
+            Assert.Contains("-32601", unknownResp);
+        }
+
+        [Fact]
+        public void McpServer_StdioLoop_Supports_Newline_And_ContentLength_Framing()
+        {
+            var server = new McpServer((name, args) => new ToolResult { Command = name, Ok = true });
+
+            var input1 = new StringReader("{\"jsonrpc\":\"2.0\",\"id\":10,\"method\":\"ping\"}\n");
+            var output1 = new StringWriter();
+            server.RunStdioLoop(input1, output1);
+            Assert.Contains("\"id\":10", output1.ToString());
+            Assert.DoesNotContain("Content-Length:", output1.ToString());
+
+            string body = "{\"jsonrpc\":\"2.0\",\"id\":11,\"method\":\"ping\"}";
+            string framed = $"Content-Length: {Encoding.UTF8.GetByteCount(body)}\r\n\r\n{body}";
+            var input2 = new StringReader(framed);
+            var output2 = new StringWriter();
+            server.RunStdioLoop(input2, output2);
+            Assert.Contains("Content-Length:", output2.ToString());
+            Assert.Contains("\"id\":11", output2.ToString());
+        }
+
+        [Fact]
+        public void SchemaLibrary_Provides_Valid_Draft07_Schemas_For_Manifest_Lad_And_Patch()
+        {
+            foreach (string kind in SchemaLibrary.SupportedKinds)
+            {
+                string json = SchemaLibrary.GetSchemaJson(kind);
+                var obj = Newtonsoft.Json.Linq.JObject.Parse(json);
+                Assert.Equal("http://json-schema.org/draft-07/schema#", obj.Value<string>("$schema"));
+                Assert.Equal("object", obj.Value<string>("type"));
+                Assert.NotNull(obj["properties"]);
+            }
+
+            Assert.Equal("manifest.schema.json", SchemaLibrary.GetDefaultFileName("manifest"));
+            Assert.Equal("lad.schema.json", SchemaLibrary.GetDefaultFileName("lad"));
+            Assert.Equal("apply-patch.schema.json", SchemaLibrary.GetDefaultFileName("patch"));
+            Assert.Throws<ArgumentException>(() => SchemaLibrary.GetSchemaJson("unknown"));
+        }
+
+        [Fact]
+        public void Planner_Allows_TechnologyObject_Update_Without_Creation_Source_And_Al20_Libraries()
+        {
+            string tmpDir = Path.Combine(Path.GetTempPath(), "tiagen-v100-plan-" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(tmpDir);
+            string lib20 = Path.Combine(tmpDir, "StdLib.al20");
+            File.WriteAllText(lib20, "stub");
+
+            try
+            {
+                var manifest = new ProjectManifest
+                {
+                    Tia = new TiaOptions { MajorVersion = 20 },
+                    Project = new ProjectOptions { Name = "V20Line", TargetDirectory = tmpDir },
+                    Libraries = new List<LibraryReference>
+                    {
+                        new LibraryReference { Alias = "Std20", Path = lib20 }
+                    },
+                    Hardware = new HardwareOptions
+                    {
+                        Devices = new List<DeviceSpec>
+                        {
+                            new DeviceSpec { Name = "PLC_1", TypeIdentifier = "OrderNumber:6ES7 511-1AK02-0AB0/V2.9" }
+                        }
+                    },
+                    Plc = new PlcOptions
+                    {
+                        TargetDevice = "PLC_1",
+                        TechnologyObjects = new List<TechnologyObjectSpec>
+                        {
+                            new TechnologyObjectSpec
+                            {
+                                Name = "PID_Zone1",
+                                IfExists = "Update",
+                                Parameters = new Dictionary<string, object> { ["Retain.CtrlParams.Gain"] = 2.5 }
+                            }
+                        }
+                    }
+                };
+
+                PlanOutcome outcome = new ProjectPlanner().CreatePlan(manifest, tmpDir);
+                Assert.False(outcome.HasErrors);
+                Assert.EndsWith(".ap20", outcome.Plan.ExpectedProjectFileAbsolute);
+            }
+            finally
+            {
+                try { Directory.Delete(tmpDir, true); } catch { }
+            }
+        }
+
+        [Fact]
+        public void DiffEngine_Performs_PerBlock_Semantic_Diff_On_BlocksSummary_And_PlcTags()
+        {
+            string root = Path.Combine(Path.GetTempPath(), "tiagen-diff-blk-" + Guid.NewGuid().ToString("N"));
+            string dirA = Path.Combine(root, "a");
+            string dirB = Path.Combine(root, "b");
+            Directory.CreateDirectory(Path.Combine(dirA, "plc", "PLC_Master"));
+            Directory.CreateDirectory(Path.Combine(dirB, "plc", "PLC_Master"));
+
+            try
+            {
+                File.WriteAllText(Path.Combine(dirA, "plc", "PLC_Master", "blocks-summary.json"),
+                    "{\"blocks\":[{\"Name\":\"OB1\",\"Language\":\"LAD\"},{\"Name\":\"DB_MasterDemo\",\"Interface\":[{\"Name\":\"Offset\",\"DataType\":\"Real\"}]}]}");
+                File.WriteAllText(Path.Combine(dirB, "plc", "PLC_Master", "blocks-summary.json"),
+                    "{\"blocks\":[{\"Name\":\"OB1\",\"Language\":\"LAD\"},{\"Name\":\"DB_MasterDemo\",\"Interface\":[{\"Name\":\"Offset\",\"DataType\":\"Real\",\"StartValue\":\"2.5\"}]},{\"Name\":\"FB_Added\",\"Language\":\"SCL\"}]}");
+
+                File.WriteAllText(Path.Combine(dirA, "plc", "PLC_Master", "plc-tags.json"),
+                    "{\"tagTables\":[{\"Name\":\"Master_IO\",\"Tags\":[{\"Name\":\"Line_Start\",\"DataType\":\"Bool\",\"Address\":\"%I0.0\"}]}]}");
+                File.WriteAllText(Path.Combine(dirB, "plc", "PLC_Master", "plc-tags.json"),
+                    "{\"tagTables\":[{\"Name\":\"Master_IO\",\"Tags\":[{\"Name\":\"Line_Start\",\"DataType\":\"Bool\",\"Address\":\"%I0.0\"},{\"Name\":\"Line_Pause\",\"DataType\":\"Bool\",\"Address\":\"%I0.1\"}]}]}");
+
+                ExportDiffReport report = ExportDiffEngine.CompareDirectories(dirA, dirB);
+                Assert.True(report.HasDifferences);
+                Assert.Single(report.TagChanges);
+                Assert.Equal("PlcTags", report.TagChanges[0].Category);
+                Assert.Equal("Master_IO/Line_Pause", report.TagChanges[0].Item);
+
+                Assert.Equal(2, report.FileChanges.Count);
+                Assert.Contains(report.FileChanges, f => f.Category == "PlcBlocks" && f.Item == "DB_MasterDemo" && f.Kind == DiffChangeKind.Modified);
+                Assert.Contains(report.FileChanges, f => f.Category == "PlcBlocks" && f.Item == "FB_Added" && f.Kind == DiffChangeKind.Added);
+            }
+            finally
+            {
+                try { Directory.Delete(root, true); } catch { }
+            }
+        }
+
+        [Fact]
+        public void ApplyPatchPlanner_Extracts_Udt_Names_And_Infers_Tia_Version_From_Extension()
+        {
+            string tmpDir = Path.Combine(Path.GetTempPath(), "tiagen-udt-ext-" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(tmpDir);
+
+            try
+            {
+                string udtFile = Path.Combine(tmpDir, "types.udt");
+                File.WriteAllText(udtFile, "TYPE \"UDT_MotorCmd\"\nSTRUCT\n  Start : Bool;\nEND_STRUCT;\nEND_TYPE\n");
+
+                string xmlTypeFile = Path.Combine(tmpDir, "type.xml");
+                File.WriteAllText(xmlTypeFile, "<Document><SW.Types.PlcStruct ID=\"0\"><AttributeList><Name>UDT_XmlStatus</Name></AttributeList></SW.Types.PlcStruct></Document>");
+
+                var udtNames = ApplyPatchPlanner.ExtractTypeNamesFromSourceFile(udtFile);
+                Assert.Contains("UDT_MotorCmd", udtNames);
+
+                var xmlNames = ApplyPatchPlanner.ExtractTypeNamesFromSourceFile(xmlTypeFile);
+                Assert.Contains("UDT_XmlStatus", xmlNames);
+
+                Assert.Equal(17, ApplyPatchPlanner.InferTiaMajorVersionFromPath("Demo.ap17"));
+                Assert.Equal(18, ApplyPatchPlanner.InferTiaMajorVersionFromPath("Demo.ap18"));
+                Assert.Equal(19, ApplyPatchPlanner.InferTiaMajorVersionFromPath("Demo.ap19"));
+                Assert.Equal(20, ApplyPatchPlanner.InferTiaMajorVersionFromPath("Demo.ap20"));
+                Assert.Equal(17, ApplyPatchPlanner.InferTiaMajorVersionFromPath("Demo.unknown", 17));
+            }
+            finally
+            {
+                try { Directory.Delete(tmpDir, true); } catch { }
+            }
+        }
+
+
+        [Fact]
+        public void OpennessVersionSelector_Picks_Lts_V17_PublicApi_Inside_Portal_V18_V19_V20()
+        {
+            var registryCandidates = new List<OpennessApiCandidate>
+            {
+                new OpennessApiCandidate { PortalVersionKey = "18.0", PublicApiVersion = "17.0.0.0", PublicApiDirectory = @"C:\Siemens\Portal V18\PublicAPI\V17" },
+                new OpennessApiCandidate { PortalVersionKey = "18.0", PublicApiVersion = "18.0.0.0", PublicApiDirectory = @"C:\Siemens\Portal V18\PublicAPI\V18" },
+                new OpennessApiCandidate { PortalVersionKey = "19.0", PublicApiVersion = "17.0.0.0", PublicApiDirectory = @"C:\Siemens\Portal V19\PublicAPI\V17" },
+                new OpennessApiCandidate { PortalVersionKey = "19.0", PublicApiVersion = "19.0.0.0", PublicApiDirectory = @"C:\Siemens\Portal V19\PublicAPI\V19" },
+                new OpennessApiCandidate { PortalVersionKey = "20.0", PublicApiVersion = "17.0.0.0", PublicApiDirectory = @"C:\Siemens\Portal V20\PublicAPI\V17" },
+                new OpennessApiCandidate { PortalVersionKey = "20.0", PublicApiVersion = "20.0.0.0", PublicApiDirectory = @"C:\Siemens\Portal V20\PublicAPI\V20" }
+            };
+
+            // A V17-compiled binary MUST select PublicAPI\V17 inside Portal V18, V19, and V20 to avoid strong-name FileLoadException
+            foreach (int portalMajor in new[] { 18, 19, 20 })
+            {
+                OpennessResolutionResult res = OpennessVersionSelector.SelectBestCandidate(registryCandidates, portalMajor, compiledApiMajor: 17);
+                Assert.NotNull(res);
+                Assert.True(res.IsExactAbiMatch);
+                Assert.True(res.IsLtsCompatibilityBinding);
+                Assert.Equal("17.0.0.0", res.ResolvedPublicApiVersion);
+                Assert.EndsWith($@"Portal V{portalMajor}\PublicAPI\V17", res.PublicApiDirectory);
+            }
+
+            // A natively V19-compiled binary should select PublicAPI\V19 inside Portal V19
+            OpennessResolutionResult native19 = OpennessVersionSelector.SelectBestCandidate(registryCandidates, 19, compiledApiMajor: 19);
+            Assert.NotNull(native19);
+            Assert.True(native19.IsExactAbiMatch);
+            Assert.False(native19.IsLtsCompatibilityBinding);
+            Assert.Equal("19.0.0.0", native19.ResolvedPublicApiVersion);
+
+            Assert.Equal(new[] { 18, 19, 20 }, OpennessVersionSelector.GetInstalledSupportedMajors(registryCandidates));
+        }
+
+        [Fact]
+        public void OpennessVersionSelector_Flags_Abi_Mismatch_When_Lts_Folder_Missing()
+        {
+            var onlyV20Api = new List<OpennessApiCandidate>
+            {
+                new OpennessApiCandidate { PortalVersionKey = "20.0", PublicApiVersion = "20.0.0.0", PublicApiDirectory = @"C:\Siemens\Portal V20\PublicAPI\V20" }
+            };
+
+            OpennessResolutionResult res = OpennessVersionSelector.SelectBestCandidate(onlyV20Api, targetPortalMajor: 20, compiledApiMajor: 17);
+            Assert.NotNull(res);
+            Assert.False(res.IsExactAbiMatch);
+            Assert.Equal("20.0.0.0", res.ResolvedPublicApiVersion);
+        }
+
+        [Fact]
+        public void OpennessVersionSelector_Infers_Version_From_ManifestJson_And_Paths()
+        {
+            Assert.Equal(18, OpennessVersionSelector.InferMajorVersionFromManifestJson("{ \"tia\": { \"majorVersion\": 18 } }"));
+            Assert.Equal(19, OpennessVersionSelector.InferMajorVersionFromManifestJson("{ \"tia\": { \"majorVersion\": 19 } }"));
+            Assert.Equal(20, OpennessVersionSelector.InferMajorVersionFromManifestJson("{ \"tia\": { \"majorVersion\": 20 } }"));
+            Assert.Null(OpennessVersionSelector.InferMajorVersionFromManifestJson("{ \"tia\": { \"majorVersion\": 21 } }"));
+
+            Assert.Equal(18, OpennessVersionSelector.InferMajorVersionFromPath(@"D:\Proj\Line.ap18"));
+            Assert.Equal(19, OpennessVersionSelector.InferMajorVersionFromPath(@"D:\Proj\Line.zap19"));
+            Assert.Equal(20, OpennessVersionSelector.InferMajorVersionFromPath(@"D:\Lib\Std.al20"));
+            Assert.Null(OpennessVersionSelector.InferMajorVersionFromPath(@"D:\Proj\Line.ap21"));
+        }
+
+        [Fact]
+        public void Planner_Validates_Tia_MajorVersion_Range_V17_To_V20()
+        {
+            var planner = new ProjectPlanner();
+            foreach (int okVer in new[] { 17, 18, 19, 20 })
+            {
+                var m = new ProjectManifest
+                {
+                    Tia = new TiaOptions { MajorVersion = okVer },
+                    Project = new ProjectOptions { Name = $"DemoV{okVer}", TargetDirectory = "out" }
+                };
+                PlanOutcome res = planner.CreatePlan(m, Environment.CurrentDirectory);
+                Assert.False(res.HasErrors);
+                Assert.EndsWith($".ap{okVer}", res.Plan.ExpectedProjectFileAbsolute);
+            }
+
+            var v21 = new ProjectManifest
+            {
+                Tia = new TiaOptions { MajorVersion = 21 },
+                Project = new ProjectOptions { Name = "DemoV21", TargetDirectory = "out" }
+            };
+            PlanOutcome bad21 = planner.CreatePlan(v21, Environment.CurrentDirectory);
+            Assert.True(bad21.HasErrors);
+            Assert.Contains(bad21.Diagnostics, d => d.Code == "PLAN_TIA_VERSION" && d.Message.Contains("V21"));
         }
 
     }

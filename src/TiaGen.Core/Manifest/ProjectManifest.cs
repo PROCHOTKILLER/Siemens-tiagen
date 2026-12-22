@@ -130,6 +130,8 @@ namespace TiaGen.Core.Manifest
     public sealed class DeviceSecuritySpec
     {
         /// <summary>FullAccess | ReadAccess | HMIAccess | NoAccess | FullAccessIncludingFailsafe</summary>
+        /// <summary>Optional toggle for TIA Portal V19+ CPUs (FW V3.1+/V4.7+) to enable legacy access-level protection instead of UMAC.</summary>
+        public bool? EnableLegacyAccessControl { get; set; }
         public string AccessLevel { get; set; } = "FullAccess";
         public string FullAccessPassword { get; set; }
         public string ReadAccessPassword { get; set; }

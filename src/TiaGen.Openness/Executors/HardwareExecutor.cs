@@ -296,37 +296,54 @@ namespace TiaGen.Openness.Executors
 
         private static void ConfigurePlcSecurity(Device device, DeviceSecuritySpec security)
         {
+            bool explicitSecurity = security != null;
             string accessLevelName = security?.AccessLevel ?? "FullAccess";
             string masterSecretMode = security?.MasterSecretMode ?? "Skip";
 
             foreach (DeviceItem item in EnumerateAllDeviceItems(device))
             {
-                // 1. Access level & passwords (Manual Sec. 5.12.2.1)
+                // 1. Access level & passwords (TIA V17-V18 legacy; resilient to TIA V19-V20 UMAC CPUs FW V3.1+/V4.7+)
                 PlcAccessLevelProvider accessProvider = item.GetService<PlcAccessLevelProvider>();
                 if (accessProvider != null && !string.IsNullOrWhiteSpace(accessLevelName))
                 {
+                    if (security?.EnableLegacyAccessControl == true ||
+                        (explicitSecurity && !string.IsNullOrWhiteSpace(security.FullAccessPassword)))
+                    {
+                        TryEnableLegacyAccessControl(item, accessProvider);
+                    }
+
                     if (Enum.TryParse(accessLevelName, ignoreCase: true, out PlcProtectionAccessLevel parsedLevel) &&
                         parsedLevel != PlcProtectionAccessLevel.None)
                     {
-                        accessProvider.PlcProtectionAccessLevel = parsedLevel;
-
-                        if (!string.IsNullOrWhiteSpace(security?.FullAccessPassword) &&
-                            parsedLevel != PlcProtectionAccessLevel.FullAccess &&
-                            parsedLevel != PlcProtectionAccessLevel.FullAccessIncludingFailsafe)
+                        try
                         {
-                            accessProvider.SetPassword(PlcProtectionAccessLevel.FullAccess, ToSecureString(security.FullAccessPassword));
+                            accessProvider.PlcProtectionAccessLevel = parsedLevel;
+
+                            if (!string.IsNullOrWhiteSpace(security?.FullAccessPassword) &&
+                                parsedLevel != PlcProtectionAccessLevel.FullAccess &&
+                                parsedLevel != PlcProtectionAccessLevel.FullAccessIncludingFailsafe)
+                            {
+                                accessProvider.SetPassword(PlcProtectionAccessLevel.FullAccess, ToSecureString(security.FullAccessPassword));
+                            }
+
+                            if (!string.IsNullOrWhiteSpace(security?.ReadAccessPassword) &&
+                                (parsedLevel == PlcProtectionAccessLevel.HMIAccess || parsedLevel == PlcProtectionAccessLevel.NoAccess))
+                            {
+                                accessProvider.SetPassword(PlcProtectionAccessLevel.ReadAccess, ToSecureString(security.ReadAccessPassword));
+                            }
+
+                            if (!string.IsNullOrWhiteSpace(security?.HmiAccessPassword) &&
+                                parsedLevel == PlcProtectionAccessLevel.NoAccess)
+                            {
+                                accessProvider.SetPassword(PlcProtectionAccessLevel.HMIAccess, ToSecureString(security.HmiAccessPassword));
+                            }
                         }
-
-                        if (!string.IsNullOrWhiteSpace(security?.ReadAccessPassword) &&
-                            (parsedLevel == PlcProtectionAccessLevel.HMIAccess || parsedLevel == PlcProtectionAccessLevel.NoAccess))
+                        catch (Exception ex) when (!explicitSecurity ||
+                            (parsedLevel == PlcProtectionAccessLevel.FullAccess && string.IsNullOrWhiteSpace(security?.FullAccessPassword)))
                         {
-                            accessProvider.SetPassword(PlcProtectionAccessLevel.ReadAccess, ToSecureString(security.ReadAccessPassword));
-                        }
-
-                        if (!string.IsNullOrWhiteSpace(security?.HmiAccessPassword) &&
-                            parsedLevel == PlcProtectionAccessLevel.NoAccess)
-                        {
-                            accessProvider.SetPassword(PlcProtectionAccessLevel.HMIAccess, ToSecureString(security.HmiAccessPassword));
+                            // TIA Portal V19/V20 CPUs with UMAC enabled by default may reject legacy PlcProtectionAccessLevel writes
+                            // when no explicit legacy password protection was requested.
+                            _ = ex;
                         }
                     }
                 }
@@ -366,6 +383,36 @@ namespace TiaGen.Openness.Executors
                         ApplyDisplayPassword(item, displayProtection, security.DisplayPassword);
                     }
                 }
+            }
+        }
+
+
+        private static void TryEnableLegacyAccessControl(DeviceItem item, PlcAccessLevelProvider accessProvider)
+        {
+            // TIA Portal V19+ CPUs (S7-1500 FW V3.1+, S7-1200 FW V4.7+) require enabling legacy access control
+            // before setting legacy password-based access levels.
+            foreach (object target in new object[] { accessProvider, item })
+            {
+                if (!(target is IEngineeringObject engObj)) continue;
+                try
+                {
+                    foreach (EngineeringAttributeInfo attr in engObj.GetAttributeInfos())
+                    {
+                        if (attr.AccessMode == EngineeringAttributeAccessMode.Read) continue;
+                        string n = attr.Name ?? string.Empty;
+                        if (n.IndexOf("Legacy", StringComparison.OrdinalIgnoreCase) >= 0 &&
+                            n.IndexOf("Access", StringComparison.OrdinalIgnoreCase) >= 0)
+                        {
+                            object cur = engObj.GetAttribute(n);
+                            if (cur is bool b && !b)
+                            {
+                                engObj.SetAttribute(n, true);
+                                return;
+                            }
+                        }
+                    }
+                }
+                catch { }
             }
         }
 

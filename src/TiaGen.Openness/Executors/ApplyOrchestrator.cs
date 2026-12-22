@@ -5,7 +5,10 @@ using System.Linq;
 using Siemens.Engineering;
 using Siemens.Engineering.HW;
 using Siemens.Engineering.SW;
+using System.Reflection;
+using System.Threading;
 using Siemens.Engineering.SW.Blocks;
+using Siemens.Engineering.SW.Types;
 using TiaGen.Core.Apply;
 using TiaGen.Core.Manifest;
 using TiaGen.Core.Planning;
@@ -22,6 +25,52 @@ namespace TiaGen.Openness.Executors
     public sealed class ApplyOrchestrator
     {
         public ToolResult ExecuteApply(ApplyRequest request, ResolvedApplyPlan plan)
+        {
+            if (request.TimeoutSeconds.HasValue && request.TimeoutSeconds.Value > 0)
+            {
+                return RunWithStaTimeout(() => ExecuteApplyCore(request, plan), request.TimeoutSeconds.Value);
+            }
+            return ExecuteApplyCore(request, plan);
+        }
+
+        private static ToolResult RunWithStaTimeout(Func<ToolResult> work, int timeoutSeconds)
+        {
+            ToolResult threadResult = null;
+            Exception threadEx = null;
+
+            var thread = new Thread(() =>
+            {
+                try { threadResult = work(); }
+                catch (Exception ex) { threadEx = ex; }
+            });
+            thread.SetApartmentState(ApartmentState.STA);
+            thread.IsBackground = true;
+            thread.Start();
+
+            if (!thread.Join(TimeSpan.FromSeconds(timeoutSeconds)))
+            {
+                var timeoutRes = new ToolResult { Command = "apply", Ok = false, ExitCode = 1 };
+                timeoutRes.Diagnostics.Add(new DiagnosticIssue
+                {
+                    Code = "TIA_TIMEOUT",
+                    Severity = DiagnosticSeverity.Error,
+                    Message = $"Operation exceeded timeout of {timeoutSeconds}s while executing against TIA Portal.",
+                    Path = "apply"
+                });
+                return timeoutRes;
+            }
+
+            if (threadEx != null)
+            {
+                var errRes = new ToolResult { Command = "apply", Ok = false, ExitCode = 1 };
+                errRes.Diagnostics.Add(OpennessExceptionMapper.Map(threadEx, "apply"));
+                return errRes;
+            }
+
+            return threadResult ?? new ToolResult { Command = "apply", Ok = false, ExitCode = 1 };
+        }
+
+        private ToolResult ExecuteApplyCore(ApplyRequest request, ResolvedApplyPlan plan)
         {
             var result = new ToolResult { Command = "apply", Ok = false };
             var appliedActions = new List<string>();
@@ -81,7 +130,7 @@ namespace TiaGen.Openness.Executors
                             ?? throw new InvalidOperationException($"Device '{plcDevice.Name}' has no PlcSoftware container.");
 
                         // Pre-flight Safety (F_*) & Know-How Protection guard
-                        EnforceBlockProtectionGuards(plcSoftware, plan.AffectedBlockNames, request.AllowProtected, request.AllowSafety);
+                        EnforceBlockProtectionGuards(plcSoftware, plan.AffectedBlockNames, plan.AffectedTypeNames, request.AllowProtected, request.AllowSafety);
                     }
 
                     Device hmiDevice = null;
@@ -232,9 +281,26 @@ namespace TiaGen.Openness.Executors
         private static void EnforceBlockProtectionGuards(
             PlcSoftware plc,
             List<string> affectedBlockNames,
+            List<string> affectedTypeNames,
             bool allowProtected,
             bool allowSafety)
         {
+            if (affectedTypeNames != null && affectedTypeNames.Count > 0 && plc.TypeGroup != null)
+            {
+                foreach (string typeName in affectedTypeNames)
+                {
+                    PlcType existingType = FindTypeRecursive(plc.TypeGroup, typeName);
+                    if (existingType == null) continue;
+                    PropertyInfo khpProp = existingType.GetType().GetProperty("IsKnowHowProtected");
+                    bool isProtected = khpProp != null && khpProp.GetValue(existingType, null) is bool b && b;
+                    if (isProtected && !allowProtected)
+                    {
+                        throw new InvalidOperationException(
+                            $"Guard blocked modification of Know-How Protected UDT/type '{existingType.Name}'. Pass --allow-protected to override.");
+                    }
+                }
+            }
+
             if (affectedBlockNames == null || affectedBlockNames.Count == 0) return;
 
             foreach (string name in affectedBlockNames)
@@ -303,6 +369,19 @@ namespace TiaGen.Openness.Executors
         {
             foreach (Device d in group.Devices) list.Add(d);
             foreach (DeviceUserGroup sub in group.Groups) CollectGroupDevices(sub, list);
+        }
+
+
+        private static PlcType FindTypeRecursive(PlcTypeGroup group, string name)
+        {
+            PlcType found = group.Types.Find(name);
+            if (found != null) return found;
+            foreach (PlcTypeUserGroup sub in group.Groups)
+            {
+                found = FindTypeRecursive(sub, name);
+                if (found != null) return found;
+            }
+            return null;
         }
 
         private static PlcBlock FindBlockRecursive(PlcBlockGroup group, string name)

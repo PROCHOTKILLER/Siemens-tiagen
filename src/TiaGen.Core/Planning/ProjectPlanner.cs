@@ -27,7 +27,7 @@ namespace TiaGen.Core.Planning
         };
         private static readonly HashSet<string> AllowedLibraryExts = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
         {
-            ".al15", ".al15_1", ".al16", ".al17", ".al18", ".al19"
+            ".al15", ".al15_1", ".al16", ".al17", ".al18", ".al19", ".al20"
         };
         private static readonly HashSet<string> AllowedLibraryTargetKinds = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
         {
@@ -59,12 +59,13 @@ namespace TiaGen.Core.Planning
                 return outcome;
             }
 
-            // 1. TIA version check (minimum supported: TIA Portal V17)
-            if (manifest.Tia.MajorVersion < 17)
+            // 1. TIA version check (TIA Portal V17-V20 via Siemens LTS Openness API)
+            if (manifest.Tia.MajorVersion < 17 || manifest.Tia.MajorVersion > 20)
             {
-                AddError(outcome, "PLAN_TIA_VERSION",
-                    $"TIA Portal major version V{manifest.Tia.MajorVersion} is not supported (minimum V17).",
-                    "$.tia.majorVersion");
+                string hint = manifest.Tia.MajorVersion >= 21
+                    ? "TIA Portal V21 uses a separate modular Openness SDK (PublicAPI\\V21\\net48) and is not supported in TiaGen v1.0.0 (supported: V17-V20)."
+                    : $"TIA Portal major version V{manifest.Tia.MajorVersion} is not supported (supported: V17-V20).";
+                AddError(outcome, "PLAN_TIA_VERSION", hint, "$.tia.majorVersion");
             }
 
             // 2. Project validation
@@ -902,6 +903,9 @@ namespace TiaGen.Core.Planning
                         jPath + ".name");
                 }
 
+                string ifExistsVal = string.IsNullOrWhiteSpace(to.IfExists) ? "Replace" : to.IfExists;
+                bool isUpdateOnly = string.Equals(ifExistsVal, "Update", StringComparison.OrdinalIgnoreCase);
+
                 bool hasType = !string.IsNullOrWhiteSpace(to.Type);
                 bool hasXml = !string.IsNullOrWhiteSpace(to.ImportXml);
                 bool hasCopy = to.FromMasterCopy != null;
@@ -909,10 +913,10 @@ namespace TiaGen.Core.Planning
 
                 string absXml = null;
 
-                if (sourceCount == 0)
+                if (sourceCount == 0 && !isUpdateOnly)
                 {
                     AddError(outcome, "PLAN_PLC_TO_SOURCE",
-                        $"Technology Object '{to.Name}' must specify one of: 'type'+'version', 'importXml', or 'fromMasterCopy'.",
+                        $"Technology Object '{to.Name}' must specify one of: 'type'+'version', 'importXml', or 'fromMasterCopy' (or use ifExists: 'Update' to modify parameters of an existing TO).",
                         jPath);
                 }
                 else if (sourceCount > 1)
@@ -963,10 +967,11 @@ namespace TiaGen.Core.Planning
                 }
 
                 string ifExists = string.IsNullOrWhiteSpace(to.IfExists) ? "Replace" : to.IfExists;
-                if (!AllowedIfExistsPolicies.Contains(ifExists))
+                if (!AllowedIfExistsPolicies.Contains(ifExists) &&
+                    !string.Equals(ifExists, "Update", StringComparison.OrdinalIgnoreCase))
                 {
                     AddError(outcome, "PLAN_PLC_TO_IFEXISTS",
-                        $"Invalid ifExists policy '{ifExists}' for Technology Object '{to.Name}'. Allowed: Replace, Skip, Fail.",
+                        $"Invalid ifExists policy '{ifExists}' for Technology Object '{to.Name}'. Allowed: Replace, Skip, Fail, Update.",
                         jPath + ".ifExists");
                 }
 
@@ -1085,7 +1090,7 @@ namespace TiaGen.Core.Planning
             if (!isOpenAccess && string.IsNullOrWhiteSpace(sec.FullAccessPassword))
             {
                 AddError(outcome, "PLAN_HW_SEC_PWD",
-                    $"Device '{dev.Name}' uses accessLevel '{access}', which requires a non-empty fullAccessPassword in TIA V17.",
+                    $"Device '{dev.Name}' uses accessLevel '{access}', which requires a non-empty fullAccessPassword in TIA Portal V17-V20.",
                     $"$.hardware.devices[{dev.Name}].security.fullAccessPassword");
             }
 

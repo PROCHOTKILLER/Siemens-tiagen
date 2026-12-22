@@ -57,6 +57,8 @@ namespace TiaGen.Core.Apply
         public bool AllowSafety { get; set; } = false;
         public bool AttachRunning { get; set; } = false;
         public bool ForceUi { get; set; } = false;
+        public bool DryRun { get; set; } = false;
+        public int? TimeoutSeconds { get; set; }
         public int TiaMajorVersion { get; set; } = 17;
     }
 
@@ -71,6 +73,8 @@ namespace TiaGen.Core.Apply
         public List<string> DeleteBlocks { get; set; } = new List<string>();
         /// <summary>All PLC block names that will be created, overwritten, modified, or deleted (checked against Safety & Know-How guards).</summary>
         public List<string> AffectedBlockNames { get; set; } = new List<string>();
+        /// <summary>All PLC UDT/Type names extracted from source files (checked against Know-How protection guards).</summary>
+        public List<string> AffectedTypeNames { get; set; } = new List<string>();
     }
 
     public sealed class ApplyPlanOutcome
@@ -89,6 +93,14 @@ namespace TiaGen.Core.Apply
 
         private static readonly Regex SclBlockHeaderRegex = new Regex(
             @"(?:^|\n)\s*(?:FUNCTION_BLOCK|FUNCTION|DATA_BLOCK|ORGANIZATION_BLOCK)\s+""([^""]+)""",
+            RegexOptions.Compiled | RegexOptions.IgnoreCase);
+
+        private static readonly Regex UdtHeaderRegex = new Regex(
+            @"(?:^|\n)\s*TYPE\s+""([^""]+)""",
+            RegexOptions.Compiled | RegexOptions.IgnoreCase);
+
+        private static readonly Regex UdtUnquotedHeaderRegex = new Regex(
+            @"(?:^|\n)\s*TYPE\s+([A-Za-z_][A-Za-z0-9_]*)",
             RegexOptions.Compiled | RegexOptions.IgnoreCase);
 
         private static readonly Regex SclUnquotedBlockHeaderRegex = new Regex(
@@ -204,6 +216,7 @@ namespace TiaGen.Core.Apply
 
             var resolvedSources = new List<ResolvedSourceItem>();
             var affectedBlocks = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var affectedTypes = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
             foreach (string del in deleteBlocks)
                 affectedBlocks.Add(del);
@@ -275,6 +288,8 @@ namespace TiaGen.Core.Apply
                 {
                     foreach (string bn in ExtractBlockNamesFromSourceFile(absFile))
                         affectedBlocks.Add(bn);
+                    foreach (string tn in ExtractTypeNamesFromSourceFile(absFile))
+                        affectedTypes.Add(tn);
                 }
 
                 resolvedSources.Add(new ResolvedSourceItem
@@ -387,7 +402,8 @@ namespace TiaGen.Core.Apply
                     : null,
                 HmiPlan = resolvedHmi,
                 DeleteBlocks = deleteBlocks.Distinct(StringComparer.OrdinalIgnoreCase).ToList(),
-                AffectedBlockNames = affectedBlocks.OrderBy(n => n, StringComparer.OrdinalIgnoreCase).ToList()
+                AffectedBlockNames = affectedBlocks.OrderBy(n => n, StringComparer.OrdinalIgnoreCase).ToList(),
+                AffectedTypeNames = affectedTypes.OrderBy(n => n, StringComparer.OrdinalIgnoreCase).ToList()
             };
 
             return outcome;
@@ -433,6 +449,57 @@ namespace TiaGen.Core.Apply
             }
 
             return names.Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        }
+
+
+        public static List<string> ExtractTypeNamesFromSourceFile(string filePath)
+        {
+            var names = new List<string>();
+            if (string.IsNullOrWhiteSpace(filePath) || !File.Exists(filePath)) return names;
+
+            string ext = Path.GetExtension(filePath);
+            string content = File.ReadAllText(filePath, Encoding.UTF8);
+
+            if (string.Equals(ext, ".xml", StringComparison.OrdinalIgnoreCase))
+            {
+                try
+                {
+                    var doc = XDocument.Parse(content);
+                    foreach (var attrList in doc.Descendants().Where(e => e.Name.LocalName == "AttributeList"))
+                    {
+                        if (attrList.Parent == null) continue;
+                        string parentName = attrList.Parent.Name.LocalName;
+                        if (parentName.StartsWith("SW.Types.", StringComparison.OrdinalIgnoreCase))
+                        {
+                            string name = attrList.Elements().FirstOrDefault(e => e.Name.LocalName == "Name")?.Value;
+                            if (!string.IsNullOrWhiteSpace(name))
+                                names.Add(name.Trim());
+                        }
+                    }
+                }
+                catch { }
+                return names.Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+            }
+
+            if (string.Equals(ext, ".udt", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(ext, ".scl", StringComparison.OrdinalIgnoreCase))
+            {
+                foreach (Match m in UdtHeaderRegex.Matches(content))
+                    names.Add(m.Groups[1].Value.Trim());
+                foreach (Match m in UdtUnquotedHeaderRegex.Matches(content))
+                    names.Add(m.Groups[1].Value.Trim());
+            }
+
+            return names.Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        }
+
+        public static int InferTiaMajorVersionFromPath(string path, int fallback = 17)
+        {
+            if (string.IsNullOrWhiteSpace(path)) return fallback;
+            string ext = Path.GetExtension(path);
+            if (string.IsNullOrWhiteSpace(ext)) return fallback;
+            var m = Regex.Match(ext, @"^\.(?:ap|zap|al|zal)(1[7-9]|2[0-9])$", RegexOptions.IgnoreCase);
+            return m.Success && int.TryParse(m.Groups[1].Value, out int ver) ? ver : fallback;
         }
 
         public static bool TryParseCliTag(string raw, out string tableName, out TagSpec tag, out string error)

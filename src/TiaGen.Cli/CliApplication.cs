@@ -32,6 +32,23 @@ namespace TiaGen.Cli
                 return 0;
             }
 
+            if (args.Length == 1 && (string.Equals(args[0], "--version", StringComparison.OrdinalIgnoreCase) ||
+                                     string.Equals(args[0], "-v", StringComparison.OrdinalIgnoreCase) ||
+                                     string.Equals(args[0], "version", StringComparison.OrdinalIgnoreCase)))
+            {
+                var ver = Assembly.GetExecutingAssembly()
+                    .GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion
+                    ?? Assembly.GetExecutingAssembly().GetName().Version?.ToString(3)
+                    ?? "1.0.0";
+                Console.WriteLine($"tiagen {ver}");
+                return 0;
+            }
+
+            if (string.Equals(args[0], "mcp", StringComparison.OrdinalIgnoreCase))
+            {
+                return McpHost.Run(tiaMajorVersion);
+            }
+
             bool asJson = HasFlag(args, "--json");
             var sw = Stopwatch.StartNew();
             string cmd = args[0].ToLowerInvariant();
@@ -42,7 +59,7 @@ namespace TiaGen.Cli
                 switch (cmd)
                 {
                     case "doctor":
-                        result = HandleDoctor(tiaMajorVersion);
+                        result = HandleDoctor(args, tiaMajorVersion);
                         break;
                     case "setup":
                         result = HandleSetup(args, tiaMajorVersion);
@@ -57,8 +74,7 @@ namespace TiaGen.Cli
                         };
                         break;
                     case "schema":
-                        Console.WriteLine(CapabilitiesProvider.GetManifestSchemaSummaryJson());
-                        return 0;
+                        return HandleSchema(args);
                     case "plan":
                         result = HandlePlan(args);
                         break;
@@ -128,10 +144,53 @@ namespace TiaGen.Cli
             return result.ExitCode;
         }
 
-        private static ToolResult HandleDoctor(int tiaMajorVersion)
+
+        private static int HandleSchema(string[] args)
+        {
+            string kind = GetOption(args, "--kind") ?? GetPositionalArg(args, 1) ?? "manifest";
+            string outPath = GetOption(args, "-o") ?? GetOption(args, "--out");
+
+            if (string.Equals(kind, "all", StringComparison.OrdinalIgnoreCase))
+            {
+                string outDir = Path.GetFullPath(string.IsNullOrWhiteSpace(outPath) ? "schemas" : outPath);
+                Directory.CreateDirectory(outDir);
+                foreach (string k in SchemaLibrary.SupportedKinds)
+                {
+                    string file = Path.Combine(outDir, SchemaLibrary.GetDefaultFileName(k));
+                    File.WriteAllText(file, SchemaLibrary.GetSchemaJson(k), new UTF8Encoding(false));
+                }
+                Console.WriteLine($"[schema] OK - wrote {SchemaLibrary.SupportedKinds.Count} JSON schemas to {outDir}");
+                return 0;
+            }
+
+            string json = SchemaLibrary.GetSchemaJson(kind);
+            if (!string.IsNullOrWhiteSpace(outPath))
+            {
+                string absOut = Path.GetFullPath(outPath);
+                if (Directory.Exists(absOut) || !absOut.EndsWith(".json", StringComparison.OrdinalIgnoreCase))
+                {
+                    Directory.CreateDirectory(absOut);
+                    absOut = Path.Combine(absOut, SchemaLibrary.GetDefaultFileName(kind));
+                }
+                else
+                {
+                    string dir = Path.GetDirectoryName(absOut);
+                    if (!string.IsNullOrWhiteSpace(dir)) Directory.CreateDirectory(dir);
+                }
+                File.WriteAllText(absOut, json, new UTF8Encoding(false));
+                Console.WriteLine($"[schema] OK - wrote {absOut}");
+                return 0;
+            }
+
+            Console.WriteLine(json);
+            return 0;
+        }
+
+        private static ToolResult HandleDoctor(string[] args, int tiaMajorVersion)
         {
             string exePath = Assembly.GetEntryAssembly().Location;
-            DoctorReport report = EnvironmentDoctor.Run(exePath, tiaMajorVersion);
+            string explicitApiDir = GetOption(args, "--tia-api-dir");
+            DoctorReport report = EnvironmentDoctor.Run(exePath, tiaMajorVersion, explicitApiDir);
             var res = new ToolResult
             {
                 Command = "doctor",
@@ -145,9 +204,30 @@ namespace TiaGen.Cli
         private static ToolResult HandleSetup(string[] args, int tiaMajorVersion)
         {
             if (args.Length < 2 || !string.Equals(args[1], "whitelist", StringComparison.OrdinalIgnoreCase))
-                throw new ArgumentException("Usage: tiagen setup whitelist [--tia 17]");
+                throw new ArgumentException("Usage: tiagen setup whitelist [--tia 17..20|all]");
 
             string exePath = Assembly.GetEntryAssembly().Location;
+            string tiaArg = GetOption(args, "--tia");
+
+            if (string.Equals(tiaArg, "all", StringComparison.OrdinalIgnoreCase))
+            {
+                var versions = OpennessRegistryLocator.DetectInstalledSupportedMajorVersions();
+                if (versions.Count == 0)
+                    throw new InvalidOperationException("No supported TIA Portal installations (V17-V20) were found.");
+
+                var statuses = WhitelistManager.WriteWhitelistEntries(exePath, versions);
+                bool allOk = statuses.All(s => s.IsValid);
+                var batchRes = new ToolResult
+                {
+                    Command = "setup whitelist",
+                    Ok = allOk,
+                    ExitCode = allOk ? 0 : 1
+                };
+                batchRes.Data["whitelists"] = statuses;
+                batchRes.Data["actions"] = statuses.Select(s => $"V{s.TiaMajorVersion}: {(s.IsValid ? "Whitelisted" : "Failed")}").ToList();
+                return batchRes;
+            }
+
             WhitelistStatus status = WhitelistManager.WriteWhitelistEntry(exePath, tiaMajorVersion);
             var res = new ToolResult
             {
@@ -235,9 +315,11 @@ namespace TiaGen.Cli
                 SaveOnCompileError = HasFlag(args, "--save-on-error"),
                 AllowProtected = HasFlag(args, "--allow-protected"),
                 AllowSafety = HasFlag(args, "--allow-safety"),
+                DryRun = HasFlag(args, "--dry-run"),
+                TimeoutSeconds = int.TryParse(GetOption(args, "--timeout"), out int timeoutSec) ? (int?)timeoutSec : null,
                 AttachRunning = HasFlag(args, "--attach"),
                 ForceUi = HasFlag(args, "--ui"),
-                TiaMajorVersion = tiaMajorVersion
+                TiaMajorVersion = ApplyPatchPlanner.InferTiaMajorVersionFromPath(projectPath, tiaMajorVersion)
             };
 
             ApplyPlanOutcome planOutcome = ApplyPatchPlanner.BuildPlan(req);
@@ -250,6 +332,21 @@ namespace TiaGen.Cli
                     ExitCode = 1,
                     Diagnostics = planOutcome.Diagnostics
                 };
+            }
+
+            if (req.DryRun)
+            {
+                var dryRes = new ToolResult { Command = "apply", Ok = true, ExitCode = 0 };
+                dryRes.Data["dryRun"] = true;
+                dryRes.Data["plan"] = planOutcome.Plan;
+                dryRes.Data["actions"] = new List<string>
+                {
+                    $"Dry-run OK for project '{planOutcome.Plan.ProjectPathAbsolute}' (targetDevice: {planOutcome.Plan.TargetDevice ?? "auto-detect"})",
+                    $"PLC changes: {planOutcome.Plan.HasPlcChanges} | HMI changes: {planOutcome.Plan.HasHmiChanges}",
+                    $"Affected blocks ({planOutcome.Plan.AffectedBlockNames.Count}): {string.Join(", ", planOutcome.Plan.AffectedBlockNames)}",
+                    $"Affected UDTs ({planOutcome.Plan.AffectedTypeNames.Count}): {string.Join(", ", planOutcome.Plan.AffectedTypeNames)}"
+                };
+                return dryRes;
             }
 
             return new ApplyOrchestrator().ExecuteApply(req, planOutcome.Plan);
@@ -466,7 +563,18 @@ namespace TiaGen.Cli
 
             Console.WriteLine($"[{result.Command}] {(result.Ok ? "OK" : "FAILED")} ({result.DurationMs} ms)");
 
-            if (result.Ok && result.Data.TryGetValue("topology", out object topoObj) && topoObj is ProjectTopologyReport topo)
+            if (result.Data.TryGetValue("report", out object docObj) && docObj is DoctorReport doc)
+            {
+                string bindingNote = doc.UsingLtsCompatibilityBinding
+                    ? $" (LTS V{doc.CompiledApiMajorVersion} API compatibility mode)"
+                    : string.Empty;
+                Console.WriteLine($"  Target TIA: V{doc.TargetMajorVersion} | Compiled API: V{doc.CompiledApiMajorVersion} | Installed V17-V20: {(doc.InstalledSupportedVersions.Count > 0 ? string.Join(", ", doc.InstalledSupportedVersions.Select(v => "V" + v)) : "none")}");
+                Console.WriteLine($"  PublicAPI : {doc.ResolvedPublicApiDirectory ?? "(not found)"}{bindingNote}");
+                Console.WriteLine($"  Whitelist : {(doc.Whitelist?.IsValid == true ? "Valid" : "Missing/Stale")} | Openness Group: {(doc.IsInOpennessUserGroup ? "Yes" : "No")}");
+                foreach (string w in doc.Warnings)
+                    Console.WriteLine($"  [Warning] {w}");
+            }
+            else if (result.Ok && result.Data.TryGetValue("topology", out object topoObj) && topoObj is ProjectTopologyReport topo)
             {
                 PrintTopologyHuman(topo);
             }
@@ -564,7 +672,7 @@ namespace TiaGen.Cli
         {
             "-o", "--out", "-i", "--in", "--aml", "--option", "--tia", "--depth", "--format",
             "--device", "--group", "--block-group", "--block",
-            "--patch", "--file", "--target-group", "--set-start-value", "--tag", "--delete-block", "--backup"
+            "--patch", "--file", "--target-group", "--set-start-value", "--tag", "--delete-block", "--backup", "--timeout", "--kind", "--tia-api-dir"
         };
 
         private static List<string> GetPositionalArgs(string[] args, int startIndex)
@@ -596,30 +704,34 @@ namespace TiaGen.Cli
 
         private static void PrintHelp()
         {
-            Console.WriteLine("tiagen - TIA Portal V17 Project Generator, Incremental Patcher & AI Context Exporter");
+            Console.WriteLine("tiagen v1.0.0 - TIA Portal V17-V20 Project Generator, Incremental Patcher, AI Exporter & MCP Server");
             Console.WriteLine("Commands:");
-            Console.WriteLine("  doctor [--tia 17] [--json]");
-            Console.WriteLine("  setup whitelist [--tia 17]");
+            Console.WriteLine("  --version | -v");
+            Console.WriteLine("  doctor [--tia 17..20] [--tia-api-dir <dir>] [--json]");
+            Console.WriteLine("  setup whitelist [--tia 17..20|all]");
             Console.WriteLine("  capabilities [--json]");
-            Console.WriteLine("  schema");
+            Console.WriteLine("  schema [--kind manifest|lad|patch|all] [-o <file|dir>]");
+            Console.WriteLine("  mcp [--tia 17..20]");
             Console.WriteLine("  plan <manifest.json> [-o <dir>] [--json]");
-            Console.WriteLine("  build <manifest.json> [--ui] [--attach] [--tia 17] [--json]");
-            Console.WriteLine("  apply <project.ap17> [--device <name>] [--patch <patch.json>] [--file <src> ...] [--target-group <grp>]");
+            Console.WriteLine("  build <manifest.json> [--ui] [--attach] [--tia 17..20] [--json]");
+            Console.WriteLine("  apply <project.ap17..20> [--device <name>] [--patch <patch.json>] [--file <src> ...] [--target-group <grp>]");
             Console.WriteLine("        [--set-start-value <DB.Member=Val> ...] [--tag <Table:Name:Type:Addr> ...] [--delete-block <name> ...]");
-            Console.WriteLine("        [--backup <path.zap17> | --no-backup] [--allow-protected] [--allow-safety] [--no-compile] [--no-save] [--save-on-error] [--ui] [--attach] [--json]");
+            Console.WriteLine("        [--dry-run] [--backup <path.zap> | --no-backup] [--allow-protected] [--allow-safety]");
+            Console.WriteLine("        [--timeout <sec>] [--no-compile] [--no-save] [--save-on-error] [--ui] [--attach] [--json]");
             Console.WriteLine("  diff <baseExportDir> <targetExportDir> [-o <report.md>] [--exit-code] [--json]");
-            Console.WriteLine("  verify <project.ap17> [--attach] [--json]");
-            Console.WriteLine("  inspect <project.ap17> [--attach] [--json]");
-            Console.WriteLine("  inspect-library <library.al17> [--attach] [--json]");
-            Console.WriteLine("  topology <project.ap17> [--depth summary|tree] [--attach] [--json]");
-            Console.WriteLine("  export <project.ap17> -o <outDir> [filters] [scopes] [--compile-before-export] [--format raw|ai|both] [--attach] [--json]");
+            Console.WriteLine("  verify <project.ap17..20> [--attach] [--json]");
+            Console.WriteLine("  inspect <project.ap17..20> [--attach] [--json]");
+            Console.WriteLine("  inspect-library <library.al17..20> [--attach] [--json]");
+            Console.WriteLine("  topology <project.ap17..20> [--depth summary|tree] [--attach] [--json]");
+            Console.WriteLine("  export <project.ap17..20> -o <outDir> [filters] [scopes] [--compile-before-export] [--format raw|ai|both] [--attach] [--json]");
             Console.WriteLine("      Filters: --device <pat>  --group <pat>  --plc  --hmi  --vfd  --io  --block-group <pat>  --block <pat>");
             Console.WriteLine("      PLC:     --all  --hardware  --plc-tags  --plc-types  --program-blocks  --technology-objects  --include-system-blocks  --compile-before-export");
             Console.WriteLine("      HMI/VFD: --hmi-all  --hmi-tags  --hmi-connections  --hmi-screens  --hmi-scripts  --hmi-textlists  --hmi-alarms  --drive-params  --include-readonly-drive-params  --cax");
-            Console.WriteLine("  cax export <project.ap17> -o <out.aml> [--device <name>] [--attach] [--json]");
-            Console.WriteLine("  cax import <project.ap17> --aml <in.aml> [--option OverwriteTiaDevice|RetainTiaDevice|MoveToParkingLot] [--no-save] [--attach] [--json]");
+            Console.WriteLine("  cax export <project.ap17..20> -o <out.aml> [--device <name>] [--attach] [--json]");
+            Console.WriteLine("  cax import <project.ap17..20> --aml <in.aml> [--option OverwriteTiaDevice|RetainTiaDevice|MoveToParkingLot] [--no-save] [--attach] [--json]");
             Console.WriteLine("  compile-lad <block.lad.json> [-o <out.xml>] [--json]");
-            Console.WriteLine("  export-blocks <project.ap17> -o <outDir> [--attach] [--json]");
+            Console.WriteLine("  export-blocks <project.ap17..20> -o <outDir> [--attach] [--json]");
+            Console.WriteLine("Exit codes: 0=OK, 1=Error/Guard/Timeout, 2=TIA Compiler Error, 3=Diff Found (--exit-code)");
         }
     }
 }

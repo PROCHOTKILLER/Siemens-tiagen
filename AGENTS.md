@@ -113,3 +113,10 @@ Start from `<output>/index.json`, then inspect only the targeted files:
      - Compiles the modified device and skips `project.Save()` if compiler errors occur (unless `--save-on-error` is passed).
   4. `tiagen export <project.ap17> -o .tiagen/after --all --format ai`
   5. `tiagen diff .tiagen/before .tiagen/after -o .tiagen/diff.md --json`
+
+## 10. MCP Server, JSON Schemas & TIA V17–V20 (v1.0.0+)
+
+- **MCP Mode:** run `tiagen mcp [--tia 17..20]` as a stdio MCP server (see `examples/mcp/`). Stdout is strictly reserved for JSON-RPC 2.0 frames.
+- **Schemas:** use `schemas/manifest.schema.json`, `schemas/lad.schema.json`, and `schemas/apply-patch.schema.json` (or `tiagen schema --kind all -o schemas`) to validate files before running Openness.
+- **Dry-Run & In-Place TO Update:** prefer `tiagen apply <proj> --patch <file> --dry-run --json` before live edits, and use `ifExists: "Update"` on `technologyObjects` to tune existing PID/Motion parameters without recreating the object.
+- **Exit Codes:** `0` = success, `1` = validation/Openness/guard/timeout error, `2` = TIA compiler error, `3` = differences detected (`diff --exit-code`).

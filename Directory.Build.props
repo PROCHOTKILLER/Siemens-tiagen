@@ -6,10 +6,24 @@
     <TreatWarningsAsErrors>false</TreatWarningsAsErrors>
     <Deterministic>true</Deterministic>
     <Authors>TiaGen</Authors>
-    <Version>0.9.0</Version>
+    <Version>1.0.0</Version>
     <EnableSourceControlManagerQueries>false</EnableSourceControlManagerQueries>
     <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
-    <!-- Default TIA Portal V17 Openness PublicAPI path (override via -p:TiaOpennessApiDir=...) -->
+
+    <!-- Explicit override: dotnet build -p:TiaOpennessApiDir="D:\Siemens\Portal V19\PublicAPI\V17" -->
+    <!-- Auto-discovery prefers Siemens LTS PublicAPI\V17 (present in Portal V17, V18, V19 & V20) so one binary runs on V17-V20 -->
+    <TiaOpennessApiDir Condition="'$(TiaOpennessApiDir)' == '' and '$(TiaPortalMajorVersion)' != '' and Exists('C:\Program Files\Siemens\Automation\Portal V$(TiaPortalMajorVersion)\PublicAPI\V17\Siemens.Engineering.dll')">C:\Program Files\Siemens\Automation\Portal V$(TiaPortalMajorVersion)\PublicAPI\V17</TiaOpennessApiDir>
+    <TiaOpennessApiDir Condition="'$(TiaOpennessApiDir)' == '' and '$(TiaPortalMajorVersion)' != ''">C:\Program Files\Siemens\Automation\Portal V$(TiaPortalMajorVersion)\PublicAPI\V$(TiaPortalMajorVersion)</TiaOpennessApiDir>
+
+    <TiaOpennessApiDir Condition="'$(TiaOpennessApiDir)' == '' and Exists('C:\Program Files\Siemens\Automation\Portal V17\PublicAPI\V17\Siemens.Engineering.dll')">C:\Program Files\Siemens\Automation\Portal V17\PublicAPI\V17</TiaOpennessApiDir>
+    <TiaOpennessApiDir Condition="'$(TiaOpennessApiDir)' == '' and Exists('C:\Program Files\Siemens\Automation\Portal V20\PublicAPI\V17\Siemens.Engineering.dll')">C:\Program Files\Siemens\Automation\Portal V20\PublicAPI\V17</TiaOpennessApiDir>
+    <TiaOpennessApiDir Condition="'$(TiaOpennessApiDir)' == '' and Exists('C:\Program Files\Siemens\Automation\Portal V19\PublicAPI\V17\Siemens.Engineering.dll')">C:\Program Files\Siemens\Automation\Portal V19\PublicAPI\V17</TiaOpennessApiDir>
+    <TiaOpennessApiDir Condition="'$(TiaOpennessApiDir)' == '' and Exists('C:\Program Files\Siemens\Automation\Portal V18\PublicAPI\V17\Siemens.Engineering.dll')">C:\Program Files\Siemens\Automation\Portal V18\PublicAPI\V17</TiaOpennessApiDir>
+
+    <TiaOpennessApiDir Condition="'$(TiaOpennessApiDir)' == '' and Exists('C:\Program Files\Siemens\Automation\Portal V20\PublicAPI\V20\Siemens.Engineering.dll')">C:\Program Files\Siemens\Automation\Portal V20\PublicAPI\V20</TiaOpennessApiDir>
+    <TiaOpennessApiDir Condition="'$(TiaOpennessApiDir)' == '' and Exists('C:\Program Files\Siemens\Automation\Portal V19\PublicAPI\V19\Siemens.Engineering.dll')">C:\Program Files\Siemens\Automation\Portal V19\PublicAPI\V19</TiaOpennessApiDir>
+    <TiaOpennessApiDir Condition="'$(TiaOpennessApiDir)' == '' and Exists('C:\Program Files\Siemens\Automation\Portal V18\PublicAPI\V18\Siemens.Engineering.dll')">C:\Program Files\Siemens\Automation\Portal V18\PublicAPI\V18</TiaOpennessApiDir>
+
     <TiaPortalMajorVersion Condition="'$(TiaPortalMajorVersion)' == ''">17</TiaPortalMajorVersion>
     <TiaOpennessApiDir Condition="'$(TiaOpennessApiDir)' == ''">C:\Program Files\Siemens\Automation\Portal V$(TiaPortalMajorVersion)\PublicAPI\V$(TiaPortalMajorVersion)</TiaOpennessApiDir>
   </PropertyGroup>
