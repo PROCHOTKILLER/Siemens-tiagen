@@ -89,7 +89,7 @@ try {
     }
 
     if (Get-ChildItem $stageDir -Recurse -Filter "Siemens.*") {
-        throw "Siemens.* assemblies detected in staging folder — aborting release."
+        throw "Siemens.* assemblies detected in staging folder - aborting release."
     }
 
     Compress-Archive -Path "$stageDir\*" -DestinationPath $zipPath -CompressionLevel Optimal

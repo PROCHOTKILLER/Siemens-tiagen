@@ -116,12 +116,26 @@ namespace TiaGen.Openness.Export
                                 singleFilteredDevice ? matched[0].Info.Name : null,
                                 logAbs);
 
-                            if (caxSum.Succeeded)
+                            if (caxSum.Succeeded || caxSum.PartialSuccess)
                             {
                                 index.CaxFile = $"cax/{amlBaseName}.aml";
                                 index.CaxLogFile = $"cax/{amlBaseName}.export.log";
                                 if (File.Exists(amlAbs)) result.Artifacts.Add(amlAbs);
                                 if (File.Exists(logAbs)) result.Artifacts.Add(logAbs);
+
+                                if (caxSum.PartialSuccess)
+                                {
+                                    string detail = caxSum.Errors.Count > 0
+                                        ? string.Join(" | ", caxSum.Errors)
+                                        : $"Partial CAx export; see {logAbs}";
+                                    index.Skipped.Add(new ExportSkippedItem
+                                    {
+                                        Device = singleFilteredDevice ? matched[0].Info.Name : project.Name,
+                                        Scope = "cax",
+                                        Item = amlBaseName + ".aml (partial)",
+                                        Reason = detail
+                                    });
+                                }
                             }
                             else
                             {
@@ -130,7 +144,9 @@ namespace TiaGen.Openness.Export
                                     Device = singleFilteredDevice ? matched[0].Info.Name : project.Name,
                                     Scope = "cax",
                                     Item = amlBaseName + ".aml",
-                                    Reason = $"CaxProvider.Export returned false. See {logAbs}"
+                                    Reason = caxSum.Errors.Count > 0
+                                        ? string.Join(" | ", caxSum.Errors)
+                                        : $"CaxProvider.Export returned false. See {logAbs}"
                                 });
                             }
                         }

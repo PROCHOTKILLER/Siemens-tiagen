@@ -16,10 +16,13 @@ namespace TiaGen.Openness.Cax
     {
         public string Operation { get; set; } // Export | Import
         public bool Succeeded { get; set; }
+        public bool PartialSuccess { get; set; }
         public string AmlFile { get; set; }
         public string LogFile { get; set; }
         public string Device { get; set; }
         public string ImportOption { get; set; }
+        public List<string> Errors { get; set; } = new List<string>();
+        public List<string> Warnings { get; set; } = new List<string>();
         public List<string> LogLines { get; set; } = new List<string>();
     }
 
@@ -66,15 +69,19 @@ namespace TiaGen.Openness.Cax
             if (File.Exists(absLog)) File.Delete(absLog);
 
             bool ok = provider.Import(new FileInfo(absAml), new FileInfo(absLog), opt);
+            ParseLog(absLog, out var errors, out var warnings, out var logLines);
 
             return new CaxOperationSummary
             {
                 Operation = "Import",
                 Succeeded = ok,
+                PartialSuccess = false,
                 AmlFile = absAml,
                 LogFile = absLog,
                 ImportOption = opt.ToString(),
-                LogLines = ReadLogExcerpt(absLog)
+                Errors = errors,
+                Warnings = warnings,
+                LogLines = logLines
             };
         }
 
@@ -116,14 +123,24 @@ namespace TiaGen.Openness.Cax
                 ok = provider.Export(project, new FileInfo(absAml), new FileInfo(absLog));
             }
 
+            ParseLog(absLog, out var errors, out var warnings, out var logLines);
+
+            // TIA Portal CAx skips unsupported devices (e.g. Comfort HMI panels) and returns false
+            // even when a valid non-empty .aml file was generated for the PLC/IO/VFD hardware.
+            bool amlWritten = File.Exists(absAml) && new FileInfo(absAml).Length > 0;
+            bool partial = !ok && amlWritten;
+
             return new CaxOperationSummary
             {
                 Operation = "Export",
                 Succeeded = ok,
+                PartialSuccess = partial,
                 AmlFile = absAml,
                 LogFile = absLog,
                 Device = exportedDeviceName,
-                LogLines = ReadLogExcerpt(absLog)
+                Errors = errors,
+                Warnings = warnings,
+                LogLines = logLines
             };
         }
 
@@ -156,17 +173,35 @@ namespace TiaGen.Openness.Cax
                     if (File.Exists(summary.AmlFile)) result.Artifacts.Add(summary.AmlFile);
                     if (File.Exists(summary.LogFile)) result.Artifacts.Add(summary.LogFile);
 
-                    result.Ok = summary.Succeeded;
-                    result.ExitCode = summary.Succeeded ? 0 : 1;
-                    if (!summary.Succeeded)
+                    if (summary.Succeeded)
                     {
+                        result.Ok = true;
+                        result.ExitCode = 0;
+                    }
+                    else if (summary.PartialSuccess)
+                    {
+                        result.Ok = true;
+                        result.ExitCode = 0;
+                        result.Diagnostics.Add(new DiagnosticIssue
+                        {
+                            Code = "CAX_PARTIAL_EXPORT",
+                            Severity = DiagnosticSeverity.Warning,
+                            Message = $"CAx export produced '{Path.GetFileName(summary.AmlFile)}' with {summary.Errors.Count} skipped/error item(s). See log: '{summary.LogFile}'.",
+                            Path = summary.LogFile,
+                            Details = summary.Errors.Count > 0 ? summary.Errors : summary.LogLines
+                        });
+                    }
+                    else
+                    {
+                        result.Ok = false;
+                        result.ExitCode = 1;
                         result.Diagnostics.Add(new DiagnosticIssue
                         {
                             Code = "CAX_EXPORT_FAILED",
                             Severity = DiagnosticSeverity.Error,
-                            Message = $"CaxProvider.Export returned false. See log: '{summary.LogFile}'.",
+                            Message = $"CaxProvider.Export failed without generating an AML file. See log: '{summary.LogFile}'.",
                             Path = summary.LogFile,
-                            Details = summary.LogLines
+                            Details = summary.Errors.Count > 0 ? summary.Errors : summary.LogLines
                         });
                     }
                 }
@@ -235,7 +270,7 @@ namespace TiaGen.Openness.Cax
                             Severity = DiagnosticSeverity.Error,
                             Message = $"CaxProvider.Import returned false. See log: '{summary.LogFile}'.",
                             Path = summary.LogFile,
-                            Details = summary.LogLines
+                            Details = summary.Errors.Count > 0 ? summary.Errors : summary.LogLines
                         });
                     }
                 }
@@ -263,22 +298,51 @@ namespace TiaGen.Openness.Cax
             return all.FirstOrDefault(d => string.Equals(d.Device.Name, deviceName, StringComparison.OrdinalIgnoreCase))?.Device;
         }
 
-        private static List<string> ReadLogExcerpt(string logPath)
+        private static void ParseLog(
+            string logPath,
+            out List<string> errors,
+            out List<string> warnings,
+            out List<string> summaryLines)
         {
+            errors = new List<string>();
+            warnings = new List<string>();
+            summaryLines = new List<string>();
+
             if (string.IsNullOrWhiteSpace(logPath) || !File.Exists(logPath))
-                return new List<string>();
+                return;
 
             try
             {
-                return File.ReadAllLines(logPath, Encoding.UTF8)
-                    .Select(l => l.Trim())
-                    .Where(l => !string.IsNullOrEmpty(l))
-                    .Take(50)
-                    .ToList();
+                var nonDebug = new List<string>();
+                foreach (string raw in File.ReadAllLines(logPath, Encoding.UTF8))
+                {
+                    string line = raw.Trim();
+                    if (string.IsNullOrEmpty(line)) continue;
+
+                    if (line.IndexOf(": DEBUG:", StringComparison.OrdinalIgnoreCase) >= 0)
+                        continue;
+
+                    nonDebug.Add(line);
+
+                    if (line.IndexOf(": ERROR:", StringComparison.OrdinalIgnoreCase) >= 0)
+                        errors.Add(line);
+                    else if (line.IndexOf(": WARN", StringComparison.OrdinalIgnoreCase) >= 0)
+                        warnings.Add(line);
+                }
+
+                // Keep up to 50 non-debug lines, prioritizing the tail (where errors and final completion counts live)
+                if (nonDebug.Count <= 50)
+                {
+                    summaryLines = nonDebug;
+                }
+                else
+                {
+                    summaryLines.AddRange(nonDebug.Skip(nonDebug.Count - 50));
+                }
             }
             catch
             {
-                return new List<string>();
+                // Ignore unreadable log errors
             }
         }
     }
