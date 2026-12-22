@@ -312,6 +312,7 @@ namespace TiaGen.Core.Planning
             }
 
             var resolvedLibImports = ValidateAndOrderLibraryImports(outcome, manifest.Plc?.LibraryImports, libraryAliases);
+            var resolvedTechObjects = ValidateTechnologyObjects(outcome, manifest.Plc?.TechnologyObjects, libraryAliases, manifestDirectory);
 
             var resolvedSources = new List<ResolvedSourceItem>();
             foreach (var src in manifest.Plc?.Sources ?? new List<ExternalSourceSpec>())
@@ -413,7 +414,8 @@ namespace TiaGen.Core.Planning
                 Manifest = manifest,
                 ResolvedLibraries = resolvedLibraries,
                 ResolvedLibraryImports = resolvedLibImports,
-                ResolvedSources = resolvedSources
+                ResolvedSources = resolvedSources,
+                ResolvedTechnologyObjects = resolvedTechObjects
             };
 
             return outcome;
@@ -503,6 +505,120 @@ namespace TiaGen.Core.Planning
                     }
                 }
             }
+        }
+
+        private static List<ResolvedTechnologyObjectSpec> ValidateTechnologyObjects(
+            PlanOutcome outcome,
+            List<TechnologyObjectSpec> techObjects,
+            HashSet<string> validAliases,
+            string manifestDirectory)
+        {
+            var resolved = new List<ResolvedTechnologyObjectSpec>();
+            if (techObjects == null || techObjects.Count == 0) return resolved;
+
+            var seenNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+            for (int i = 0; i < techObjects.Count; i++)
+            {
+                var to = techObjects[i];
+                string jPath = $"$.plc.technologyObjects[{i}]";
+
+                if (string.IsNullOrWhiteSpace(to.Name) || !ValidTiaNameRegex.IsMatch(to.Name))
+                {
+                    AddError(outcome, "PLAN_PLC_TO_NAME",
+                        $"Invalid Technology Object name: '{to.Name}'.",
+                        jPath + ".name");
+                }
+                else if (!seenNames.Add(to.Name))
+                {
+                    AddError(outcome, "PLAN_PLC_TO_DUP",
+                        $"Duplicate Technology Object name: '{to.Name}'.",
+                        jPath + ".name");
+                }
+
+                bool hasType = !string.IsNullOrWhiteSpace(to.Type);
+                bool hasXml = !string.IsNullOrWhiteSpace(to.ImportXml);
+                bool hasCopy = to.FromMasterCopy != null;
+                int sourceCount = (hasType ? 1 : 0) + (hasXml ? 1 : 0) + (hasCopy ? 1 : 0);
+
+                string absXml = null;
+
+                if (sourceCount == 0)
+                {
+                    AddError(outcome, "PLAN_PLC_TO_SOURCE",
+                        $"Technology Object '{to.Name}' must specify one of: 'type'+'version', 'importXml', or 'fromMasterCopy'.",
+                        jPath);
+                }
+                else if (sourceCount > 1)
+                {
+                    AddError(outcome, "PLAN_PLC_TO_SOURCE_AMBIGUOUS",
+                        $"Technology Object '{to.Name}' specifies multiple creation sources; choose only one of 'type', 'importXml', or 'fromMasterCopy'.",
+                        jPath);
+                }
+                else if (hasType)
+                {
+                    if (string.IsNullOrWhiteSpace(to.Version) || !Version.TryParse(to.Version, out _))
+                    {
+                        AddError(outcome, "PLAN_PLC_TO_VERSION",
+                            $"Technology Object '{to.Name}' ('{to.Type}') requires a valid dotted 'version' (e.g. '2.4' or '6.0', got '{to.Version}').",
+                            jPath + ".version");
+                    }
+                }
+                else if (hasXml)
+                {
+                    absXml = ResolveAbsolute(to.ImportXml, manifestDirectory);
+                    if (!string.Equals(Path.GetExtension(absXml), ".xml", StringComparison.OrdinalIgnoreCase))
+                    {
+                        AddError(outcome, "PLAN_PLC_TO_XML_EXT",
+                            $"Technology Object '{to.Name}' importXml must have '.xml' extension.",
+                            jPath + ".importXml");
+                    }
+                    else if (!File.Exists(absXml))
+                    {
+                        AddError(outcome, "PLAN_PLC_TO_XML_MISSING",
+                            $"Technology Object XML file not found: {absXml}",
+                            jPath + ".importXml");
+                    }
+                }
+                else if (hasCopy)
+                {
+                    if (string.IsNullOrWhiteSpace(to.FromMasterCopy.Library) || !validAliases.Contains(to.FromMasterCopy.Library))
+                    {
+                        AddError(outcome, "PLAN_PLC_TO_LIB_REF",
+                            $"Technology Object '{to.Name}' references unknown library alias '{to.FromMasterCopy.Library}'.",
+                            jPath + ".fromMasterCopy.library");
+                    }
+                    if (string.IsNullOrWhiteSpace(to.FromMasterCopy.Path))
+                    {
+                        AddError(outcome, "PLAN_PLC_TO_LIB_PATH",
+                            $"Technology Object '{to.Name}' fromMasterCopy.path is required.",
+                            jPath + ".fromMasterCopy.path");
+                    }
+                }
+
+                string ifExists = string.IsNullOrWhiteSpace(to.IfExists) ? "Replace" : to.IfExists;
+                if (!AllowedIfExistsPolicies.Contains(ifExists))
+                {
+                    AddError(outcome, "PLAN_PLC_TO_IFEXISTS",
+                        $"Invalid ifExists policy '{ifExists}' for Technology Object '{to.Name}'. Allowed: Replace, Skip, Fail.",
+                        jPath + ".ifExists");
+                }
+
+                if (to.AutoNumber == false && (!to.Number.HasValue || to.Number.Value <= 0))
+                {
+                    AddError(outcome, "PLAN_PLC_TO_NUMBER",
+                        $"Technology Object '{to.Name}' requires a positive 'number' when autoNumber is false.",
+                        jPath + ".number");
+                }
+
+                resolved.Add(new ResolvedTechnologyObjectSpec
+                {
+                    Spec = to,
+                    ImportXmlAbsolute = absXml
+                });
+            }
+
+            return resolved;
         }
 
         private static List<LibraryImportSpec> ValidateAndOrderLibraryImports(

@@ -19,6 +19,12 @@ namespace TiaGen.Core.Planning
         public bool KeepOnError { get; set; }
     }
 
+    public sealed class ResolvedTechnologyObjectSpec
+    {
+        public TechnologyObjectSpec Spec { get; set; }
+        public string ImportXmlAbsolute { get; set; }
+    }
+
     public sealed class ExecutionPlan
     {
         public int TiaMajorVersion { get; set; }
@@ -31,5 +37,6 @@ namespace TiaGen.Core.Planning
         public List<ResolvedLibraryReference> ResolvedLibraries { get; set; } = new List<ResolvedLibraryReference>();
         public List<LibraryImportSpec> ResolvedLibraryImports { get; set; } = new List<LibraryImportSpec>();
         public List<ResolvedSourceItem> ResolvedSources { get; set; } = new List<ResolvedSourceItem>();
+        public List<ResolvedTechnologyObjectSpec> ResolvedTechnologyObjects { get; set; } = new List<ResolvedTechnologyObjectSpec>();
     }
 }

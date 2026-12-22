@@ -1,0 +1,73 @@
+{
+  "schemaVersion": "1.0",
+  "tia": {
+    "majorVersion": 17,
+    "mode": "WithoutUserInterface",
+    "disableGlobalSearch": true
+  },
+  "project": {
+    "name": "ExtendedLadAndToDemo",
+    "targetDirectory": "D:\\TiaBuilds\\ExtendedLadAndToDemo",
+    "mode": "CreateOrOverwrite",
+    "simulationSupport": true,
+    "languages": {
+      "active": [
+        "en-US",
+        "pl-PL"
+      ],
+      "editing": "en-US",
+      "reference": "en-US"
+    }
+  },
+  "hardware": {
+    "strategy": "OpennessApi",
+    "subnets": [
+      {
+        "name": "PN/IE_1",
+        "type": "System:Subnet.Ethernet"
+      }
+    ],
+    "devices": [
+      {
+        "name": "PLC_1511",
+        "itemName": "CPU_1511",
+        "typeIdentifier": "OrderNumber:6ES7 511-1AK02-0AB0/V2.9",
+        "ip": {
+          "subnet": "PN/IE_1",
+          "address": "192.168.20.10",
+          "mask": "255.255.255.0"
+        },
+        "security": {
+          "accessLevel": "FullAccess",
+          "masterSecretMode": "Protect", "masterSecretPassword": "TiaGen#Demo2026!"
+        }
+      }
+    ]
+  },
+  "plc": {
+    "targetDevice": "PLC_1511",
+    "sources": [
+      {
+        "kind": "Lad",
+        "file": "lad-v07-extended.lad.json",
+        "targetGroup": "01_Demo"
+      }
+    ],
+    "instanceDbs": [
+      {
+        "name": "DB_ExtendedLadDemo",
+        "fbName": "FB_ExtendedLadDemo",
+        "autoNumber": true,
+        "targetGroup": "01_Demo"
+      }
+    ],
+    "technologyObjects": [
+      {
+        "name": "PID_Zone1",
+        "type": "PID_Compact",
+        "version": "2.4",
+        "ifExists": "Replace"
+      }
+    ]
+  }
+}

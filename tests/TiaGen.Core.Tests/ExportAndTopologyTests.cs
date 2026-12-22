@@ -742,5 +742,271 @@ namespace TiaGen.Core.Tests
             }
         }
 
+
+        [Fact]
+        public void LadCompiler_Generates_Counters_FlipFlops_And_Tonr_With_Valid_FlgNet()
+        {
+            var spec = new LadBlockSpec
+            {
+                BlockType = "FB",
+                Name = "FB_CountersAndLatches",
+                Interface = new LadInterfaceSpec
+                {
+                    Input = new List<LadMemberSpec>
+                    {
+                        new LadMemberSpec { Name = "Start", DataType = "Bool" },
+                        new LadMemberSpec { Name = "Stop", DataType = "Bool" },
+                        new LadMemberSpec { Name = "Pulse", DataType = "Bool" },
+                        new LadMemberSpec { Name = "ResetCnt", DataType = "Bool" }
+                    },
+                    Output = new List<LadMemberSpec>
+                    {
+                        new LadMemberSpec { Name = "Running", DataType = "Bool" },
+                        new LadMemberSpec { Name = "CountDone", DataType = "Bool" },
+                        new LadMemberSpec { Name = "CountVal", DataType = "Int" }
+                    },
+                    Static = new List<LadMemberSpec>
+                    {
+                        new LadMemberSpec { Name = "sLatch", DataType = "Bool" },
+                        new LadMemberSpec { Name = "sCnt", DataType = "CTU_INT" },
+                        new LadMemberSpec { Name = "sAccTimer", DataType = "TONR_TIME" }
+                    }
+                },
+                Networks = new List<LadNetworkSpec>
+                {
+                    new LadNetworkSpec
+                    {
+                        Logic = new LadLogicNode { Op = "no", Tag = "#Start" },
+                        Outputs = new List<LadOutputNode>
+                        {
+                            new LadOutputNode { Op = "sr", Tag = "#sLatch", Reset = "#Stop", Q = "#Running" }
+                        }
+                    },
+                    new LadNetworkSpec
+                    {
+                        Logic = new LadLogicNode { Op = "no", Tag = "#Pulse" },
+                        Outputs = new List<LadOutputNode>
+                        {
+                            new LadOutputNode
+                            {
+                                Op = "ctu",
+                                Instance = "#sCnt",
+                                DataType = "Int",
+                                Reset = "#ResetCnt",
+                                Pv = "10",
+                                Cv = "#CountVal",
+                                Q = "#CountDone"
+                            }
+                        }
+                    },
+                    new LadNetworkSpec
+                    {
+                        Logic = new LadLogicNode { Op = "no", Tag = "#Running" },
+                        Outputs = new List<LadOutputNode>
+                        {
+                            new LadOutputNode
+                            {
+                                Op = "tonr",
+                                Instance = "#sAccTimer",
+                                Reset = "#ResetCnt",
+                                Pt = "T#5s"
+                            }
+                        }
+                    }
+                }
+            };
+
+            var issues = LadValidator.Validate(spec);
+            Assert.Empty(issues);
+
+            string xml = LadXmlGenerator.GenerateXml(spec, 17);
+            Assert.Contains("Name=\"Sr\"", xml);
+            Assert.Contains("Name=\"CTU\" Version=\"1.0\"", xml);
+            Assert.Contains("Name=\"TONR\" Version=\"1.0\"", xml);
+            Assert.Contains("Name=\"value_type\" Type=\"Type\">Int<", xml);
+
+            // Round-trip through AI summarizer
+            AiBlockSummary summary = SimaticMlAiSummarizer.SummarizeXml(xml);
+            Assert.Equal("FB_CountersAndLatches", summary.Name);
+            Assert.Equal(3, summary.Networks.Count);
+            Assert.Contains(summary.Networks[0].Rungs, r => r.Contains("SR(#sLatch") && r.Contains("COIL(#Running)"));
+            Assert.Contains(summary.Networks[1].Rungs, r => r.Contains("CTU(#sCnt") && r.Contains("COIL(#CountDone)"));
+        }
+
+        [Fact]
+        public void LadCompiler_Generates_Math_Convert_NormX_ScaleX_And_InRange_With_Eno_Chaining()
+        {
+            var spec = new LadBlockSpec
+            {
+                BlockType = "FC",
+                Name = "FC_AnalogScaling",
+                Interface = new LadInterfaceSpec
+                {
+                    Input = new List<LadMemberSpec>
+                    {
+                        new LadMemberSpec { Name = "RawAdc", DataType = "Int" },
+                        new LadMemberSpec { Name = "Offset", DataType = "Real" }
+                    },
+                    Output = new List<LadMemberSpec>
+                    {
+                        new LadMemberSpec { Name = "Scaled", DataType = "Real" },
+                        new LadMemberSpec { Name = "Adjusted", DataType = "Real" },
+                        new LadMemberSpec { Name = "InLimits", DataType = "Bool" }
+                    },
+                    Temp = new List<LadMemberSpec>
+                    {
+                        new LadMemberSpec { Name = "tNorm", DataType = "Real" },
+                        new LadMemberSpec { Name = "tRawReal", DataType = "Real" }
+                    }
+                },
+                Networks = new List<LadNetworkSpec>
+                {
+                    new LadNetworkSpec
+                    {
+                        Outputs = new List<LadOutputNode>
+                        {
+                            new LadOutputNode
+                            {
+                                Op = "norm_x",
+                                SrcType = "Int",
+                                DestType = "Real",
+                                Min = "0",
+                                Value = "#RawAdc",
+                                Max = "27648",
+                                Out = "#tNorm",
+                                Then = new List<LadOutputNode>
+                                {
+                                    new LadOutputNode
+                                    {
+                                        Op = "scale_x",
+                                        SrcType = "Real",
+                                        DestType = "Real",
+                                        Min = "0.0",
+                                        Value = "#tNorm",
+                                        Max = "100.0",
+                                        Out = "#Scaled",
+                                        Then = new List<LadOutputNode>
+                                        {
+                                            new LadOutputNode
+                                            {
+                                                Op = "add",
+                                                DataType = "Real",
+                                                In1 = "#Scaled",
+                                                In2 = "#Offset",
+                                                Out = "#Adjusted"
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    new LadNetworkSpec
+                    {
+                        Logic = new LadLogicNode
+                        {
+                            Op = "in_range",
+                            DataType = "Real",
+                            Min = "10.0",
+                            Value = "#Adjusted",
+                            Max = "90.0"
+                        },
+                        Outputs = new List<LadOutputNode>
+                        {
+                            new LadOutputNode { Op = "coil", Tag = "#InLimits" },
+                            new LadOutputNode
+                            {
+                                Op = "convert",
+                                SrcType = "Int",
+                                DestType = "Real",
+                                From = "#RawAdc",
+                                To = "#tRawReal"
+                            }
+                        }
+                    }
+                }
+            };
+
+            var issues = LadValidator.Validate(spec);
+            Assert.Empty(issues);
+
+            string xml = LadXmlGenerator.GenerateXml(spec, 17);
+            Assert.Contains("Name=\"Normalize\"", xml);
+            Assert.Contains("Name=\"Scale_X\"", xml);
+            Assert.Contains("Name=\"Add\"", xml);
+            Assert.Contains("Name=\"InRange\"", xml);
+            Assert.Contains("Name=\"Convert\"", xml);
+            Assert.Contains("Name=\"eno\"", xml);
+
+            AiBlockSummary summary = SimaticMlAiSummarizer.SummarizeXml(xml);
+            Assert.Equal(2, summary.Networks.Count);
+            Assert.Contains(summary.Networks[1].Rungs, r => r.Contains("INRANGE(10.0..90.0, #Adjusted)") && r.Contains("COIL(#InLimits)"));
+        }
+
+        [Fact]
+        public void Planner_Validates_TechnologyObjects_Success_And_Errors()
+        {
+            string tmpDir = Path.Combine(Path.GetTempPath(), "tiagen-to-test-" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(tmpDir);
+            string xmlPath = Path.Combine(tmpDir, "PID_Saved.xml");
+            File.WriteAllText(xmlPath, "<Document />");
+
+            try
+            {
+                var manifest = new ProjectManifest
+                {
+                    Project = new ProjectOptions { Name = "ToDemo", TargetDirectory = tmpDir },
+                    Hardware = new HardwareOptions
+                    {
+                        Devices = new List<DeviceSpec>
+                        {
+                            new DeviceSpec { Name = "PLC_1", TypeIdentifier = "OrderNumber:6ES7 511-1AK02-0AB0/V2.9" }
+                        }
+                    },
+                    Plc = new PlcOptions
+                    {
+                        TargetDevice = "PLC_1",
+                        TechnologyObjects = new List<TechnologyObjectSpec>
+                        {
+                            new TechnologyObjectSpec
+                            {
+                                Name = "PID_Zone1",
+                                Type = "PID_Compact",
+                                Version = "2.4",
+                                Parameters = new Dictionary<string, object> { ["Retain.CtrlParams.Gain"] = 2.5 }
+                            },
+                            new TechnologyObjectSpec
+                            {
+                                Name = "PID_Zone2",
+                                ImportXml = xmlPath,
+                                IfExists = "Skip"
+                            }
+                        }
+                    }
+                };
+
+                var planner = new ProjectPlanner();
+                PlanOutcome ok = planner.CreatePlan(manifest, tmpDir);
+                Assert.False(ok.HasErrors);
+                Assert.Equal(2, ok.Plan.ResolvedTechnologyObjects.Count);
+                Assert.Equal(Path.GetFullPath(xmlPath), ok.Plan.ResolvedTechnologyObjects[1].ImportXmlAbsolute);
+
+                // Trigger validation errors
+                manifest.Plc.TechnologyObjects.Add(new TechnologyObjectSpec { Name = "PID_Zone1", Type = "PID_Compact", Version = "not-a-ver" });
+                manifest.Plc.TechnologyObjects.Add(new TechnologyObjectSpec { Name = "TO_NoSource", AutoNumber = false, Number = 0, IfExists = "BadPolicy" });
+                PlanOutcome bad = planner.CreatePlan(manifest, tmpDir);
+                Assert.True(bad.HasErrors);
+                Assert.Contains(bad.Diagnostics, d => d.Code == "PLAN_PLC_TO_DUP");
+                Assert.Contains(bad.Diagnostics, d => d.Code == "PLAN_PLC_TO_VERSION");
+                Assert.Contains(bad.Diagnostics, d => d.Code == "PLAN_PLC_TO_SOURCE");
+                Assert.Contains(bad.Diagnostics, d => d.Code == "PLAN_PLC_TO_NUMBER");
+                Assert.Contains(bad.Diagnostics, d => d.Code == "PLAN_PLC_TO_IFEXISTS");
+            }
+            finally
+            {
+                try { Directory.Delete(tmpDir, true); } catch { }
+            }
+        }
+
     }
 }

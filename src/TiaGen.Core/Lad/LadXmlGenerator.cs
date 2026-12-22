@@ -12,7 +12,10 @@ namespace TiaGen.Core.Lad
     /// <summary>
     /// Compiles a validated LadBlockSpec into Siemens TIA Portal V17 SimaticML XML
     /// (SW/Interface/v5 + SW/NetworkSource/FlgNet/v4).
-    /// Guarantees single-Powerrail wire consolidation and fan-out net wiring.
+    /// Supports contacts, coils, edges, comparators (including InRange/OutRange),
+    /// timers (TON/TOF/TP/TONR), counters (CTU/CTD/CTUD), flip-flops (SR/RS),
+    /// math (Add/Sub/Mul/Div/Mod), Convert, Normalize (NORM_X), ScaleX (SCALE_X),
+    /// Move, FB/FC calls, and series EN/ENO chaining via 'then'.
     /// </summary>
     public static class LadXmlGenerator
     {
@@ -30,13 +33,23 @@ namespace TiaGen.Core.Lad
             "Real", "LReal", "Time", "LTime", "S5Time", "Date", "Time_Of_Day", "DTL",
             "Char", "WChar", "String", "WString", "Void",
             "TON_TIME", "TOF_TIME", "TP_TIME", "TONR_TIME",
-            "CTU_INT", "CTD_INT", "CTUD_INT", "CTU_DINT", "CTD_DINT", "CTUD_DINT"
+            "CTU_SINT", "CTD_SINT", "CTUD_SINT",
+            "CTU_USINT", "CTD_USINT", "CTUD_USINT",
+            "CTU_INT", "CTD_INT", "CTUD_INT",
+            "CTU_UINT", "CTD_UINT", "CTUD_UINT",
+            "CTU_DINT", "CTD_DINT", "CTUD_DINT",
+            "CTU_UDINT", "CTD_UDINT", "CTUD_UDINT"
         };
 
         private static readonly HashSet<string> VersionedSystemTypes = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
         {
             "TON_TIME", "TOF_TIME", "TP_TIME", "TONR_TIME",
-            "CTU_INT", "CTD_INT", "CTUD_INT", "CTU_DINT", "CTD_DINT", "CTUD_DINT"
+            "CTU_SINT", "CTD_SINT", "CTUD_SINT",
+            "CTU_USINT", "CTD_USINT", "CTUD_USINT",
+            "CTU_INT", "CTD_INT", "CTUD_INT",
+            "CTU_UINT", "CTD_UINT", "CTUD_UINT",
+            "CTU_DINT", "CTD_DINT", "CTUD_DINT",
+            "CTU_UDINT", "CTD_UDINT", "CTUD_UDINT"
         };
 
         public static string GenerateXml(LadBlockSpec spec, int tiaMajorVersion = 17, IEnumerable<string> languages = null)
@@ -118,7 +131,6 @@ namespace TiaGen.Core.Lad
                 doc.Save(writer);
             }
 
-            // Ensure UTF-8 declaration string (StringBuilder reports utf-16 in XmlWriter)
             return sb.ToString().Replace("encoding=\"utf-16\"", "encoding=\"utf-8\"") + "\n";
         }
 
@@ -239,7 +251,6 @@ namespace TiaGen.Core.Lad
             if (StandardIecTypes.Contains(trimmed)) return trimmed;
             if (trimmed.StartsWith("Array[", StringComparison.OrdinalIgnoreCase)) return trimmed;
             if (trimmed.StartsWith("String[", StringComparison.OrdinalIgnoreCase)) return trimmed;
-            // Custom PLC Data Type (UDT) must be enclosed in double quotes in Interface/v5
             return $"\"{trimmed}\"";
         }
 
@@ -361,6 +372,22 @@ namespace TiaGen.Core.Lad
                         return PinRef.Pin(partUid, "out");
                     }
 
+                    case "not":
+                    {
+                        PinRef curr = entry;
+                        if (node.Items != null && node.Items.Count > 0)
+                        {
+                            foreach (var item in node.Items)
+                                curr = EmitLogic(item, curr);
+                        }
+                        int partUid = AllocUid();
+                        _parts.Add(new XElement(NsFlgNet + "Part",
+                            new XAttribute("Name", "Not"),
+                            new XAttribute("UId", partUid)));
+                        ConnectFlow(curr, partUid, "in");
+                        return PinRef.Pin(partUid, "out");
+                    }
+
                     case "and":
                     {
                         PinRef curr = entry;
@@ -407,10 +434,10 @@ namespace TiaGen.Core.Lad
 
                     case "cmp":
                     {
-                        int leftUid = EmitAccess(node.Left, node.DataType);
-                        int rightUid = EmitAccess(node.Right, node.DataType);
-                        int partUid = AllocUid();
                         string srcType = string.IsNullOrWhiteSpace(node.DataType) ? "Int" : node.DataType;
+                        int leftUid = EmitAccess(node.Left, srcType);
+                        int rightUid = EmitAccess(node.Right, srcType);
+                        int partUid = AllocUid();
 
                         _parts.Add(new XElement(NsFlgNet + "Part",
                             new XAttribute("Name", MapComparatorPartName(node.Cmp)),
@@ -426,12 +453,61 @@ namespace TiaGen.Core.Lad
                         return PinRef.Pin(partUid, "out");
                     }
 
+                    case "in_range":
+                    case "out_range":
+                    {
+                        string srcType = string.IsNullOrWhiteSpace(node.DataType) ? "Int" : node.DataType;
+                        int minUid = EmitAccess(node.Min, srcType);
+                        int valUid = EmitAccess(node.Value, srcType);
+                        int maxUid = EmitAccess(node.Max, srcType);
+                        int partUid = AllocUid();
+
+                        _parts.Add(new XElement(NsFlgNet + "Part",
+                            new XAttribute("Name", op == "in_range" ? "InRange" : "OutRange"),
+                            new XAttribute("UId", partUid),
+                            new XElement(NsFlgNet + "TemplateValue",
+                                new XAttribute("Name", "SrcType"),
+                                new XAttribute("Type", "Type"),
+                                srcType)));
+
+                        ConnectFlow(entry, partUid, "pre");
+                        ConnectIdentToPin(minUid, partUid, "min");
+                        ConnectIdentToPin(valUid, partUid, "in");
+                        ConnectIdentToPin(maxUid, partUid, "max");
+                        return PinRef.Pin(partUid, "out");
+                    }
+
                     case "ton":
                     case "tof":
                     case "tp":
+                    case "tonr":
                     {
-                        int timerUid = EmitTimerPart(op.ToUpperInvariant(), node.Instance, node.Pt, node.Et, entry);
+                        int timerUid = EmitTimerPart(op.ToUpperInvariant(), node.Instance, node.Pt, node.Et, node.Reset, entry);
                         return PinRef.Pin(timerUid, "Q");
+                    }
+
+                    case "ctu":
+                    case "ctd":
+                    case "ctud":
+                    {
+                        int cntUid = EmitCounterPart(
+                            op.ToUpperInvariant(),
+                            node.Instance,
+                            node.DataType,
+                            node.Pv,
+                            node.Cv,
+                            node.Reset,
+                            node.Load,
+                            node.Cd,
+                            entry);
+                        return PinRef.Pin(cntUid, op == "ctud" ? "QU" : "Q");
+                    }
+
+                    case "sr":
+                    case "rs":
+                    {
+                        int ffUid = EmitFlipFlopPart(op == "sr", node.Tag, node.Set, node.SetLogic, node.Reset, node.ResetLogic, entry);
+                        return PinRef.Pin(ffUid, "q");
                     }
 
                     default:
@@ -442,6 +518,8 @@ namespace TiaGen.Core.Lad
             private void EmitOutput(LadOutputNode node, PinRef entry)
             {
                 string op = node.Op.ToLowerInvariant();
+                PinRef? chainExit = null;
+
                 switch (op)
                 {
                     case "coil":
@@ -461,13 +539,27 @@ namespace TiaGen.Core.Lad
 
                         ConnectFlow(entry, partUid, "in");
                         ConnectIdentToPin(accUid, partUid, "operand");
+                        chainExit = PinRef.Pin(partUid, "out");
+                        break;
+                    }
+
+                    case "sr":
+                    case "rs":
+                    {
+                        int ffUid = EmitFlipFlopPart(op == "sr", node.Tag, node.Set, node.SetLogic, node.Reset, node.ResetLogic, entry);
+                        PinRef qPin = PinRef.Pin(ffUid, "q");
+                        if (!string.IsNullOrWhiteSpace(node.Q))
+                        {
+                            EmitCoilFromPin(qPin, node.Q);
+                        }
+                        chainExit = qPin;
                         break;
                     }
 
                     case "move":
                     {
-                        int fromUid = EmitAccess(node.From);
-                        int toUid = EmitAccess(node.To);
+                        int fromUid = EmitAccess(node.From, node.DataType);
+                        int toUid = EmitAccess(node.To, node.DataType);
                         int partUid = AllocUid();
 
                         _parts.Add(new XElement(NsFlgNet + "Part",
@@ -481,43 +573,220 @@ namespace TiaGen.Core.Lad
                         ConnectFlow(entry, partUid, "en");
                         ConnectIdentToPin(fromUid, partUid, "in");
                         ConnectPinToIdent(partUid, "out1", toUid);
+                        chainExit = PinRef.Pin(partUid, "eno");
                         break;
                     }
 
                     case "ton":
                     case "tof":
                     case "tp":
+                    case "tonr":
                     {
-                        int timerUid = EmitTimerPart(op.ToUpperInvariant(), node.Instance, node.Pt, node.Et, entry);
+                        int timerUid = EmitTimerPart(op.ToUpperInvariant(), node.Instance, node.Pt, node.Et, node.Reset, entry);
+                        PinRef qPin = PinRef.Pin(timerUid, "Q");
                         if (!string.IsNullOrWhiteSpace(node.Q))
                         {
-                            int qAccUid = EmitAccess(node.Q);
-                            int coilUid = AllocUid();
-                            _parts.Add(new XElement(NsFlgNet + "Part",
-                                new XAttribute("Name", "Coil"),
-                                new XAttribute("UId", coilUid)));
-
-                            ConnectFlow(PinRef.Pin(timerUid, "Q"), coilUid, "in");
-                            ConnectIdentToPin(qAccUid, coilUid, "operand");
+                            EmitCoilFromPin(qPin, node.Q);
                         }
+                        chainExit = qPin;
+                        break;
+                    }
+
+                    case "ctu":
+                    case "ctd":
+                    case "ctud":
+                    {
+                        int cntUid = EmitCounterPart(
+                            op.ToUpperInvariant(),
+                            node.Instance,
+                            node.DataType,
+                            node.Pv,
+                            node.Cv,
+                            node.Reset,
+                            node.Load,
+                            node.Cd,
+                            entry);
+                        PinRef qPin = PinRef.Pin(cntUid, op == "ctud" ? "QU" : "Q");
+                        if (!string.IsNullOrWhiteSpace(node.Q))
+                        {
+                            EmitCoilFromPin(qPin, node.Q);
+                        }
+                        if (op == "ctud" && !string.IsNullOrWhiteSpace(node.Qd))
+                        {
+                            EmitCoilFromPin(PinRef.Pin(cntUid, "QD"), node.Qd);
+                        }
+                        chainExit = qPin;
+                        break;
+                    }
+
+                    case "add":
+                    case "mul":
+                    {
+                        string srcType = string.IsNullOrWhiteSpace(node.DataType) ? (node.SrcType ?? "Int") : node.DataType;
+                        var operands = (node.Inputs != null && node.Inputs.Count >= 2)
+                            ? node.Inputs
+                            : new List<string> { node.In1, node.In2 };
+
+                        var inUids = operands.Select(expr => EmitAccess(expr, srcType)).ToList();
+                        int outUid = EmitAccess(node.Out ?? node.To, srcType);
+                        int partUid = AllocUid();
+
+                        _parts.Add(new XElement(NsFlgNet + "Part",
+                            new XAttribute("Name", op == "add" ? "Add" : "Mul"),
+                            new XAttribute("UId", partUid),
+                            new XElement(NsFlgNet + "TemplateValue",
+                                new XAttribute("Name", "Card"),
+                                new XAttribute("Type", "Cardinality"),
+                                inUids.Count.ToString(CultureInfo.InvariantCulture)),
+                            new XElement(NsFlgNet + "TemplateValue",
+                                new XAttribute("Name", "SrcType"),
+                                new XAttribute("Type", "Type"),
+                                srcType)));
+
+                        ConnectFlow(entry, partUid, "en");
+                        for (int i = 0; i < inUids.Count; i++)
+                        {
+                            ConnectIdentToPin(inUids[i], partUid, "in" + (i + 1).ToString(CultureInfo.InvariantCulture));
+                        }
+                        ConnectPinToIdent(partUid, "out", outUid);
+                        chainExit = PinRef.Pin(partUid, "eno");
+                        break;
+                    }
+
+                    case "sub":
+                    case "div":
+                    case "mod":
+                    {
+                        string srcType = string.IsNullOrWhiteSpace(node.DataType) ? (node.SrcType ?? "Int") : node.DataType;
+                        int in1Uid = EmitAccess(node.In1, srcType);
+                        int in2Uid = EmitAccess(node.In2, srcType);
+                        int outUid = EmitAccess(node.Out ?? node.To, srcType);
+                        int partUid = AllocUid();
+                        string partName = op == "sub" ? "Sub" : op == "div" ? "Div" : "Mod";
+
+                        _parts.Add(new XElement(NsFlgNet + "Part",
+                            new XAttribute("Name", partName),
+                            new XAttribute("UId", partUid),
+                            new XElement(NsFlgNet + "TemplateValue",
+                                new XAttribute("Name", "SrcType"),
+                                new XAttribute("Type", "Type"),
+                                srcType)));
+
+                        ConnectFlow(entry, partUid, "en");
+                        ConnectIdentToPin(in1Uid, partUid, "in1");
+                        ConnectIdentToPin(in2Uid, partUid, "in2");
+                        ConnectPinToIdent(partUid, "out", outUid);
+                        chainExit = PinRef.Pin(partUid, "eno");
+                        break;
+                    }
+
+                    case "convert":
+                    {
+                        string srcType = node.SrcType;
+                        string destType = node.DestType;
+                        int inUid = EmitAccess(node.From ?? node.In1 ?? node.Value, srcType);
+                        int outUid = EmitAccess(node.Out ?? node.To, destType);
+                        int partUid = AllocUid();
+
+                        _parts.Add(new XElement(NsFlgNet + "Part",
+                            new XAttribute("Name", "Convert"),
+                            new XAttribute("UId", partUid),
+                            new XElement(NsFlgNet + "TemplateValue",
+                                new XAttribute("Name", "SrcType"),
+                                new XAttribute("Type", "Type"),
+                                srcType),
+                            new XElement(NsFlgNet + "TemplateValue",
+                                new XAttribute("Name", "DestType"),
+                                new XAttribute("Type", "Type"),
+                                destType)));
+
+                        ConnectFlow(entry, partUid, "en");
+                        ConnectIdentToPin(inUid, partUid, "in");
+                        ConnectPinToIdent(partUid, "out", outUid);
+                        chainExit = PinRef.Pin(partUid, "eno");
+                        break;
+                    }
+
+                    case "norm_x":
+                    case "scale_x":
+                    {
+                        bool isNorm = op == "norm_x";
+                        string srcType = string.IsNullOrWhiteSpace(node.SrcType) ? (isNorm ? "Int" : "Real") : node.SrcType;
+                        string destType = string.IsNullOrWhiteSpace(node.DestType) ? "Real" : node.DestType;
+                        string rangeType = isNorm ? srcType : destType;
+
+                        int minUid = EmitAccess(node.Min, rangeType);
+                        int valUid = EmitAccess(node.Value, srcType);
+                        int maxUid = EmitAccess(node.Max, rangeType);
+                        int outUid = EmitAccess(node.Out ?? node.To, destType);
+                        int partUid = AllocUid();
+
+                        _parts.Add(new XElement(NsFlgNet + "Part",
+                            new XAttribute("Name", isNorm ? "Normalize" : "Scale_X"),
+                            new XAttribute("UId", partUid),
+                            new XElement(NsFlgNet + "TemplateValue",
+                                new XAttribute("Name", "SrcType"),
+                                new XAttribute("Type", "Type"),
+                                srcType),
+                            new XElement(NsFlgNet + "TemplateValue",
+                                new XAttribute("Name", "DestType"),
+                                new XAttribute("Type", "Type"),
+                                destType)));
+
+                        ConnectFlow(entry, partUid, "en");
+                        ConnectIdentToPin(minUid, partUid, "min");
+                        ConnectIdentToPin(valUid, partUid, "value");
+                        ConnectIdentToPin(maxUid, partUid, "max");
+                        ConnectPinToIdent(partUid, "out", outUid);
+                        chainExit = PinRef.Pin(partUid, "eno");
                         break;
                     }
 
                     case "call":
                     {
-                        EmitCall(node, entry);
+                        int callUid = EmitCall(node, entry);
+                        chainExit = PinRef.Pin(callUid, "eno");
                         break;
                     }
 
                     default:
                         throw new NotSupportedException($"Unsupported LAD output op: '{node.Op}'.");
                 }
+
+                if (chainExit.HasValue && node.Then != null && node.Then.Count > 0)
+                {
+                    foreach (var next in node.Then)
+                    {
+                        EmitOutput(next, chainExit.Value);
+                    }
+                }
             }
 
-            private int EmitTimerPart(string timerName, string instanceRef, string ptExpr, string etExpr, PinRef entry)
+            private void EmitCoilFromPin(PinRef sourcePin, string coilTag)
+            {
+                int qAccUid = EmitAccess(coilTag);
+                int coilUid = AllocUid();
+                _parts.Add(new XElement(NsFlgNet + "Part",
+                    new XAttribute("Name", "Coil"),
+                    new XAttribute("UId", coilUid)));
+
+                ConnectFlow(sourcePin, coilUid, "in");
+                ConnectIdentToPin(qAccUid, coilUid, "operand");
+            }
+
+            private int EmitTimerPart(
+                string timerName,
+                string instanceRef,
+                string ptExpr,
+                string etExpr,
+                string resetExpr,
+                PinRef entry)
             {
                 int ptUid = EmitAccess(ptExpr, "Time");
                 int? etUid = !string.IsNullOrWhiteSpace(etExpr) ? (int?)EmitAccess(etExpr, "Time") : null;
+                int? rUid = (timerName == "TONR" && !string.IsNullOrWhiteSpace(resetExpr))
+                    ? (int?)EmitAccess(resetExpr, "Bool")
+                    : null;
 
                 int partUid = AllocUid();
                 int instUid = AllocUid();
@@ -534,6 +803,13 @@ namespace TiaGen.Core.Lad
                 _parts.Add(part);
 
                 ConnectFlow(entry, partUid, "IN");
+                if (timerName == "TONR")
+                {
+                    if (rUid.HasValue)
+                        ConnectIdentToPin(rUid.Value, partUid, "R");
+                    else
+                        ConnectPinToOpenCon(partUid, "R");
+                }
                 ConnectIdentToPin(ptUid, partUid, "PT");
                 if (etUid.HasValue)
                     ConnectPinToIdent(partUid, "ET", etUid.Value);
@@ -543,12 +819,132 @@ namespace TiaGen.Core.Lad
                 return partUid;
             }
 
-            private void EmitCall(LadOutputNode node, PinRef entry)
+            private int EmitCounterPart(
+                string counterName,
+                string instanceRef,
+                string valueType,
+                string pvExpr,
+                string cvExpr,
+                string resetExpr,
+                string loadExpr,
+                string cdExpr,
+                PinRef entry)
+            {
+                string valType = string.IsNullOrWhiteSpace(valueType) ? "Int" : valueType;
+                int pvUid = EmitAccess(pvExpr, valType);
+                int? cvUid = !string.IsNullOrWhiteSpace(cvExpr) ? (int?)EmitAccess(cvExpr, valType) : null;
+                int? rUid = !string.IsNullOrWhiteSpace(resetExpr) ? (int?)EmitAccess(resetExpr, "Bool") : null;
+                int? ldUid = !string.IsNullOrWhiteSpace(loadExpr) ? (int?)EmitAccess(loadExpr, "Bool") : null;
+                int? cdUid = !string.IsNullOrWhiteSpace(cdExpr) ? (int?)EmitAccess(cdExpr, "Bool") : null;
+
+                int partUid = AllocUid();
+                int instUid = AllocUid();
+
+                var part = new XElement(NsFlgNet + "Part",
+                    new XAttribute("Name", counterName),
+                    new XAttribute("Version", "1.0"),
+                    new XAttribute("UId", partUid),
+                    BuildInstanceElement(instanceRef, instUid),
+                    new XElement(NsFlgNet + "TemplateValue",
+                        new XAttribute("Name", "value_type"),
+                        new XAttribute("Type", "Type"),
+                        valType));
+                _parts.Add(part);
+
+                if (counterName == "CTU")
+                {
+                    ConnectFlow(entry, partUid, "CU");
+                    if (rUid.HasValue) ConnectIdentToPin(rUid.Value, partUid, "R");
+                    else ConnectPinToOpenCon(partUid, "R");
+                }
+                else if (counterName == "CTD")
+                {
+                    ConnectFlow(entry, partUid, "CD");
+                    if (ldUid.HasValue) ConnectIdentToPin(ldUid.Value, partUid, "LD");
+                    else ConnectPinToOpenCon(partUid, "LD");
+                }
+                else // CTUD
+                {
+                    ConnectFlow(entry, partUid, "CU");
+                    if (cdUid.HasValue) ConnectIdentToPin(cdUid.Value, partUid, "CD");
+                    else ConnectPinToOpenCon(partUid, "CD");
+                    if (rUid.HasValue) ConnectIdentToPin(rUid.Value, partUid, "R");
+                    else ConnectPinToOpenCon(partUid, "R");
+                    if (ldUid.HasValue) ConnectIdentToPin(ldUid.Value, partUid, "LD");
+                    else ConnectPinToOpenCon(partUid, "LD");
+                }
+
+                ConnectIdentToPin(pvUid, partUid, "PV");
+                if (cvUid.HasValue)
+                    ConnectPinToIdent(partUid, "CV", cvUid.Value);
+                else
+                    ConnectPinToOpenCon(partUid, "CV");
+
+                return partUid;
+            }
+
+            private int EmitFlipFlopPart(
+                bool isSr,
+                string operandTag,
+                string setTag,
+                LadLogicNode setLogic,
+                string resetTag,
+                LadLogicNode resetLogic,
+                PinRef entry)
+            {
+                int opUid = EmitAccess(operandTag, "Bool");
+
+                bool hasExplicitSet = setLogic != null || !string.IsNullOrWhiteSpace(setTag);
+                bool hasExplicitReset = resetLogic != null || !string.IsNullOrWhiteSpace(resetTag);
+
+                PinRef setPinSrc = hasExplicitSet
+                    ? EmitAuxPinBranch(setLogic, setTag)
+                    : entry;
+
+                PinRef resetPinSrc = hasExplicitReset
+                    ? EmitAuxPinBranch(resetLogic, resetTag)
+                    : entry;
+
+                int partUid = AllocUid();
+                _parts.Add(new XElement(NsFlgNet + "Part",
+                    new XAttribute("Name", isSr ? "Sr" : "Rs"),
+                    new XAttribute("UId", partUid)));
+
+                ConnectIdentToPin(opUid, partUid, "operand");
+                if (isSr)
+                {
+                    ConnectFlow(setPinSrc, partUid, "s");
+                    ConnectFlow(resetPinSrc, partUid, "r1");
+                }
+                else
+                {
+                    ConnectFlow(resetPinSrc, partUid, "r");
+                    ConnectFlow(setPinSrc, partUid, "s1");
+                }
+
+                return partUid;
+            }
+
+            private PinRef EmitAuxPinBranch(LadLogicNode logic, string tag)
+            {
+                if (logic != null)
+                    return EmitLogic(logic, PinRef.Powerrail);
+
+                int accUid = EmitAccess(tag, "Bool");
+                int contactUid = AllocUid();
+                _parts.Add(new XElement(NsFlgNet + "Part",
+                    new XAttribute("Name", "Contact"),
+                    new XAttribute("UId", contactUid)));
+                ConnectFlow(PinRef.Powerrail, contactUid, "in");
+                ConnectIdentToPin(accUid, contactUid, "operand");
+                return PinRef.Pin(contactUid, "out");
+            }
+
+            private int EmitCall(LadOutputNode node, PinRef entry)
             {
                 string blockType = string.IsNullOrWhiteSpace(node.BlockType) ? "FB" : node.BlockType.ToUpperInvariant();
                 var parameters = node.Parameters ?? new List<LadCallParamSpec>();
 
-                // Allocate Access elements for connected parameters first
                 var boundUids = new Dictionary<LadCallParamSpec, int>();
                 foreach (var p in parameters)
                 {
@@ -600,6 +996,8 @@ namespace TiaGen.Core.Lad
                         ConnectPinToOpenCon(callUid, p.Name);
                     }
                 }
+
+                return callUid;
             }
 
             private XElement BuildInstanceElement(string instanceRef, int instUid)

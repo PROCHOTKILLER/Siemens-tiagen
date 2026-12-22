@@ -16,7 +16,11 @@ namespace TiaGen.Core.Lad
         };
         private static readonly HashSet<string> AllowedLogicOps = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
         {
-            "no", "nc", "and", "or", "p_trig", "n_trig", "cmp", "ton", "tof", "tp"
+            "no", "nc", "not", "and", "or", "p_trig", "n_trig",
+            "cmp", "in_range", "out_range",
+            "ton", "tof", "tp", "tonr",
+            "ctu", "ctd", "ctud",
+            "sr", "rs"
         };
         private static readonly HashSet<string> AllowedCmpOps = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
         {
@@ -24,7 +28,13 @@ namespace TiaGen.Core.Lad
         };
         private static readonly HashSet<string> AllowedOutputOps = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
         {
-            "coil", "ncoil", "set", "reset", "move", "ton", "tof", "tp", "call"
+            "coil", "ncoil", "set", "reset", "sr", "rs",
+            "move",
+            "ton", "tof", "tp", "tonr",
+            "ctu", "ctd", "ctud",
+            "add", "sub", "mul", "div", "mod",
+            "convert", "norm_x", "scale_x",
+            "call"
         };
         private static readonly HashSet<string> AllowedParamSections = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
         {
@@ -157,7 +167,7 @@ namespace TiaGen.Core.Lad
             if (node == null || string.IsNullOrWhiteSpace(node.Op) || !AllowedLogicOps.Contains(node.Op))
             {
                 AddError(issues, "LAD_LOGIC_OP",
-                    $"Invalid logic op '{node?.Op}'. Allowed: no, nc, and, or, p_trig, n_trig, cmp, ton, tof, tp.",
+                    $"Invalid logic op '{node?.Op}'. Allowed: no, nc, not, and, or, p_trig, n_trig, cmp, in_range, out_range, ton, tof, tp, tonr, ctu, ctd, ctud, sr, rs.",
                     path);
                 return;
             }
@@ -169,6 +179,13 @@ namespace TiaGen.Core.Lad
                 case "nc":
                     if (string.IsNullOrWhiteSpace(node.Tag))
                         AddError(issues, "LAD_CONTACT_TAG", $"Contact '{op}' requires a non-empty 'tag'.", path);
+                    break;
+                case "not":
+                    if (node.Items != null && node.Items.Count > 0)
+                    {
+                        for (int i = 0; i < node.Items.Count; i++)
+                            ValidateLogicNode(node.Items[i], issues, $"{path}.items[{i}]");
+                    }
                     break;
                 case "and":
                 case "or":
@@ -195,13 +212,41 @@ namespace TiaGen.Core.Lad
                     if (string.IsNullOrWhiteSpace(node.Left) || string.IsNullOrWhiteSpace(node.Right))
                         AddError(issues, "LAD_CMP_OPERANDS", "Comparator requires both 'left' and 'right' operands.", path);
                     break;
+                case "in_range":
+                case "out_range":
+                    if (string.IsNullOrWhiteSpace(node.Min) || string.IsNullOrWhiteSpace(node.Value) || string.IsNullOrWhiteSpace(node.Max))
+                        AddError(issues, "LAD_RANGE_OPERANDS", $"Range comparator '{op}' requires 'min', 'value', and 'max'.", path);
+                    break;
                 case "ton":
                 case "tof":
                 case "tp":
+                case "tonr":
                     if (string.IsNullOrWhiteSpace(node.Instance))
                         AddError(issues, "LAD_TIMER_INST", $"Timer '{op}' requires 'instance'.", path);
                     if (string.IsNullOrWhiteSpace(node.Pt))
                         AddError(issues, "LAD_TIMER_PT", $"Timer '{op}' requires preset time 'pt'.", path);
+                    break;
+                case "ctu":
+                case "ctd":
+                case "ctud":
+                    if (string.IsNullOrWhiteSpace(node.Instance))
+                        AddError(issues, "LAD_COUNTER_INST", $"Counter '{op}' requires 'instance'.", path);
+                    if (string.IsNullOrWhiteSpace(node.Pv))
+                        AddError(issues, "LAD_COUNTER_PV", $"Counter '{op}' requires preset value 'pv'.", path);
+                    break;
+                case "sr":
+                case "rs":
+                    if (string.IsNullOrWhiteSpace(node.Tag))
+                        AddError(issues, "LAD_FLIPFLOP_TAG", $"Flip-flop '{op}' requires operand 'tag'.", path);
+                    if (string.IsNullOrWhiteSpace(node.Reset) && node.ResetLogic == null &&
+                        string.IsNullOrWhiteSpace(node.Set) && node.SetLogic == null)
+                    {
+                        AddError(issues, "LAD_FLIPFLOP_PIN", $"Flip-flop '{op}' requires 'reset'/'resetLogic' (or explicit 'set'/'setLogic').", path);
+                    }
+                    if (node.ResetLogic != null)
+                        ValidateLogicNode(node.ResetLogic, issues, path + ".resetLogic");
+                    if (node.SetLogic != null)
+                        ValidateLogicNode(node.SetLogic, issues, path + ".setLogic");
                     break;
             }
         }
@@ -211,7 +256,7 @@ namespace TiaGen.Core.Lad
             if (node == null || string.IsNullOrWhiteSpace(node.Op) || !AllowedOutputOps.Contains(node.Op))
             {
                 AddError(issues, "LAD_OUTPUT_OP",
-                    $"Invalid output op '{node?.Op}'. Allowed: coil, ncoil, set, reset, move, ton, tof, tp, call.",
+                    $"Invalid output op '{node?.Op}'. Allowed: coil, ncoil, set, reset, sr, rs, move, ton, tof, tp, tonr, ctu, ctd, ctud, add, sub, mul, div, mod, convert, norm_x, scale_x, call.",
                     path);
                 return;
             }
@@ -226,6 +271,20 @@ namespace TiaGen.Core.Lad
                     if (string.IsNullOrWhiteSpace(node.Tag))
                         AddError(issues, "LAD_COIL_TAG", $"Output '{op}' requires a non-empty 'tag'.", path);
                     break;
+                case "sr":
+                case "rs":
+                    if (string.IsNullOrWhiteSpace(node.Tag))
+                        AddError(issues, "LAD_FLIPFLOP_TAG", $"Flip-flop '{op}' requires operand 'tag'.", path);
+                    if (string.IsNullOrWhiteSpace(node.Reset) && node.ResetLogic == null &&
+                        string.IsNullOrWhiteSpace(node.Set) && node.SetLogic == null)
+                    {
+                        AddError(issues, "LAD_FLIPFLOP_PIN", $"Flip-flop '{op}' requires 'reset'/'resetLogic' (or explicit 'set'/'setLogic').", path);
+                    }
+                    if (node.ResetLogic != null)
+                        ValidateLogicNode(node.ResetLogic, issues, path + ".resetLogic");
+                    if (node.SetLogic != null)
+                        ValidateLogicNode(node.SetLogic, issues, path + ".setLogic");
+                    break;
                 case "move":
                     if (string.IsNullOrWhiteSpace(node.From) || string.IsNullOrWhiteSpace(node.To))
                         AddError(issues, "LAD_MOVE_ARGS", "MOVE requires both 'from' and 'to'.", path);
@@ -233,10 +292,55 @@ namespace TiaGen.Core.Lad
                 case "ton":
                 case "tof":
                 case "tp":
+                case "tonr":
                     if (string.IsNullOrWhiteSpace(node.Instance))
                         AddError(issues, "LAD_TIMER_INST", $"Timer '{op}' requires 'instance'.", path);
                     if (string.IsNullOrWhiteSpace(node.Pt))
                         AddError(issues, "LAD_TIMER_PT", $"Timer '{op}' requires preset time 'pt'.", path);
+                    break;
+                case "ctu":
+                case "ctd":
+                case "ctud":
+                    if (string.IsNullOrWhiteSpace(node.Instance))
+                        AddError(issues, "LAD_COUNTER_INST", $"Counter '{op}' requires 'instance'.", path);
+                    if (string.IsNullOrWhiteSpace(node.Pv))
+                        AddError(issues, "LAD_COUNTER_PV", $"Counter '{op}' requires preset value 'pv'.", path);
+                    break;
+                case "add":
+                case "mul":
+                {
+                    bool hasList = node.Inputs != null && node.Inputs.Count >= 2;
+                    bool hasPair = !string.IsNullOrWhiteSpace(node.In1) && !string.IsNullOrWhiteSpace(node.In2);
+                    if (!hasList && !hasPair)
+                        AddError(issues, "LAD_MATH_ARGS", $"Math instruction '{op}' requires either 'in1'+'in2' or 'inputs' with at least 2 operands.", path);
+                    if (string.IsNullOrWhiteSpace(node.Out) && string.IsNullOrWhiteSpace(node.To))
+                        AddError(issues, "LAD_MATH_OUT", $"Math instruction '{op}' requires 'out'.", path);
+                    break;
+                }
+                case "sub":
+                case "div":
+                case "mod":
+                    if (string.IsNullOrWhiteSpace(node.In1) || string.IsNullOrWhiteSpace(node.In2))
+                        AddError(issues, "LAD_MATH_ARGS", $"Math instruction '{op}' requires both 'in1' and 'in2'.", path);
+                    if (string.IsNullOrWhiteSpace(node.Out) && string.IsNullOrWhiteSpace(node.To))
+                        AddError(issues, "LAD_MATH_OUT", $"Math instruction '{op}' requires 'out'.", path);
+                    break;
+                case "convert":
+                {
+                    string src = node.From ?? node.In1 ?? node.Value;
+                    string dst = node.Out ?? node.To;
+                    if (string.IsNullOrWhiteSpace(src) || string.IsNullOrWhiteSpace(dst))
+                        AddError(issues, "LAD_CONVERT_ARGS", "CONVERT requires source ('from'/'in1') and destination ('to'/'out').", path);
+                    if (string.IsNullOrWhiteSpace(node.SrcType) || string.IsNullOrWhiteSpace(node.DestType))
+                        AddError(issues, "LAD_CONVERT_TYPES", "CONVERT requires both 'srcType' and 'destType'.", path);
+                    break;
+                }
+                case "norm_x":
+                case "scale_x":
+                    if (string.IsNullOrWhiteSpace(node.Min) || string.IsNullOrWhiteSpace(node.Value) || string.IsNullOrWhiteSpace(node.Max))
+                        AddError(issues, "LAD_SCALE_ARGS", $"Instruction '{op}' requires 'min', 'value', and 'max'.", path);
+                    if (string.IsNullOrWhiteSpace(node.Out) && string.IsNullOrWhiteSpace(node.To))
+                        AddError(issues, "LAD_SCALE_OUT", $"Instruction '{op}' requires 'out'.", path);
                     break;
                 case "call":
                     if (string.IsNullOrWhiteSpace(node.Block))
@@ -262,6 +366,12 @@ namespace TiaGen.Core.Lad
                             AddError(issues, "LAD_CALL_PARAM_SEC", $"Invalid parameter section '{p.Section}' on '{p.Name}'.", path);
                     }
                     break;
+            }
+
+            if (node.Then != null && node.Then.Count > 0)
+            {
+                for (int i = 0; i < node.Then.Count; i++)
+                    ValidateOutputNode(node.Then[i], issues, $"{path}.then[{i}]");
             }
         }
 

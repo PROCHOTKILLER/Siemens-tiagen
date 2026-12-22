@@ -14,6 +14,7 @@ using Siemens.Engineering.SW.Blocks;
 using Siemens.Engineering.SW.Blocks.Interface;
 using Siemens.Engineering.SW.ExternalSources;
 using Siemens.Engineering.SW.Tags;
+using Siemens.Engineering.SW.TechnologicalObjects;
 using Siemens.Engineering.SW.Types;
 using TiaGen.Core.Lad;
 using TiaGen.Core.Manifest;
@@ -62,15 +63,212 @@ namespace TiaGen.Openness.Executors
             // 3b. SimaticML XML & declarative LAD (.lad.json) FBs/FCs via Blocks.Import
             ApplyXmlAndLadBlocks(plc, nonObXmlLad, plan);
 
-            // 4. Instance DBs (must exist before OBs that call them; works for library, SCL, XML & LAD FBs)
+            // 4a. Instance DBs (must exist before OBs that call them; works for library, SCL, XML & LAD FBs)
             ApplyInstanceDbs(plc, plcSpec.InstanceDbs);
 
-            // 5. Organization Blocks (SCL/AWL OBs and LAD/XML OBs calling generated Instance DBs)
+            // 4b. Technology Objects (PID_Compact, PID_Temp, TO_SpeedAxis, TO_PositioningAxis, XML import, MasterCopy)
+            ApplyTechnologyObjects(plc, plan.ResolvedTechnologyObjects, libraries);
+
+            // 5. Organization Blocks (SCL/AWL OBs and LAD/XML OBs calling generated Instance DBs & TOs)
             ApplyExternalSources(plc, obExternal, plcSpec.CleanupExternalSources);
             ApplyXmlAndLadBlocks(plc, obXmlLad, plan);
 
-            // 6. Direct DB StartValue overrides (V17 API without XML re-import)
+            // 6. Direct DB StartValue overrides (V17 API without XML re-import; supports nested member paths)
             ApplyStartValueOverrides(plc, plcSpec.StartValueOverrides);
+        }
+
+        private static void ApplyTechnologyObjects(
+            PlcSoftware plc,
+            List<ResolvedTechnologyObjectSpec> items,
+            GlobalLibraryRegistry libraries)
+        {
+            if (items == null || items.Count == 0) return;
+
+            var toGroup = plc.TechnologicalObjectGroup
+                ?? throw new NotSupportedException("PlcSoftware.TechnologicalObjectGroup is not available on this PLC.");
+            TechnologicalInstanceDBComposition composition = toGroup.TechnologicalObjects;
+
+            foreach (var resolved in items)
+            {
+                TechnologyObjectSpec spec = resolved.Spec;
+                string ifExists = string.IsNullOrWhiteSpace(spec.IfExists) ? "Replace" : spec.IfExists;
+
+                TechnologicalInstanceDB existing = composition.Find(spec.Name);
+                if (existing != null)
+                {
+                    if (string.Equals(ifExists, "Skip", StringComparison.OrdinalIgnoreCase))
+                        continue;
+
+                    if (string.Equals(ifExists, "Fail", StringComparison.OrdinalIgnoreCase))
+                        throw new InvalidOperationException($"Technology Object '{spec.Name}' already exists (ifExists='Fail').");
+
+                    existing.Delete();
+                }
+
+                TechnologicalInstanceDB created;
+                if (!string.IsNullOrWhiteSpace(resolved.ImportXmlAbsolute))
+                {
+                    IList<TechnologicalInstanceDB> imported = composition.Import(
+                        new FileInfo(resolved.ImportXmlAbsolute),
+                        ImportOptions.Override);
+                    created = imported.FirstOrDefault() ?? composition.Find(spec.Name);
+                    if (created != null && !string.IsNullOrWhiteSpace(spec.Name) &&
+                        !string.Equals(created.Name, spec.Name, StringComparison.Ordinal))
+                    {
+                        created.SetAttribute("Name", spec.Name);
+                    }
+                }
+                else if (spec.FromMasterCopy != null)
+                {
+                    if (libraries == null)
+                        throw new InvalidOperationException("GlobalLibraryRegistry is required when technologyObject.fromMasterCopy is used.");
+
+                    MasterCopy copy = libraries.ResolveMasterCopy(spec.FromMasterCopy.Library, spec.FromMasterCopy.Path);
+                    created = composition.CreateFrom(copy);
+                    if (created != null && !string.IsNullOrWhiteSpace(spec.Name) &&
+                        !string.Equals(created.Name, spec.Name, StringComparison.Ordinal))
+                    {
+                        created.SetAttribute("Name", spec.Name);
+                    }
+                }
+                else
+                {
+                    Version ver = Version.Parse(spec.Version);
+                    try
+                    {
+                        created = composition.Create(spec.Name, spec.Type, ver);
+                    }
+                    catch (Exception ex)
+                    {
+                        throw new InvalidOperationException(
+                            $"Failed to create Technology Object '{spec.Name}' of type '{spec.Type}' version '{ver}': {ex.Message}",
+                            ex);
+                    }
+                }
+
+                if (created == null)
+                    throw new InvalidOperationException($"Technology Object '{spec.Name}' could not be created or resolved.");
+
+                if (spec.AutoNumber.HasValue)
+                {
+                    created.AutoNumber = spec.AutoNumber.Value;
+                    if (!spec.AutoNumber.Value && spec.Number.HasValue && spec.Number.Value > 0)
+                    {
+                        created.Number = spec.Number.Value;
+                    }
+                }
+
+                if (spec.Parameters != null && spec.Parameters.Count > 0)
+                {
+                    ApplyTechnologyObjectParameters(created, spec.Parameters);
+                }
+            }
+        }
+
+        private static void ApplyTechnologyObjectParameters(
+            TechnologicalInstanceDB techObj,
+            Dictionary<string, object> parameters)
+        {
+            foreach (var kv in parameters)
+            {
+                string paramName = kv.Key;
+                object rawValue = kv.Value;
+
+                // 1. Primary path: TechnologicalInstanceDB.Parameters (Motion / PID configuration parameters)
+                TechnologicalParameter param = techObj.Parameters.Find(paramName);
+                if (param != null)
+                {
+                    object currentVal = null;
+                    try { currentVal = param.Value; } catch { }
+                    object coerced = CoerceParameterValue(currentVal, rawValue);
+                    try
+                    {
+                        param.Value = coerced;
+                    }
+                    catch
+                    {
+                        param.SetAttribute("Value", coerced);
+                    }
+                    continue;
+                }
+
+                // 2. Fallback path: Interface member StartValue (supports dot-delimited nested members like Retain.CtrlParams.Gain)
+                Member member = FindMemberByPath(techObj.Interface?.Members, paramName);
+                if (member != null)
+                {
+                    string formatted = FormatStartValue(rawValue);
+                    member.SetAttribute("StartValue", formatted);
+                    continue;
+                }
+
+                throw new InvalidOperationException(
+                    $"Parameter or interface member '{paramName}' not found on Technology Object '{techObj.Name}' ({techObj.OfSystemLibElement} V{techObj.OfSystemLibVersion}).");
+            }
+        }
+
+        private static object CoerceParameterValue(object currentValue, object incomingValue)
+        {
+            if (incomingValue == null) return null;
+            if (currentValue == null) return incomingValue;
+
+            Type targetType = currentValue.GetType();
+            if (targetType.IsInstanceOfType(incomingValue))
+                return incomingValue;
+
+            if (targetType.IsEnum)
+            {
+                if (incomingValue is string s)
+                    return Enum.Parse(targetType, s, ignoreCase: true);
+                return Enum.ToObject(targetType, incomingValue);
+            }
+
+            if (targetType == typeof(string))
+                return Convert.ToString(incomingValue, CultureInfo.InvariantCulture);
+
+            if (targetType == typeof(bool))
+            {
+                if (incomingValue is string bs && bool.TryParse(bs, out bool parsedBool))
+                    return parsedBool;
+                return Convert.ToBoolean(incomingValue, CultureInfo.InvariantCulture);
+            }
+
+            try
+            {
+                return Convert.ChangeType(incomingValue, targetType, CultureInfo.InvariantCulture);
+            }
+            catch
+            {
+                return incomingValue;
+            }
+        }
+
+        private static string FormatStartValue(object val)
+        {
+            if (val == null) return string.Empty;
+            if (val is bool b) return b ? "TRUE" : "FALSE";
+            return Convert.ToString(val, CultureInfo.InvariantCulture);
+        }
+
+        private static Member FindMemberByPath(MemberComposition rootMembers, string memberPath)
+        {
+            if (rootMembers == null || string.IsNullOrWhiteSpace(memberPath)) return null;
+
+            Member direct = rootMembers.Find(memberPath);
+            if (direct != null) return direct; if (!memberPath.StartsWith("Static.", StringComparison.OrdinalIgnoreCase)) { Member underStatic = rootMembers.Find("Static." + memberPath); if (underStatic != null) return underStatic; }
+
+            string[] parts = memberPath.Split(new[] { '.' }, StringSplitOptions.RemoveEmptyEntries);
+            MemberComposition currentComp = rootMembers;
+            Member current = null;
+
+            foreach (string part in parts)
+            {
+                if (currentComp == null) return null;
+                current = currentComp.Find(part);
+                if (current == null) return null;
+                var subProp = current.GetType().GetProperty("Members") ?? current.GetType().GetProperty("SubMembers"); currentComp = subProp?.GetValue(current, null) as MemberComposition;
+            }
+
+            return current;
         }
 
         private static void ApplyLibraryImports(
@@ -212,7 +410,6 @@ namespace TiaGen.Openness.Executors
             }
         }
 
-
         private static bool IsObKind(string kind)
         {
             return string.Equals(kind, "ob", StringComparison.OrdinalIgnoreCase) ||
@@ -291,7 +488,6 @@ namespace TiaGen.Openness.Executors
                     src.AbsolutePath);
                 addedSources.Add(extSource);
 
-                // In V17, GenerateBlocksFromSource supports targeting a user subgroup directly (Manual Sec. 5.12.3.27).
                 GenerateBlockOption option = src.KeepOnError ? GenerateBlockOption.KeepOnError : GenerateBlockOption.None;
 
                 if (string.Equals(src.Kind, "udt", StringComparison.OrdinalIgnoreCase))
@@ -348,15 +544,16 @@ namespace TiaGen.Openness.Executors
         {
             foreach (var ov in overrides ?? new List<StartValueOverrideSpec>())
             {
-                DataBlock db = FindDataBlockRecursive(plc.BlockGroup, ov.DbName);
+                DataBlock db = FindDataBlockRecursive(plc.BlockGroup, ov.DbName)
+                    ?? (DataBlock)plc.TechnologicalObjectGroup?.TechnologicalObjects.Find(ov.DbName);
                 if (db == null)
                     throw new InvalidOperationException($"DataBlock '{ov.DbName}' not found for StartValue override.");
 
-                Member member = db.Interface.Members.Find(ov.MemberPath);
+                Member member = FindMemberByPath(db.Interface.Members, ov.MemberPath);
                 if (member == null)
                     throw new InvalidOperationException($"Member '{ov.MemberPath}' not found in DB '{ov.DbName}'.");
 
-                member.SetAttribute("StartValue", ov.Value);
+                member.SetAttribute("StartValue", FormatStartValue(ov.Value));
             }
         }
 

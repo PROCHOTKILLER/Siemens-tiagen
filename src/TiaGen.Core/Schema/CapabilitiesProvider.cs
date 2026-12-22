@@ -9,7 +9,7 @@ namespace TiaGen.Core.Schema
             return new Dictionary<string, object>
             {
                 ["tool"] = "tiagen",
-                ["version"] = "0.6.0",
+                ["version"] = "0.7.0",
                 ["targetTiaPortal"] = "V17 (net48 single-file portable host, forward-compatible via Registry lookup)",
                 ["commands"] = new[]
                 {
@@ -40,7 +40,8 @@ namespace TiaGen.Core.Schema
                     "TIA V17 CPU Security (PlcAccessLevelProvider, PlcMasterSecretConfigurator, DisplayProtection)",
                     "PlcTagTables + PlcTags + PlcUserConstants",
                     "ExternalSources (.udt/.scl/.db/.awl) -> GenerateBlocksFromSource into subgroups (V17)",
-                    "LAD / SimaticML XML (.lad.json compiler + .xml Blocks.Import / Blocks.Export, FlgNet/v4 + Interface/v5)",
+                    "LAD / SimaticML XML (.lad.json compiler with TON/TOF/TP/TONR, CTU/CTD/CTUD, SR/RS, InRange/OutRange, Add/Sub/Mul/Div/Mod, Convert, NORM_X/SCALE_X, EN/ENO chaining + .xml Blocks.Import/Export)",
+                    "Technology Objects generation & parameterization (TechnologicalInstanceDB Create / Import XML / MasterCopy + Parameters & nested StartValue overrides: PID_Compact, PID_Temp, TO_SpeedAxis, TO_PositioningAxis)",
                     "Project topology discovery (DeviceGroups, Subnets, PROFINET IoSystems, PLC/HMI/VFD/IO role classification)",
                     "Selective multi-device export (--device/--group/--plc/--hmi/--vfd/--block-group/--block, --compile-before-export, --cax, --format raw|ai|both) with SimaticML -> AI LAD/SCL summarizer",
                     "CreateInstanceDB + direct DB StartValue override (V17)",
@@ -50,7 +51,6 @@ namespace TiaGen.Core.Schema
                 },
                 ["roadmap"] = new[]
                 {
-                    "v0.7.0: Extended LAD/FBD instruction set (CTU/SR/Math) & Technology Objects generation",
                     "v0.8.0: Multi-PLC manifest builds & HMI tag/connection generation"
                 }
             };

@@ -1,0 +1,172 @@
+{
+  "blockType": "FB",
+  "name": "FB_ExtendedLadDemo",
+  "autoNumber": true,
+  "optimizedAccess": true,
+  "title": {
+    "en-US": "Extended LAD v0.7.0 Demo",
+    "pl-PL": "Demo rozszerzonego LAD v0.7.0"
+  },
+  "interface": {
+    "input": [
+      {
+        "name": "Start",
+        "dataType": "Bool"
+      },
+      {
+        "name": "Stop",
+        "dataType": "Bool"
+      },
+      {
+        "name": "Pulse",
+        "dataType": "Bool"
+      },
+      {
+        "name": "ResetCnt",
+        "dataType": "Bool"
+      },
+      {
+        "name": "RawAdc",
+        "dataType": "Int"
+      },
+      {
+        "name": "Offset",
+        "dataType": "Real",
+        "startValue": "0.0"
+      }
+    ],
+    "output": [
+      {
+        "name": "Running",
+        "dataType": "Bool"
+      },
+      {
+        "name": "CountDone",
+        "dataType": "Bool"
+      },
+      {
+        "name": "CountVal",
+        "dataType": "Int"
+      },
+      {
+        "name": "ScaledValue",
+        "dataType": "Real"
+      },
+      {
+        "name": "InOperatingRange",
+        "dataType": "Bool"
+      }
+    ],
+    "static": [
+      {
+        "name": "sLatchRun",
+        "dataType": "Bool"
+      },
+      {
+        "name": "sCounter",
+        "dataType": "CTU_INT"
+      },
+      {
+        "name": "sNormVal",
+        "dataType": "Real"
+      },
+      {
+        "name": "sEngBase",
+        "dataType": "Real"
+      }
+    ]
+  },
+  "networks": [
+    {
+      "title": {
+        "en-US": "1. SR Flip-Flop Run Latch"
+      },
+      "logic": {
+        "op": "no",
+        "tag": "#Start"
+      },
+      "outputs": [
+        {
+          "op": "sr",
+          "tag": "#sLatchRun",
+          "reset": "#Stop",
+          "q": "#Running"
+        }
+      ]
+    },
+    {
+      "title": {
+        "en-US": "2. CTU Batch Counter"
+      },
+      "logic": {
+        "op": "no",
+        "tag": "#Pulse"
+      },
+      "outputs": [
+        {
+          "op": "ctu",
+          "instance": "#sCounter",
+          "dataType": "Int",
+          "reset": "#ResetCnt",
+          "pv": "10",
+          "cv": "#CountVal",
+          "q": "#CountDone"
+        }
+      ]
+    },
+    {
+      "title": {
+        "en-US": "3. Analog NORM_X -> SCALE_X -> ADD Chain (EN/ENO)"
+      },
+      "outputs": [
+        {
+          "op": "norm_x",
+          "srcType": "Int",
+          "destType": "Real",
+          "min": "0",
+          "value": "#RawAdc",
+          "max": "27648",
+          "out": "#sNormVal",
+          "then": [
+            {
+              "op": "scale_x",
+              "srcType": "Real",
+              "destType": "Real",
+              "min": "0.0",
+              "value": "#sNormVal",
+              "max": "100.0",
+              "out": "#sEngBase",
+              "then": [
+                {
+                  "op": "add",
+                  "dataType": "Real",
+                  "in1": "#sEngBase",
+                  "in2": "#Offset",
+                  "out": "#ScaledValue"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "title": {
+        "en-US": "4. Operating Range Check (IN_RANGE)"
+      },
+      "logic": {
+        "op": "in_range",
+        "dataType": "Real",
+        "min": "5.0",
+        "value": "#ScaledValue",
+        "max": "95.0"
+      },
+      "outputs": [
+        {
+          "op": "coil",
+          "tag": "#InOperatingRange"
+        }
+      ]
+    }
+  ]
+}

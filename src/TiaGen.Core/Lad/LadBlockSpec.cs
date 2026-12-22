@@ -37,7 +37,7 @@ namespace TiaGen.Core.Lad
     public sealed class LadMemberSpec
     {
         public string Name { get; set; }
-        /// <summary>IEC type (Bool, Int, Real, Time, TON_TIME, TOF_TIME, TP_TIME) or PLC UDT ("UDT_MyType").</summary>
+        /// <summary>IEC type (Bool, Int, Real, Time, TON_TIME, TOF_TIME, TP_TIME, TONR_TIME, CTU_INT, CTD_INT, CTUD_INT, CTU_DINT, etc.) or PLC UDT ("UDT_MyType").</summary>
         public string DataType { get; set; }
         public string Version { get; set; }
         public string StartValue { get; set; }
@@ -56,9 +56,12 @@ namespace TiaGen.Core.Lad
 
     public sealed class LadLogicNode
     {
-        /// <summary>no | nc | and | or | p_trig | n_trig | cmp | ton | tof | tp</summary>
+        /// <summary>
+        /// no | nc | not | and | or | p_trig | n_trig | cmp | in_range | out_range |
+        /// ton | tof | tp | tonr | ctu | ctd | ctud | sr | rs
+        /// </summary>
         public string Op { get; set; }
-        /// <summary>For no, nc: global tag, DB path, or #local variable.</summary>
+        /// <summary>For no, nc, sr, rs: global tag, DB path, or #local variable.</summary>
         public string Tag { get; set; }
         /// <summary>For p_trig, n_trig: edge memory bit (#sEdge or DB bit).</summary>
         public string Mem { get; set; }
@@ -67,39 +70,91 @@ namespace TiaGen.Core.Lad
 
         // For cmp: == | != | > | >= | < | <=
         public string Cmp { get; set; }
+        /// <summary>Data type for cmp / in_range / out_range / counters (e.g. Int, DInt, Real).</summary>
         public string DataType { get; set; }
         public string Left { get; set; }
         public string Right { get; set; }
 
-        // For inline ton | tof | tp (IN from upstream rung, Q feeds downstream)
+        // For in_range / out_range
+        public string Min { get; set; }
+        public string Value { get; set; }
+        public string Max { get; set; }
+
+        // For inline ton | tof | tp | tonr
         public string Instance { get; set; }
         public string Pt { get; set; }
         public string Et { get; set; }
+
+        // For inline ctu | ctd | ctud | tonr | sr | rs
+        public string Pv { get; set; }
+        public string Cv { get; set; }
+        public string Reset { get; set; }
+        public string Load { get; set; }
+        public string Cd { get; set; }
+        public string Set { get; set; }
+        public LadLogicNode ResetLogic { get; set; }
+        public LadLogicNode SetLogic { get; set; }
     }
 
     public sealed class LadOutputNode
     {
-        /// <summary>coil | ncoil | set | reset | move | ton | tof | tp | call</summary>
+        /// <summary>
+        /// coil | ncoil | set | reset | sr | rs | move |
+        /// ton | tof | tp | tonr | ctu | ctd | ctud |
+        /// add | sub | mul | div | mod | convert | norm_x | scale_x | call
+        /// </summary>
         public string Op { get; set; }
-        /// <summary>For coil, ncoil, set, reset.</summary>
+        /// <summary>For coil, ncoil, set, reset, sr, rs.</summary>
         public string Tag { get; set; }
 
-        // For move
+        // For move / convert
         public string From { get; set; }
         public string To { get; set; }
 
-        // For ton | tof | tp
+        // For ton | tof | tp | tonr
         public string Instance { get; set; }
         public string Pt { get; set; }
         public string Et { get; set; }
-        /// <summary>Optional coil tag wired directly to timer Q output.</summary>
+        /// <summary>Optional coil tag wired directly to timer/counter/flip-flop Q (or QU for CTUD) output.</summary>
         public string Q { get; set; }
+
+        // For ctu | ctd | ctud
+        public string Pv { get; set; }
+        public string Cv { get; set; }
+        /// <summary>Optional coil tag wired to CTUD.QD output.</summary>
+        public string Qd { get; set; }
+        public string Reset { get; set; }
+        public string Load { get; set; }
+        public string Cd { get; set; }
+
+        // For sr | rs
+        public string Set { get; set; }
+        public LadLogicNode ResetLogic { get; set; }
+        public LadLogicNode SetLogic { get; set; }
+
+        // For math (add, sub, mul, div, mod), convert, norm_x, scale_x
+        public string DataType { get; set; }
+        public string SrcType { get; set; }
+        public string DestType { get; set; }
+        public string In1 { get; set; }
+        public string In2 { get; set; }
+        /// <summary>Optional list of 2+ inputs for multi-input Add / Mul instructions.</summary>
+        public List<string> Inputs { get; set; } = new List<string>();
+        public string Min { get; set; }
+        public string Value { get; set; }
+        public string Max { get; set; }
+        public string Out { get; set; }
 
         // For call (FB or FC)
         public string Block { get; set; }
         /// <summary>FB | FC</summary>
         public string BlockType { get; set; } = "FB";
         public List<LadCallParamSpec> Parameters { get; set; } = new List<LadCallParamSpec>();
+
+        /// <summary>
+        /// Optional series-chained outputs wired from this instruction's ENO (or Q/QU/q for timers/counters/SR/RS).
+        /// </summary>
+        public List<LadOutputNode> Then { get; set; } = new List<LadOutputNode>();
     }
 
     public sealed class LadCallParamSpec

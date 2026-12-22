@@ -90,3 +90,8 @@ Start from `<output>/index.json`, then inspect only the targeted files:
   ```
 - **Export alongside AI context:** add `--cax` to `tiagen export ...` (opt-in scope; outputs `cax/<name>.aml` and `.export.log`).
 - **Manifest hardware builds:** set `hardware.strategy = "Aml"` + `hardware.amlImportFile` (optional `amlImportOptions`), and/or declare `hardware.ioSystems` (`controllerDevice`, `subnet`, `ioDevices` with optional `pnDeviceName` and `deviceNumber`) to wire PROFINET IO-Systems automatically during `tiagen build`.
+
+## 7. Extended LAD Compiler & Technology Objects (v0.7.0+)
+
+- **LAD JSON (`compile-lad` & `plc.sources` with `kind: "Lad"`):** supports `sr`/`rs`, `ctu`/`ctd`/`ctud`, `tonr`, `not`, `in_range`/`out_range`, `add`/`sub`/`mul`/`div`/`mod`, `convert`, `norm_x`, `scale_x`, and `EN/ENO` series chaining via `then`. See `examples/lad-v07-extended.lad.json`.
+- **Technology Objects (`plc.technologyObjects`):** create via `type` + `version` (e.g. `PID_Compact` `2.4`, `PID_Temp` `1.2`, `TO_SpeedAxis` `6.0`), `importXml`, or `fromMasterCopy`, and configure `parameters` (resolves `TechnologicalInstanceDB.Parameters` with fallback to nested `Interface.Members` `StartValue`). See `examples/to-and-lad-manifest.json`.

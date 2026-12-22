@@ -696,6 +696,31 @@ namespace TiaGen.Core.Export
                     return string.IsNullOrEmpty(prev) ? cmp : $"{prev} AND {cmp}";
                 }
 
+                if (string.Equals(name, "InRange", StringComparison.OrdinalIgnoreCase) ||
+                    string.Equals(name, "OutRange", StringComparison.OrdinalIgnoreCase))
+                {
+                    string min = GetOperand(src.UId, "min");
+                    string val = GetOperand(src.UId, "in");
+                    string max = GetOperand(src.UId, "max");
+                    string rng = $"{name.ToUpperInvariant()}({min}..{max}, {val})";
+                    pinSource.TryGetValue(PinKey(src.UId, "pre"), out WireEnd prevEnd);
+                    string prev = EvalFlow(prevEnd, depth + 1);
+                    return string.IsNullOrEmpty(prev) ? rng : $"{prev} AND {rng}";
+                }
+
+                if (string.Equals(name, "Sr", StringComparison.OrdinalIgnoreCase) ||
+                    string.Equals(name, "Rs", StringComparison.OrdinalIgnoreCase))
+                {
+                    string op = GetOperand(src.UId, "operand");
+                    string sPin = string.Equals(name, "Sr", StringComparison.OrdinalIgnoreCase) ? "s" : "s1";
+                    string rPin = string.Equals(name, "Sr", StringComparison.OrdinalIgnoreCase) ? "r1" : "r";
+                    pinSource.TryGetValue(PinKey(src.UId, sPin), out WireEnd sEnd);
+                    pinSource.TryGetValue(PinKey(src.UId, rPin), out WireEnd rEnd);
+                    string sExpr = EvalFlow(sEnd, depth + 1) ?? "TRUE";
+                    string rExpr = EvalFlow(rEnd, depth + 1) ?? "FALSE";
+                    return $"{name.ToUpperInvariant()}({op}, S:={sExpr}, R:={rExpr}).{src.Pin}";
+                }
+
                 if (TimerParts.Contains(name))
                 {
                     string inst = FormatInstance(el);
@@ -780,7 +805,9 @@ namespace TiaGen.Core.Export
                          !string.Equals(name, "Not", StringComparison.OrdinalIgnoreCase) &&
                          !string.Equals(name, "PBox", StringComparison.OrdinalIgnoreCase) &&
                          !string.Equals(name, "NBox", StringComparison.OrdinalIgnoreCase) &&
-                         !ComparatorSymbols.ContainsKey(name))
+                         !ComparatorSymbols.ContainsKey(name) &&
+                         !string.Equals(name, "InRange", StringComparison.OrdinalIgnoreCase) &&
+                         !string.Equals(name, "OutRange", StringComparison.OrdinalIgnoreCase))
                 {
                     // Dynamic box formatter for any TIA instruction (MB_SERVER, NORM_X, SCALE_X, Add, Sub, SR, RS, Convert, etc.)
                     bool hasEn = pinSource.TryGetValue(PinKey(uid, "en"), out WireEnd enEnd);

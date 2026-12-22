@@ -39,7 +39,7 @@
         },
         "security": {
           "accessLevel": "FullAccess",
-          "masterSecretMode": "Skip"
+          "masterSecretMode": "Protect", "masterSecretPassword": "TiaGen#Demo2026!"
         }
       },
       {
