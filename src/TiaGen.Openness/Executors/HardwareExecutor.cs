@@ -35,16 +35,20 @@ namespace TiaGen.Openness.Executors
             // 2. Devices, modules, network & V17 CPU security
             foreach (var devSpec in hw.Devices ?? new List<DeviceSpec>())
             {
-                Device device = project.Devices.Find(devSpec.Name);
+                Device device = FindDeviceAnywhere(project, devSpec.Name);
                 if (device == null)
                 {
+                    DeviceComposition targetDevices = string.IsNullOrWhiteSpace(devSpec.Group)
+                        ? project.Devices
+                        : EnsureDeviceUserGroup(project, devSpec.Group).Devices;
+
                     if (devSpec.FromMasterCopy != null)
                     {
                         if (libraries == null)
                             throw new InvalidOperationException("GlobalLibraryRegistry is required when using device.fromMasterCopy.");
 
                         MasterCopy copy = libraries.ResolveMasterCopy(devSpec.FromMasterCopy.Library, devSpec.FromMasterCopy.Path);
-                        device = project.Devices.CreateFrom(copy);
+                        device = targetDevices.CreateFrom(copy);
 
                         if (!string.IsNullOrWhiteSpace(devSpec.Name) &&
                             !string.Equals(device.Name, devSpec.Name, StringComparison.Ordinal))
@@ -55,7 +59,7 @@ namespace TiaGen.Openness.Executors
                     else if (!string.IsNullOrWhiteSpace(devSpec.TypeIdentifier))
                     {
                         string itemName = string.IsNullOrWhiteSpace(devSpec.ItemName) ? devSpec.Name : devSpec.ItemName;
-                        device = project.Devices.CreateWithItem(devSpec.TypeIdentifier, itemName, devSpec.Name);
+                        device = targetDevices.CreateWithItem(devSpec.TypeIdentifier, itemName, devSpec.Name);
                     }
                     else
                     {
@@ -192,12 +196,55 @@ namespace TiaGen.Openness.Executors
             }
         }
 
+        public static Device FindDeviceAnywhere(Project project, string name)
+        {
+            if (project == null || string.IsNullOrWhiteSpace(name)) return null;
+
+            Device direct = project.Devices.Find(name);
+            if (direct != null) return direct;
+
+            foreach (DeviceUserGroup grp in project.DeviceGroups)
+            {
+                Device found = FindDeviceInGroupRecursive(grp, name);
+                if (found != null) return found;
+            }
+
+            return null;
+        }
+
+        private static Device FindDeviceInGroupRecursive(DeviceUserGroup group, string name)
+        {
+            Device direct = group.Devices.Find(name);
+            if (direct != null) return direct;
+
+            foreach (DeviceUserGroup sub in group.Groups)
+            {
+                Device found = FindDeviceInGroupRecursive(sub, name);
+                if (found != null) return found;
+            }
+
+            return null;
+        }
+
+        public static DeviceUserGroup EnsureDeviceUserGroup(Project project, string slashPath)
+        {
+            string[] parts = slashPath.Split(new[] { '/', '\\' }, StringSplitOptions.RemoveEmptyEntries);
+            DeviceUserGroup current = null;
+            foreach (string rawPart in parts)
+            {
+                string part = rawPart.Trim();
+                DeviceUserGroupComposition groups = current == null ? project.DeviceGroups : current.Groups;
+                current = groups.Find(part) ?? groups.Create(part);
+            }
+            return current;
+        }
+
         private static Device ResolveDevice(Project project, Dictionary<string, Device> devicesByName, string name)
         {
             if (string.IsNullOrWhiteSpace(name)) return null;
             if (devicesByName != null && devicesByName.TryGetValue(name, out Device cached))
                 return cached;
-            return project.Devices.Find(name);
+            return FindDeviceAnywhere(project, name);
         }
 
         private static NetworkInterface FindNetworkInterfaceWithController(Device device)

@@ -38,16 +38,34 @@ namespace TiaGen.Openness.Executors
 
         public void Apply(Project project, PlcSoftware plc, ExecutionPlan plan, GlobalLibraryRegistry libraries = null)
         {
-            var plcSpec = plan.Manifest.Plc;
+            ResolvedPlcPlan primary = plan?.ResolvedPlcs?.FirstOrDefault() ?? new ResolvedPlcPlan
+            {
+                TargetDevice = plan?.Manifest?.Plc?.TargetDevice,
+                Options = plan?.Manifest?.Plc,
+                ResolvedLibraryImports = plan?.ResolvedLibraryImports ?? new List<LibraryImportSpec>(),
+                ResolvedSources = plan?.ResolvedSources ?? new List<ResolvedSourceItem>(),
+                ResolvedTechnologyObjects = plan?.ResolvedTechnologyObjects ?? new List<ResolvedTechnologyObjectSpec>()
+            };
+            Apply(project, plc, primary, plan, libraries);
+        }
+
+        public void Apply(
+            Project project,
+            PlcSoftware plc,
+            ResolvedPlcPlan plcPlan,
+            ExecutionPlan rootPlan,
+            GlobalLibraryRegistry libraries = null)
+        {
+            var plcSpec = plcPlan?.Options;
             if (plcSpec == null) return;
 
             // 1. Library imports first (ordered Udt -> TagTable -> BlockGroup -> Block) so project SCL/InstanceDBs can reference them
-            ApplyLibraryImports(plc, plan.ResolvedLibraryImports, libraries);
+            ApplyLibraryImports(plc, plcPlan.ResolvedLibraryImports, libraries);
 
             // 2. Tag tables, tags & user constants
             ApplyTagTables(project, plc, plcSpec.TagTables);
 
-            var allSources = plan.ResolvedSources ?? new List<ResolvedSourceItem>();
+            var allSources = plcPlan.ResolvedSources ?? new List<ResolvedSourceItem>();
             var nonObSources = allSources.Where(s => !IsObKind(s.Kind)).ToList();
             var obSources = allSources.Where(s => IsObKind(s.Kind)).ToList();
 
@@ -61,17 +79,17 @@ namespace TiaGen.Openness.Executors
             ApplyExternalSources(plc, nonObExternal, plcSpec.CleanupExternalSources);
 
             // 3b. SimaticML XML & declarative LAD (.lad.json) FBs/FCs via Blocks.Import
-            ApplyXmlAndLadBlocks(plc, nonObXmlLad, plan);
+            ApplyXmlAndLadBlocks(plc, nonObXmlLad, rootPlan);
 
             // 4a. Instance DBs (must exist before OBs that call them; works for library, SCL, XML & LAD FBs)
             ApplyInstanceDbs(plc, plcSpec.InstanceDbs);
 
             // 4b. Technology Objects (PID_Compact, PID_Temp, TO_SpeedAxis, TO_PositioningAxis, XML import, MasterCopy)
-            ApplyTechnologyObjects(plc, plan.ResolvedTechnologyObjects, libraries);
+            ApplyTechnologyObjects(plc, plcPlan.ResolvedTechnologyObjects, libraries);
 
             // 5. Organization Blocks (SCL/AWL OBs and LAD/XML OBs calling generated Instance DBs & TOs)
             ApplyExternalSources(plc, obExternal, plcSpec.CleanupExternalSources);
-            ApplyXmlAndLadBlocks(plc, obXmlLad, plan);
+            ApplyXmlAndLadBlocks(plc, obXmlLad, rootPlan);
 
             // 6. Direct DB StartValue overrides (V17 API without XML re-import; supports nested member paths)
             ApplyStartValueOverrides(plc, plcSpec.StartValueOverrides);
@@ -254,7 +272,12 @@ namespace TiaGen.Openness.Executors
             if (rootMembers == null || string.IsNullOrWhiteSpace(memberPath)) return null;
 
             Member direct = rootMembers.Find(memberPath);
-            if (direct != null) return direct; if (!memberPath.StartsWith("Static.", StringComparison.OrdinalIgnoreCase)) { Member underStatic = rootMembers.Find("Static." + memberPath); if (underStatic != null) return underStatic; }
+            if (direct != null) return direct;
+            if (!memberPath.StartsWith("Static.", StringComparison.OrdinalIgnoreCase))
+            {
+                Member underStatic = rootMembers.Find("Static." + memberPath);
+                if (underStatic != null) return underStatic;
+            }
 
             string[] parts = memberPath.Split(new[] { '.' }, StringSplitOptions.RemoveEmptyEntries);
             MemberComposition currentComp = rootMembers;

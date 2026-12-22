@@ -33,6 +33,14 @@ namespace TiaGen.Core.Planning
         {
             "Udt", "TagTable", "BlockGroup", "Block"
         };
+        private static readonly HashSet<string> AllowedHmiLibraryTargetKinds = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+        {
+            "TagTable", "Tag", "Screen", "Template", "Popup", "Script"
+        };
+        private static readonly HashSet<string> AllowedHmiXmlKinds = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+        {
+            "Cycle", "Connection", "TextList", "Graphic", "GraphicList", "TagTable", "Tag", "Template", "Popup", "Slidein", "Screen", "Script"
+        };
         private static readonly HashSet<string> AllowedIfExistsPolicies = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
         {
             "Replace", "Skip", "Fail"
@@ -165,7 +173,7 @@ namespace TiaGen.Core.Planning
                 });
             }
 
-            // 5. Hardware validation: CAx/AML strategy, devices, slots, IO overlaps, PROFINET IoSystems
+            // 5. Hardware validation: CAx/AML strategy, devices, groups, slots, IO overlaps, PROFINET IoSystems
             string hwStrategy = string.IsNullOrWhiteSpace(manifest.Hardware?.Strategy)
                 ? "OpennessApi"
                 : manifest.Hardware.Strategy;
@@ -230,6 +238,17 @@ namespace TiaGen.Core.Planning
                 else if (!deviceNames.Add(dev.Name))
                 {
                     AddError(outcome, "PLAN_HW_DEV_DUP", $"Duplicate device name: '{dev.Name}'.", "$.hardware.devices");
+                }
+
+                if (!string.IsNullOrWhiteSpace(dev.Group))
+                {
+                    var segments = dev.Group.Split(new[] { '/', '\\' }, StringSplitOptions.RemoveEmptyEntries);
+                    if (segments.Length == 0 || segments.Any(seg => !ValidTiaNameRegex.IsMatch(seg.Trim())))
+                    {
+                        AddError(outcome, "PLAN_HW_DEV_GROUP",
+                            $"Invalid device group path '{dev.Group}' on device '{dev.Name}'.",
+                            $"$.hardware.devices[{dev.Name}].group");
+                    }
                 }
 
                 bool hasTypeId = !string.IsNullOrWhiteSpace(dev.TypeIdentifier);
@@ -300,22 +319,141 @@ namespace TiaGen.Core.Planning
             // Validate PROFINET IO-Systems
             ValidateIoSystems(outcome, manifest.Hardware?.IoSystems, deviceNames, subnetNames, hasAmlImport);
 
-            // 6. PLC target, library imports & external sources validation
-            if (manifest.Plc != null && !string.IsNullOrWhiteSpace(manifest.Plc.TargetDevice))
+            // 6. Multi-PLC planning (combines legacy $.plc and $.plcs)
+            var plcSpecsWithPaths = CollectPlcSpecs(manifest);
+            var resolvedPlcs = new List<ResolvedPlcPlan>();
+            var seenPlcTargets = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+            foreach (var entry in plcSpecsWithPaths)
             {
-                if (!hasAmlImport && deviceNames.Count > 0 && !deviceNames.Contains(manifest.Plc.TargetDevice))
+                PlcOptions plcSpec = entry.spec;
+                string basePath = entry.jsonPath;
+
+                if (string.IsNullOrWhiteSpace(plcSpec.TargetDevice))
+                {
+                    if (HasAnyPlcPayload(plcSpec) || (manifest.Plcs != null && manifest.Plcs.Count > 0))
+                    {
+                        AddError(outcome, "PLAN_PLC_TARGET_REQUIRED",
+                            "PLC configuration requires 'targetDevice'.",
+                            basePath + ".targetDevice");
+                    }
+                    continue;
+                }
+
+                if (!seenPlcTargets.Add(plcSpec.TargetDevice))
+                {
+                    AddError(outcome, "PLAN_PLC_DUP_TARGET",
+                        $"Duplicate PLC configuration for targetDevice '{plcSpec.TargetDevice}'.",
+                        basePath + ".targetDevice");
+                }
+
+                if (!hasAmlImport && deviceNames.Count > 0 && !deviceNames.Contains(plcSpec.TargetDevice))
                 {
                     AddError(outcome, "PLAN_PLC_TARGET",
-                        $"PLC targetDevice '{manifest.Plc.TargetDevice}' not found in hardware.devices.",
-                        "$.plc.targetDevice");
+                        $"PLC targetDevice '{plcSpec.TargetDevice}' not found in hardware.devices.",
+                        basePath + ".targetDevice");
+                }
+
+                var resolvedLibImports = ValidateAndOrderLibraryImports(outcome, plcSpec.LibraryImports, libraryAliases, basePath);
+                var resolvedTechObjects = ValidateTechnologyObjects(outcome, plcSpec.TechnologyObjects, libraryAliases, manifestDirectory, basePath);
+                var resolvedSources = ValidateAndOrderSources(outcome, plcSpec.Sources, manifestDirectory, basePath);
+
+                // Validate Tag names per PLC (each CPU has its own PLC tag namespace)
+                var seenTags = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                foreach (var table in plcSpec.TagTables ?? new List<TagTableSpec>())
+                {
+                    foreach (var tag in table.Tags ?? new List<TagSpec>())
+                    {
+                        if (string.IsNullOrWhiteSpace(tag.Name) || tag.Name.Trim() != tag.Name)
+                        {
+                            AddError(outcome, "PLAN_TAG_NAME", $"Invalid PLC tag name: '{tag.Name}'.", $"{basePath}.tagTables[{table.Name}]");
+                        }
+                        else if (!seenTags.Add(tag.Name))
+                        {
+                            AddError(outcome, "PLAN_TAG_DUP", $"Duplicate PLC tag name: '{tag.Name}'.", $"{basePath}.tagTables[{table.Name}]");
+                        }
+                    }
+                }
+
+                resolvedPlcs.Add(new ResolvedPlcPlan
+                {
+                    TargetDevice = plcSpec.TargetDevice,
+                    Options = plcSpec,
+                    ResolvedLibraryImports = resolvedLibImports,
+                    ResolvedSources = resolvedSources,
+                    ResolvedTechnologyObjects = resolvedTechObjects
+                });
+            }
+
+            // 7. HMI planning ($.hmis)
+            var resolvedHmis = ValidateHmis(outcome, manifest.Hmis, deviceNames, libraryAliases, hasAmlImport, manifestDirectory);
+
+            string extAp = $".ap{manifest.Tia.MajorVersion}";
+            string projectFile = (targetDirAbs != null && !string.IsNullOrWhiteSpace(manifest.Project?.Name))
+                ? Path.Combine(targetDirAbs, manifest.Project.Name, manifest.Project.Name + extAp)
+                : null;
+
+            ResolvedPlcPlan primaryPlc = resolvedPlcs.FirstOrDefault();
+
+            outcome.Plan = new ExecutionPlan
+            {
+                TiaMajorVersion = manifest.Tia.MajorVersion,
+                ProjectName = manifest.Project?.Name,
+                TargetDirectoryAbsolute = targetDirAbs,
+                ExpectedProjectFileAbsolute = projectFile,
+                TemplateArchiveAbsolute = templateAbs,
+                AmlImportFileAbsolute = amlImportAbs,
+                Manifest = manifest,
+                ResolvedLibraries = resolvedLibraries,
+                ResolvedLibraryImports = primaryPlc?.ResolvedLibraryImports ?? new List<LibraryImportSpec>(),
+                ResolvedSources = primaryPlc?.ResolvedSources ?? new List<ResolvedSourceItem>(),
+                ResolvedTechnologyObjects = primaryPlc?.ResolvedTechnologyObjects ?? new List<ResolvedTechnologyObjectSpec>(),
+                ResolvedPlcs = resolvedPlcs,
+                ResolvedHmis = resolvedHmis
+            };
+
+            return outcome;
+        }
+
+        private static List<(PlcOptions spec, string jsonPath)> CollectPlcSpecs(ProjectManifest manifest)
+        {
+            var list = new List<(PlcOptions, string)>();
+            if (manifest.Plc != null && (!string.IsNullOrWhiteSpace(manifest.Plc.TargetDevice) || HasAnyPlcPayload(manifest.Plc)))
+            {
+                list.Add((manifest.Plc, "$.plc"));
+            }
+
+            if (manifest.Plcs != null)
+            {
+                for (int i = 0; i < manifest.Plcs.Count; i++)
+                {
+                    if (manifest.Plcs[i] != null)
+                        list.Add((manifest.Plcs[i], $"$.plcs[{i}]"));
                 }
             }
 
-            var resolvedLibImports = ValidateAndOrderLibraryImports(outcome, manifest.Plc?.LibraryImports, libraryAliases);
-            var resolvedTechObjects = ValidateTechnologyObjects(outcome, manifest.Plc?.TechnologyObjects, libraryAliases, manifestDirectory);
+            return list;
+        }
 
+        private static bool HasAnyPlcPayload(PlcOptions plc)
+        {
+            if (plc == null) return false;
+            return (plc.LibraryImports != null && plc.LibraryImports.Count > 0) ||
+                   (plc.TagTables != null && plc.TagTables.Count > 0) ||
+                   (plc.Sources != null && plc.Sources.Count > 0) ||
+                   (plc.InstanceDbs != null && plc.InstanceDbs.Count > 0) ||
+                   (plc.TechnologyObjects != null && plc.TechnologyObjects.Count > 0) ||
+                   (plc.StartValueOverrides != null && plc.StartValueOverrides.Count > 0);
+        }
+
+        private static List<ResolvedSourceItem> ValidateAndOrderSources(
+            PlanOutcome outcome,
+            List<ExternalSourceSpec> sources,
+            string manifestDirectory,
+            string basePath)
+        {
             var resolvedSources = new List<ResolvedSourceItem>();
-            foreach (var src in manifest.Plc?.Sources ?? new List<ExternalSourceSpec>())
+            foreach (var src in sources ?? new List<ExternalSourceSpec>())
             {
                 string absFile = ResolveAbsolute(src.File, manifestDirectory);
                 string ext = Path.GetExtension(absFile);
@@ -326,14 +464,14 @@ namespace TiaGen.Core.Planning
                 {
                     AddError(outcome, "PLAN_SRC_EXT",
                         $"Unsupported source file '{src.File}'. Allowed: .scl, .udt, .db, .awl (ExternalSources), .xml (SimaticML), .lad.json (TiaGen LAD).",
-                        "$.plc.sources");
+                        basePath + ".sources");
                     continue;
                 }
                 if (!File.Exists(absFile))
                 {
                     AddError(outcome, "PLAN_SRC_MISSING",
                         $"Source file not found: {absFile}",
-                        "$.plc.sources");
+                        basePath + ".sources");
                     continue;
                 }
 
@@ -348,7 +486,7 @@ namespace TiaGen.Core.Planning
                     try
                     {
                         var ladSpec = LadValidator.LoadFromFile(absFile);
-                        var ladIssues = LadValidator.Validate(ladSpec, $"$.plc.sources[{Path.GetFileName(absFile)}]");
+                        var ladIssues = LadValidator.Validate(ladSpec, $"{basePath}.sources[{Path.GetFileName(absFile)}]");
                         outcome.Diagnostics.AddRange(ladIssues);
 
                         if (string.IsNullOrWhiteSpace(src.Kind) &&
@@ -361,7 +499,7 @@ namespace TiaGen.Core.Planning
                     {
                         AddError(outcome, "PLAN_LAD_PARSE",
                             $"Failed to parse LAD JSON '{src.File}': {ex.Message}",
-                            "$.plc.sources");
+                            basePath + ".sources");
                         continue;
                     }
                 }
@@ -376,49 +514,276 @@ namespace TiaGen.Core.Planning
                 });
             }
 
-            // Ensure UDTs are generated before DBs, SCL/AWL blocks and finally OBs
-            resolvedSources = resolvedSources
+            // Ensure UDTs are generated before DBs, SCL/AWL/LAD blocks and finally OBs
+            return resolvedSources
                 .OrderBy(s => SourceOrderRank(s.Kind))
                 .ToList();
+        }
 
-            // 7. Validate Tag names (no leading/trailing whitespace)
-            var seenTags = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-            foreach (var table in manifest.Plc?.TagTables ?? new List<TagTableSpec>())
+        private static List<ResolvedHmiPlan> ValidateHmis(
+            PlanOutcome outcome,
+            List<HmiOptions> hmis,
+            HashSet<string> deviceNames,
+            HashSet<string> validAliases,
+            bool hasAmlImport,
+            string manifestDirectory)
+        {
+            var resolved = new List<ResolvedHmiPlan>();
+            if (hmis == null || hmis.Count == 0) return resolved;
+
+            var seenTargets = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+            for (int i = 0; i < hmis.Count; i++)
             {
-                foreach (var tag in table.Tags ?? new List<TagSpec>())
+                var hmi = hmis[i];
+                string basePath = $"$.hmis[{i}]";
+                if (hmi == null) continue;
+
+                if (string.IsNullOrWhiteSpace(hmi.TargetDevice))
                 {
-                    if (string.IsNullOrWhiteSpace(tag.Name) || tag.Name.Trim() != tag.Name)
+                    AddError(outcome, "PLAN_HMI_TARGET_REQUIRED",
+                        "HMI configuration requires 'targetDevice'.",
+                        basePath + ".targetDevice");
+                }
+                else
+                {
+                    if (!seenTargets.Add(hmi.TargetDevice))
                     {
-                        AddError(outcome, "PLAN_TAG_NAME", $"Invalid PLC tag name: '{tag.Name}'.", $"$.plc.tagTables[{table.Name}]");
+                        AddError(outcome, "PLAN_HMI_DUP_TARGET",
+                            $"Duplicate HMI configuration for targetDevice '{hmi.TargetDevice}'.",
+                            basePath + ".targetDevice");
                     }
-                    else if (!seenTags.Add(tag.Name))
+
+                    if (!hasAmlImport && deviceNames.Count > 0 && !deviceNames.Contains(hmi.TargetDevice))
                     {
-                        AddError(outcome, "PLAN_TAG_DUP", $"Duplicate PLC tag name: '{tag.Name}'.", $"$.plc.tagTables[{table.Name}]");
+                        AddError(outcome, "PLAN_HMI_TARGET",
+                            $"HMI targetDevice '{hmi.TargetDevice}' not found in hardware.devices.",
+                            basePath + ".targetDevice");
                     }
                 }
+
+                // 1. Validate HMI Library Imports
+                var resolvedLibs = new List<HmiLibraryImportSpec>();
+                for (int j = 0; j < (hmi.LibraryImports?.Count ?? 0); j++)
+                {
+                    var imp = hmi.LibraryImports[j];
+                    string p = $"{basePath}.libraryImports[{j}]";
+
+                    if (string.IsNullOrWhiteSpace(imp.Library) || !validAliases.Contains(imp.Library))
+                    {
+                        AddError(outcome, "PLAN_HMI_LIB_REF",
+                            $"HMI library import references unknown library alias '{imp.Library}'.",
+                            p + ".library");
+                    }
+
+                    if (string.IsNullOrWhiteSpace(imp.Path))
+                    {
+                        AddError(outcome, "PLAN_HMI_LIB_PATH", "HMI library import path is required.", p + ".path");
+                    }
+
+                    string sourceKind = string.IsNullOrWhiteSpace(imp.SourceKind) ? "MasterCopy" : imp.SourceKind;
+                    bool isMasterCopy = string.Equals(sourceKind, "MasterCopy", StringComparison.OrdinalIgnoreCase);
+                    bool isType = string.Equals(sourceKind, "Type", StringComparison.OrdinalIgnoreCase);
+                    if (!isMasterCopy && !isType)
+                    {
+                        AddError(outcome, "PLAN_HMI_LIB_SOURCEKIND",
+                            $"Invalid HMI sourceKind '{sourceKind}'. Allowed: MasterCopy, Type.",
+                            p + ".sourceKind");
+                    }
+
+                    string targetKind = string.IsNullOrWhiteSpace(imp.TargetKind) ? "Screen" : imp.TargetKind;
+                    if (!AllowedHmiLibraryTargetKinds.Contains(targetKind))
+                    {
+                        AddError(outcome, "PLAN_HMI_LIB_TARGETKIND",
+                            $"Invalid HMI targetKind '{targetKind}'. Allowed: TagTable, Tag, Screen, Template, Popup, Script.",
+                            p + ".targetKind");
+                    }
+                    else if (isType &&
+                             !string.Equals(targetKind, "Screen", StringComparison.OrdinalIgnoreCase) &&
+                             !string.Equals(targetKind, "Script", StringComparison.OrdinalIgnoreCase))
+                    {
+                        AddError(outcome, "PLAN_HMI_LIB_TYPE_TARGET",
+                            $"HMI 'Type' imports support only targetKind 'Screen' or 'Script' (got '{targetKind}').",
+                            p + ".targetKind");
+                    }
+
+                    if (isType &&
+                        !string.IsNullOrWhiteSpace(imp.Version) &&
+                        !string.Equals(imp.Version, "latest", StringComparison.OrdinalIgnoreCase) &&
+                        !Version.TryParse(imp.Version, out _))
+                    {
+                        AddError(outcome, "PLAN_HMI_LIB_VER",
+                            $"Invalid HMI library type version '{imp.Version}'.",
+                            p + ".version");
+                    }
+
+                    string ifExists = string.IsNullOrWhiteSpace(imp.IfExists) ? "Replace" : imp.IfExists;
+                    if (!AllowedIfExistsPolicies.Contains(ifExists))
+                    {
+                        AddError(outcome, "PLAN_HMI_LIB_IFEXISTS",
+                            $"Invalid ifExists policy '{ifExists}'. Allowed: Replace, Skip, Fail.",
+                            p + ".ifExists");
+                    }
+
+                    resolvedLibs.Add(imp);
+                }
+
+                // Deterministic order: TagTable -> Tag -> Template -> Popup -> Screen -> Script
+                resolvedLibs = resolvedLibs.OrderBy(x => HmiTargetOrderRank(x.TargetKind)).ToList();
+
+                // 2. Validate HMI XML Imports
+                var resolvedXmls = new List<ResolvedHmiXmlImport>();
+                for (int j = 0; j < (hmi.XmlImports?.Count ?? 0); j++)
+                {
+                    var x = hmi.XmlImports[j];
+                    string p = $"{basePath}.xmlImports[{j}]";
+
+                    if (string.IsNullOrWhiteSpace(x.Kind) || !AllowedHmiXmlKinds.Contains(x.Kind))
+                    {
+                        AddError(outcome, "PLAN_HMI_XML_KIND",
+                            $"Invalid HMI xmlImport kind '{x.Kind}'. Allowed: Cycle, Connection, TextList, Graphic, TagTable, Tag, Template, Popup, Screen, Script.",
+                            p + ".kind");
+                    }
+
+                    if (string.IsNullOrWhiteSpace(x.File))
+                    {
+                        AddError(outcome, "PLAN_HMI_XML_FILE", "HMI xmlImport file is required.", p + ".file");
+                        continue;
+                    }
+
+                    string abs = ResolveAbsolute(x.File, manifestDirectory);
+                    if (!string.Equals(Path.GetExtension(abs), ".xml", StringComparison.OrdinalIgnoreCase))
+                    {
+                        AddError(outcome, "PLAN_HMI_XML_EXT",
+                            $"HMI xmlImport file '{x.File}' must have '.xml' extension.",
+                            p + ".file");
+                        continue;
+                    }
+
+                    if (!File.Exists(abs))
+                    {
+                        AddError(outcome, "PLAN_HMI_XML_MISSING",
+                            $"HMI XML file not found: {abs}",
+                            p + ".file");
+                        continue;
+                    }
+
+                    resolvedXmls.Add(new ResolvedHmiXmlImport
+                    {
+                        Kind = x.Kind,
+                        SourceName = Path.GetFileName(abs),
+                        AbsolutePath = abs,
+                        TargetFolder = x.TargetFolder
+                    });
+                }
+
+                resolvedXmls = resolvedXmls.OrderBy(x => HmiXmlOrderRank(x.Kind)).ToList();
+
+                // 3. Validate declarative HMI connections
+                var seenConns = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                for (int j = 0; j < (hmi.Connections?.Count ?? 0); j++)
+                {
+                    var c = hmi.Connections[j];
+                    string p = $"{basePath}.connections[{j}]";
+                    if (string.IsNullOrWhiteSpace(c.Name))
+                        AddError(outcome, "PLAN_HMI_CONN_NAME", "HMI connection name is required.", p + ".name");
+                    else if (!seenConns.Add(c.Name))
+                        AddError(outcome, "PLAN_HMI_CONN_DUP", $"Duplicate HMI connection name: '{c.Name}'.", p + ".name");
+                }
+
+                // 4. Validate declarative HMI tag tables & tags
+                var seenTables = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                var seenTags = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                for (int j = 0; j < (hmi.TagTables?.Count ?? 0); j++)
+                {
+                    var tbl = hmi.TagTables[j];
+                    string p = $"{basePath}.tagTables[{j}]";
+                    if (string.IsNullOrWhiteSpace(tbl.Name))
+                        AddError(outcome, "PLAN_HMI_TAGTABLE_NAME", "HMI tag table name is required.", p + ".name");
+                    else if (!seenTables.Add(tbl.Name))
+                        AddError(outcome, "PLAN_HMI_TAGTABLE_DUP", $"Duplicate HMI tag table name: '{tbl.Name}'.", p + ".name");
+
+                    foreach (var tag in tbl.Tags ?? new List<HmiTagSpec>())
+                    {
+                        if (string.IsNullOrWhiteSpace(tag.Name) || tag.Name.Trim() != tag.Name)
+                            AddError(outcome, "PLAN_HMI_TAG_NAME", $"Invalid HMI tag name: '{tag.Name}'.", p + ".tags");
+                        else if (!seenTags.Add(tag.Name))
+                            AddError(outcome, "PLAN_HMI_TAG_DUP", $"Duplicate HMI tag name: '{tag.Name}'.", p + ".tags");
+                    }
+                }
+
+
+                // 5. Validate declarative HMI text lists
+                var seenTextLists = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                for (int j = 0; j < (hmi.TextLists?.Count ?? 0); j++)
+                {
+                    var tl = hmi.TextLists[j];
+                    string p = $"{basePath}.textLists[{j}]";
+                    if (string.IsNullOrWhiteSpace(tl.Name))
+                        AddError(outcome, "PLAN_HMI_TEXTLIST_NAME", "HMI text list name is required.", p + ".name");
+                    else if (!seenTextLists.Add(tl.Name))
+                        AddError(outcome, "PLAN_HMI_TEXTLIST_DUP", $"Duplicate HMI text list name: '{tl.Name}'.", p + ".name");
+
+                    string range = string.IsNullOrWhiteSpace(tl.ListRange) ? "Decimal" : tl.ListRange;
+                    if (!string.Equals(range, "Decimal", StringComparison.OrdinalIgnoreCase) &&
+                        !string.Equals(range, "Binary", StringComparison.OrdinalIgnoreCase) &&
+                        !string.Equals(range, "BitNumber", StringComparison.OrdinalIgnoreCase))
+                    {
+                        AddError(outcome, "PLAN_HMI_TEXTLIST_RANGE",
+                            $"Invalid HMI text list range '{range}'. Allowed: Decimal, Binary, BitNumber.",
+                            p + ".listRange");
+                    }
+                }
+
+                // 6. Validate declarative HMI screens
+                var seenScreens = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                for (int j = 0; j < (hmi.Screens?.Count ?? 0); j++)
+                {
+                    var scr = hmi.Screens[j];
+                    string p = $"{basePath}.screens[{j}]";
+                    if (string.IsNullOrWhiteSpace(scr.Name))
+                        AddError(outcome, "PLAN_HMI_SCREEN_NAME", "HMI screen name is required.", p + ".name");
+                    else if (!seenScreens.Add(scr.Name))
+                        AddError(outcome, "PLAN_HMI_SCREEN_DUP", $"Duplicate HMI screen name: '{scr.Name}'.", p + ".name");
+
+                    if (scr.Width <= 0 || scr.Height <= 0)
+                        AddError(outcome, "PLAN_HMI_SCREEN_SIZE", $"HMI screen '{scr.Name}' must have positive width and height.", p);
+                }
+
+                resolved.Add(new ResolvedHmiPlan
+                {
+                    TargetDevice = hmi.TargetDevice,
+                    Options = hmi,
+                    ResolvedLibraryImports = resolvedLibs,
+                    ResolvedXmlImports = resolvedXmls
+                });
             }
 
-            string extAp = $".ap{manifest.Tia.MajorVersion}";
-            string projectFile = (targetDirAbs != null && !string.IsNullOrWhiteSpace(manifest.Project?.Name))
-                ? Path.Combine(targetDirAbs, manifest.Project.Name, manifest.Project.Name + extAp)
-                : null;
+            return resolved;
+        }
 
-            outcome.Plan = new ExecutionPlan
-            {
-                TiaMajorVersion = manifest.Tia.MajorVersion,
-                ProjectName = manifest.Project?.Name,
-                TargetDirectoryAbsolute = targetDirAbs,
-                ExpectedProjectFileAbsolute = projectFile,
-                TemplateArchiveAbsolute = templateAbs,
-                AmlImportFileAbsolute = amlImportAbs,
-                Manifest = manifest,
-                ResolvedLibraries = resolvedLibraries,
-                ResolvedLibraryImports = resolvedLibImports,
-                ResolvedSources = resolvedSources,
-                ResolvedTechnologyObjects = resolvedTechObjects
-            };
+        private static int HmiTargetOrderRank(string targetKind)
+        {
+            if (string.Equals(targetKind, "TagTable", StringComparison.OrdinalIgnoreCase)) return 0;
+            if (string.Equals(targetKind, "Tag", StringComparison.OrdinalIgnoreCase)) return 1;
+            if (string.Equals(targetKind, "Template", StringComparison.OrdinalIgnoreCase)) return 2;
+            if (string.Equals(targetKind, "Popup", StringComparison.OrdinalIgnoreCase)) return 3;
+            if (string.Equals(targetKind, "Screen", StringComparison.OrdinalIgnoreCase)) return 4;
+            return 5;
+        }
 
-            return outcome;
+        private static int HmiXmlOrderRank(string kind)
+        {
+            if (string.Equals(kind, "Cycle", StringComparison.OrdinalIgnoreCase)) return 0;
+            if (string.Equals(kind, "Connection", StringComparison.OrdinalIgnoreCase)) return 1;
+            if (string.Equals(kind, "TextList", StringComparison.OrdinalIgnoreCase)) return 2;
+            if (string.Equals(kind, "Graphic", StringComparison.OrdinalIgnoreCase) || string.Equals(kind, "GraphicList", StringComparison.OrdinalIgnoreCase)) return 3;
+            if (string.Equals(kind, "TagTable", StringComparison.OrdinalIgnoreCase)) return 4;
+            if (string.Equals(kind, "Tag", StringComparison.OrdinalIgnoreCase)) return 5;
+            if (string.Equals(kind, "Template", StringComparison.OrdinalIgnoreCase)) return 6;
+            if (string.Equals(kind, "Popup", StringComparison.OrdinalIgnoreCase) || string.Equals(kind, "Slidein", StringComparison.OrdinalIgnoreCase)) return 7;
+            if (string.Equals(kind, "Screen", StringComparison.OrdinalIgnoreCase)) return 8;
+            return 9;
         }
 
         private static void ValidateIoSystems(
@@ -511,7 +876,8 @@ namespace TiaGen.Core.Planning
             PlanOutcome outcome,
             List<TechnologyObjectSpec> techObjects,
             HashSet<string> validAliases,
-            string manifestDirectory)
+            string manifestDirectory,
+            string basePath)
         {
             var resolved = new List<ResolvedTechnologyObjectSpec>();
             if (techObjects == null || techObjects.Count == 0) return resolved;
@@ -521,7 +887,7 @@ namespace TiaGen.Core.Planning
             for (int i = 0; i < techObjects.Count; i++)
             {
                 var to = techObjects[i];
-                string jPath = $"$.plc.technologyObjects[{i}]";
+                string jPath = $"{basePath}.technologyObjects[{i}]";
 
                 if (string.IsNullOrWhiteSpace(to.Name) || !ValidTiaNameRegex.IsMatch(to.Name))
                 {
@@ -624,7 +990,8 @@ namespace TiaGen.Core.Planning
         private static List<LibraryImportSpec> ValidateAndOrderLibraryImports(
             PlanOutcome outcome,
             List<LibraryImportSpec> imports,
-            HashSet<string> validAliases)
+            HashSet<string> validAliases,
+            string basePath)
         {
             var valid = new List<LibraryImportSpec>();
             if (imports == null) return valid;
@@ -632,7 +999,7 @@ namespace TiaGen.Core.Planning
             for (int i = 0; i < imports.Count; i++)
             {
                 var imp = imports[i];
-                string jsonPath = $"$.plc.libraryImports[{i}]";
+                string jsonPath = $"{basePath}.libraryImports[{i}]";
 
                 if (string.IsNullOrWhiteSpace(imp.Library) || !validAliases.Contains(imp.Library))
                 {

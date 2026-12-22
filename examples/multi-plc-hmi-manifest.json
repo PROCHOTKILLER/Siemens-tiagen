@@ -1,0 +1,247 @@
+{
+  "schemaVersion": "1.0",
+  "tia": {
+    "majorVersion": 17,
+    "mode": "WithoutUserInterface",
+    "disableGlobalSearch": true
+  },
+  "project": {
+    "name": "MultiPlcHmiDemo",
+    "targetDirectory": "D:\\TiaBuilds\\MultiPlcHmiDemo",
+    "mode": "CreateOrOverwrite",
+    "simulationSupport": true,
+    "languages": {
+      "active": [
+        "en-US",
+        "pl-PL"
+      ],
+      "editing": "en-US",
+      "reference": "en-US"
+    }
+  },
+  "hardware": {
+    "strategy": "OpennessApi",
+    "subnets": [
+      {
+        "name": "PN/IE_1",
+        "type": "System:Subnet.Ethernet"
+      }
+    ],
+    "devices": [
+      {
+        "name": "PLC_Master",
+        "group": "Line1/Controllers",
+        "itemName": "CPU_Master",
+        "typeIdentifier": "OrderNumber:6ES7 511-1AK02-0AB0/V2.9",
+        "ip": {
+          "subnet": "PN/IE_1",
+          "address": "192.168.30.10",
+          "mask": "255.255.255.0"
+        },
+        "security": {
+          "accessLevel": "FullAccess",
+          "masterSecretMode": "Protect",
+          "masterSecretPassword": "TiaGen#Demo2026!"
+        }
+      },
+      {
+        "name": "PLC_Slave",
+        "group": "Line1/Controllers",
+        "itemName": "CPU_Slave",
+        "typeIdentifier": "OrderNumber:6ES7 511-1AK02-0AB0/V2.9",
+        "ip": {
+          "subnet": "PN/IE_1",
+          "address": "192.168.30.11",
+          "mask": "255.255.255.0"
+        },
+        "security": {
+          "accessLevel": "FullAccess",
+          "masterSecretMode": "Protect",
+          "masterSecretPassword": "TiaGen#Demo2026!"
+        }
+      },
+      {
+        "name": "HMI_Line1",
+        "group": "Line1/HMI",
+        "itemName": "TP700_Line1",
+        "typeIdentifier": "OrderNumber:6AV2 124-0GC01-0AX0/17.0.0.0",
+        "ip": {
+          "subnet": "PN/IE_1",
+          "address": "192.168.30.20",
+          "mask": "255.255.255.0"
+        }
+      }
+    ]
+  },
+  "plcs": [
+    {
+      "targetDevice": "PLC_Master",
+      "tagTables": [
+        {
+          "name": "Master_IO",
+          "tags": [
+            {
+              "name": "Line_Start",
+              "dataType": "Bool",
+              "address": "%I0.0"
+            },
+            {
+              "name": "Line_Running",
+              "dataType": "Bool",
+              "address": "%Q0.0"
+            }
+          ]
+        }
+      ],
+      "sources": [
+        {
+          "kind": "Lad",
+          "file": "lad-v07-extended.lad.json",
+          "targetGroup": "01_Master"
+        }
+      ],
+      "instanceDbs": [
+        {
+          "name": "DB_MasterDemo",
+          "fbName": "FB_ExtendedLadDemo",
+          "autoNumber": true,
+          "targetGroup": "01_Master"
+        }
+      ]
+    },
+    {
+      "targetDevice": "PLC_Slave",
+      "tagTables": [
+        {
+          "name": "Slave_IO",
+          "tags": [
+            {
+              "name": "Zone_Enable",
+              "dataType": "Bool",
+              "address": "%I0.0"
+            },
+            {
+              "name": "Zone_Heater",
+              "dataType": "Bool",
+              "address": "%Q0.0"
+            }
+          ]
+        }
+      ],
+      "technologyObjects": [
+        {
+          "name": "PID_SlaveZone1",
+          "type": "PID_Compact",
+          "version": "2.4",
+          "ifExists": "Replace"
+        }
+      ]
+    }
+  ],
+  "hmis": [
+    {
+      "targetDevice": "HMI_Line1",
+      "compile": false,
+      "tagTables": [
+        {
+          "name": "Line1_InternalTags",
+          "targetFolder": "01_Process",
+          "tags": [
+            {
+              "name": "UI_SelectedZone",
+              "dataType": "Int",
+              "startValue": "1",
+              "comment": {
+                "en-US": "Active zone on HMI",
+                "pl-PL": "Aktywna strefa na HMI"
+              }
+            },
+            {
+              "name": "UI_OperatorAck",
+              "dataType": "Bool",
+              "comment": {
+                "en-US": "Alarm acknowledge button"
+              }
+            }
+          ]
+        }
+      ],
+      "textLists": [
+        {
+          "name": "Line1_ModeTexts",
+          "listRange": "Decimal",
+          "comment": {
+            "en-US": "Operating modes",
+            "pl-PL": "Tryby pracy"
+          },
+          "entries": [
+            {
+              "from": 0,
+              "defaultEntry": true,
+              "text": {
+                "en-US": "Stopped",
+                "pl-PL": "Zatrzymany"
+              }
+            },
+            {
+              "from": 1,
+              "text": {
+                "en-US": "Manual",
+                "pl-PL": "Ręczny"
+              }
+            },
+            {
+              "from": 2,
+              "text": {
+                "en-US": "Auto",
+                "pl-PL": "Automatyczny"
+              }
+            },
+            {
+              "from": 3,
+              "text": {
+                "en-US": "Fault",
+                "pl-PL": "Awaria"
+              }
+            }
+          ]
+        }
+      ],
+      "screens": [
+        {
+          "name": "01_Overview",
+          "number": 1,
+          "width": 800,
+          "height": 480,
+          "backColor": "230, 230, 232",
+          "items": [
+            {
+              "kind": "Rectangle",
+              "name": "Header_Bar",
+              "left": 0,
+              "top": 0,
+              "width": 800,
+              "height": 48,
+              "backColor": "0, 51, 102"
+            },
+            {
+              "kind": "TextField",
+              "name": "Header_Title",
+              "left": 16,
+              "top": 8,
+              "width": 460,
+              "height": 32,
+              "foreColor": "255, 255, 255",
+              "fontSize": 19,
+              "fontStyle": "Bold",
+              "text": {
+                "en-US": "Line 1 - Multi-PLC Overview",
+                "pl-PL": "Linia 1 - Przegląd Multi-PLC"
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

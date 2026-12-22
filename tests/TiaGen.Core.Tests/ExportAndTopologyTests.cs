@@ -5,6 +5,7 @@ using System.Linq;
 using TiaGen.Core.Export;
 using TiaGen.Core.Manifest;
 using TiaGen.Core.Planning;
+using TiaGen.Core.Hmi;
 using TiaGen.Core.Lad;
 using Xunit;
 
@@ -1001,6 +1002,354 @@ namespace TiaGen.Core.Tests
                 Assert.Contains(bad.Diagnostics, d => d.Code == "PLAN_PLC_TO_SOURCE");
                 Assert.Contains(bad.Diagnostics, d => d.Code == "PLAN_PLC_TO_NUMBER");
                 Assert.Contains(bad.Diagnostics, d => d.Code == "PLAN_PLC_TO_IFEXISTS");
+            }
+            finally
+            {
+                try { Directory.Delete(tmpDir, true); } catch { }
+            }
+        }
+
+
+        [Fact]
+        public void Planner_Supports_MultiPlc_With_DeviceGroups_And_PerPlc_TagNamespaces()
+        {
+            var manifest = new ProjectManifest
+            {
+                Project = new ProjectOptions { Name = "MultiPlcLine", TargetDirectory = "out" },
+                Hardware = new HardwareOptions
+                {
+                    Subnets = new List<SubnetSpec> { new SubnetSpec { Name = "PN/IE_1" } },
+                    Devices = new List<DeviceSpec>
+                    {
+                        new DeviceSpec
+                        {
+                            Name = "PLC_Master",
+                            Group = "Line1/Controllers",
+                            TypeIdentifier = "OrderNumber:6ES7 511-1AK02-0AB0/V2.9",
+                            Ip = new IpConfigSpec { Subnet = "PN/IE_1", Address = "192.168.30.10" }
+                        },
+                        new DeviceSpec
+                        {
+                            Name = "PLC_Slave",
+                            Group = "Line1/Controllers",
+                            TypeIdentifier = "OrderNumber:6ES7 511-1AK02-0AB0/V2.9",
+                            Ip = new IpConfigSpec { Subnet = "PN/IE_1", Address = "192.168.30.11" }
+                        }
+                    }
+                },
+                Plcs = new List<PlcOptions>
+                {
+                    new PlcOptions
+                    {
+                        TargetDevice = "PLC_Master",
+                        TagTables = new List<TagTableSpec>
+                        {
+                            new TagTableSpec
+                            {
+                                Name = "IO",
+                                Tags = new List<TagSpec> { new TagSpec { Name = "EStop_OK", DataType = "Bool", Address = "%I0.0" } }
+                            }
+                        }
+                    },
+                    new PlcOptions
+                    {
+                        TargetDevice = "PLC_Slave",
+                        TagTables = new List<TagTableSpec>
+                        {
+                            new TagTableSpec
+                            {
+                                Name = "IO",
+                                // Same tag name is allowed on a different PLC
+                                Tags = new List<TagSpec> { new TagSpec { Name = "EStop_OK", DataType = "Bool", Address = "%I0.0" } }
+                            }
+                        }
+                    }
+                }
+            };
+
+            var planner = new ProjectPlanner();
+            PlanOutcome ok = planner.CreatePlan(manifest, Environment.CurrentDirectory);
+            Assert.False(ok.HasErrors);
+            Assert.Equal(2, ok.Plan.ResolvedPlcs.Count);
+            Assert.Equal("PLC_Master", ok.Plan.ResolvedPlcs[0].TargetDevice);
+            Assert.Equal("PLC_Slave", ok.Plan.ResolvedPlcs[1].TargetDevice);
+
+            // Duplicate PLC target across legacy $.plc and $.plcs[] must fail
+            manifest.Plc = new PlcOptions { TargetDevice = "PLC_Master" };
+            PlanOutcome dup = planner.CreatePlan(manifest, Environment.CurrentDirectory);
+            Assert.True(dup.HasErrors);
+            Assert.Contains(dup.Diagnostics, d => d.Code == "PLAN_PLC_DUP_TARGET");
+        }
+
+        [Fact]
+        public void Planner_Validates_DeviceGroup_Path_Syntax()
+        {
+            var manifest = new ProjectManifest
+            {
+                Project = new ProjectOptions { Name = "BadGroupDemo", TargetDirectory = "out" },
+                Hardware = new HardwareOptions
+                {
+                    Devices = new List<DeviceSpec>
+                    {
+                        new DeviceSpec
+                        {
+                            Name = "PLC_1",
+                            Group = "Line1/999InvalidLeadingDigit",
+                            TypeIdentifier = "OrderNumber:6ES7 511-1AK02-0AB0/V2.9"
+                        }
+                    }
+                }
+            };
+
+            var planner = new ProjectPlanner();
+            PlanOutcome bad = planner.CreatePlan(manifest, Environment.CurrentDirectory);
+            Assert.True(bad.HasErrors);
+            Assert.Contains(bad.Diagnostics, d => d.Code == "PLAN_HW_DEV_GROUP");
+        }
+
+        [Fact]
+        public void Planner_Validates_And_Orders_Hmi_Configurations()
+        {
+            string tmpDir = Path.Combine(Path.GetTempPath(), "tiagen-hmi-plan-" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(tmpDir);
+            string connXml = Path.Combine(tmpDir, "conn.xml");
+            string scrXml = Path.Combine(tmpDir, "screen.xml");
+            string tblXml = Path.Combine(tmpDir, "tags.xml");
+            File.WriteAllText(connXml, "<Document />");
+            File.WriteAllText(scrXml, "<Document />");
+            File.WriteAllText(tblXml, "<Document />");
+
+            try
+            {
+                var manifest = new ProjectManifest
+                {
+                    Project = new ProjectOptions { Name = "HmiLine", TargetDirectory = tmpDir },
+                    Hardware = new HardwareOptions
+                    {
+                        Devices = new List<DeviceSpec>
+                        {
+                            new DeviceSpec { Name = "HMI_1", Group = "Line1/HMI", TypeIdentifier = "OrderNumber:6AV2 124-0GC01-0AX0/17.0.0.0" }
+                        }
+                    },
+                    Hmis = new List<HmiOptions>
+                    {
+                        new HmiOptions
+                        {
+                            TargetDevice = "HMI_1",
+                            XmlImports = new List<HmiXmlImportSpec>
+                            {
+                                new HmiXmlImportSpec { Kind = "Screen", File = scrXml, TargetFolder = "01_Main" },
+                                new HmiXmlImportSpec { Kind = "TagTable", File = tblXml },
+                                new HmiXmlImportSpec { Kind = "Connection", File = connXml }
+                            },
+                            TagTables = new List<HmiTagTableSpec>
+                            {
+                                new HmiTagTableSpec
+                                {
+                                    Name = "InternalTags",
+                                    Tags = new List<HmiTagSpec>
+                                    {
+                                        new HmiTagSpec { Name = "UI_SelectedPage", DataType = "Int", StartValue = "1" }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                };
+
+                var planner = new ProjectPlanner();
+                PlanOutcome ok = planner.CreatePlan(manifest, tmpDir);
+                Assert.False(ok.HasErrors);
+                Assert.Single(ok.Plan.ResolvedHmis);
+
+                // Verify deterministic dependency order: Connection -> TagTable -> Screen
+                var kinds = ok.Plan.ResolvedHmis[0].ResolvedXmlImports.Select(x => x.Kind).ToList();
+                Assert.Equal(new[] { "Connection", "TagTable", "Screen" }, kinds);
+
+                // Duplicate HMI target & invalid XML kind should produce errors
+                manifest.Hmis.Add(new HmiOptions
+                {
+                    TargetDevice = "HMI_1",
+                    XmlImports = new List<HmiXmlImportSpec> { new HmiXmlImportSpec { Kind = "BogusKind", File = scrXml } }
+                });
+                PlanOutcome bad = planner.CreatePlan(manifest, tmpDir);
+                Assert.True(bad.HasErrors);
+                Assert.Contains(bad.Diagnostics, d => d.Code == "PLAN_HMI_DUP_TARGET");
+                Assert.Contains(bad.Diagnostics, d => d.Code == "PLAN_HMI_XML_KIND");
+            }
+            finally
+            {
+                try { Directory.Delete(tmpDir, true); } catch { }
+            }
+        }
+
+        [Fact]
+        public void HmiXmlGenerator_Generates_Valid_TagTable_Xml_For_Internal_And_External_Tags()
+        {
+            var table = new HmiTagTableSpec
+            {
+                Name = "ProcessTags",
+                Tags = new List<HmiTagSpec>
+                {
+                    new HmiTagSpec
+                    {
+                        Name = "UI_ScreenIndex",
+                        DataType = "Int",
+                        StartValue = "0",
+                        Comment = new Dictionary<string, string> { ["en-US"] = "Active page index" }
+                    },
+                    new HmiTagSpec
+                    {
+                        Name = "PLC_MotorRun",
+                        DataType = "Bool",
+                        Connection = "HMI_Connection_1",
+                        PlcTag = "DB_Process.MotorRun",
+                        AcquisitionCycle = "500 ms",
+                        AcquisitionMode = "CyclicContinuous"
+                    }
+                }
+            };
+
+            string xml = HmiXmlGenerator.GenerateTagTableXml(table, 17, new[] { "en-US", "pl-PL" });
+            Assert.Contains("<Engineering version=\"V17\"", xml);
+            Assert.Contains("<Hmi.Tag.TagTable ID=\"0\">", xml);
+            Assert.Contains("<Name>ProcessTags</Name>", xml);
+            Assert.Contains("<Name>UI_ScreenIndex</Name>", xml);
+            Assert.Contains("<StartValue>0</StartValue>", xml);
+            Assert.Contains("<DataType TargetID=\"@OpenLink\">", xml);
+            Assert.Contains("<Name>PLC_MotorRun</Name>", xml);
+            Assert.Contains("<Connection TargetID=\"@OpenLink\">", xml);
+            Assert.Contains("<Name>HMI_Connection_1</Name>", xml);
+            Assert.Contains("<ControllerTag TargetID=\"@OpenLink\">", xml);
+            Assert.Contains("<Name>DB_Process.MotorRun</Name>", xml);
+            Assert.Contains("<AcquisitionTriggerMode>Continuous</AcquisitionTriggerMode>", xml);
+
+            // Round-trip through HmiMlAiSummarizer
+            AiHmiTagTableSummary summary = HmiMlAiSummarizer.SummarizeTagTableXml(xml, "01_Process");
+            Assert.Equal("ProcessTags", summary.Name);
+            Assert.Equal(2, summary.Tags.Count);
+            Assert.Equal("HMI_Connection_1", summary.Tags[1].Connection);
+            Assert.Equal("DB_Process.MotorRun", summary.Tags[1].PlcTag);
+        }
+
+
+        [Fact]
+        public void HmiXmlGenerator_Generates_Valid_TextList_Xml_With_Xhtml_Entries()
+        {
+            var list = new HmiTextListSpec
+            {
+                Name = "MachineModes",
+                ListRange = "Decimal",
+                Comment = new Dictionary<string, string> { ["en-US"] = "Modes" },
+                Entries = new List<HmiTextListEntrySpec>
+                {
+                    new HmiTextListEntrySpec { From = 0, DefaultEntry = true, Text = new Dictionary<string, string> { ["en-US"] = "Stop", ["pl-PL"] = "Stop" } },
+                    new HmiTextListEntrySpec { From = 1, To = 5, Text = new Dictionary<string, string> { ["en-US"] = "Run", ["pl-PL"] = "Praca" } }
+                }
+            };
+
+            string xml = HmiXmlGenerator.GenerateTextListXml(list, 17, new[] { "en-US", "pl-PL" });
+            Assert.Contains("<Hmi.TextGraphicList.TextList ID=\"0\">", xml);
+            Assert.Contains("<ListRange>Decimal</ListRange>", xml);
+            Assert.Contains("<DefaultEntry>true</DefaultEntry>", xml);
+            Assert.Contains("<EntryType>SingleValue</EntryType>", xml);
+            Assert.Contains("<EntryType>Range</EntryType>", xml);
+            Assert.Contains("<To>5</To>", xml);
+            Assert.Contains("<body>", xml);
+            Assert.Contains("<p>Run</p>", xml);
+
+            // Verify XML is well-formed and has both entries
+            var doc = System.Xml.Linq.XDocument.Parse(xml);
+            Assert.Equal(2, doc.Descendants("Hmi.TextGraphicList.TextListEntry").Count());
+        }
+
+        [Fact]
+        public void HmiXmlGenerator_Generates_Valid_Screen_Xml_With_Layer_And_Items()
+        {
+            var screen = new HmiScreenSpec
+            {
+                Name = "01_Main",
+                Number = 1,
+                Width = 800,
+                Height = 480,
+                Items = new List<HmiScreenItemSpec>
+                {
+                    new HmiScreenItemSpec { Kind = "Rectangle", Name = "TopBar", Left = 0, Top = 0, Width = 800, Height = 40, BackColor = "0, 0, 128" },
+                    new HmiScreenItemSpec { Kind = "TextField", Name = "Title", Left = 10, Top = 5, Width = 300, Height = 30, FontSize = 18, FontStyle = "Bold", Text = new Dictionary<string, string> { ["en-US"] = "Overview" } }
+                }
+            };
+
+            string xml = HmiXmlGenerator.GenerateScreenXml(screen, 17, new[] { "en-US", "pl-PL" });
+            Assert.Contains("<Hmi.Screen.Screen ID=\"0\">", xml);
+            Assert.Contains("<Name>01_Main</Name>", xml);
+            Assert.Contains("<Number>1</Number>", xml);
+            Assert.Contains("<Hmi.Screen.ScreenLayer", xml);
+            Assert.Contains("<Hmi.Screen.Rectangle", xml);
+            Assert.Contains("<Hmi.Screen.TextField", xml);
+            Assert.Contains("<Hmi.Globalization.MultiLingualFont", xml);
+            Assert.Contains("<p>Overview</p>", xml);
+
+            // Round-trip through HmiMlAiSummarizer
+            AiHmiScreenSummary summary = HmiMlAiSummarizer.SummarizeScreenXml(xml, "Screen", string.Empty);
+            Assert.Equal("01_Main", summary.Name);
+            Assert.Equal(1, summary.Number);
+            Assert.Contains("Overview", summary.VisibleTexts);
+        }
+
+        [Fact]
+        public void Planner_Validates_Hmi_TextLists_Screens_And_Slidein_XmlImports()
+        {
+            string tmpDir = Path.Combine(Path.GetTempPath(), "tiagen-hmi-polish-" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(tmpDir);
+            string slideXml = Path.Combine(tmpDir, "Top.xml");
+            File.WriteAllText(slideXml, "<Document />");
+
+            try
+            {
+                var manifest = new ProjectManifest
+                {
+                    Project = new ProjectOptions { Name = "HmiFull", TargetDirectory = tmpDir },
+                    Hardware = new HardwareOptions
+                    {
+                        Devices = new List<DeviceSpec>
+                        {
+                            new DeviceSpec { Name = "HMI_1", TypeIdentifier = "OrderNumber:6AV2 124-0GC01-0AX0/17.0.0.0" }
+                        }
+                    },
+                    Hmis = new List<HmiOptions>
+                    {
+                        new HmiOptions
+                        {
+                            TargetDevice = "HMI_1",
+                            Compile = false,
+                            XmlImports = new List<HmiXmlImportSpec>
+                            {
+                                new HmiXmlImportSpec { Kind = "Slidein", File = slideXml }
+                            },
+                            TextLists = new List<HmiTextListSpec>
+                            {
+                                new HmiTextListSpec { Name = "Modes", ListRange = "Decimal" }
+                            },
+                            Screens = new List<HmiScreenSpec>
+                            {
+                                new HmiScreenSpec { Name = "01_Main", Width = 800, Height = 480 }
+                            }
+                        }
+                    }
+                };
+
+                var planner = new ProjectPlanner();
+                PlanOutcome ok = planner.CreatePlan(manifest, tmpDir);
+                Assert.False(ok.HasErrors);
+                Assert.False(ok.Plan.ResolvedHmis[0].Options.Compile);
+
+                // Invalid listRange & non-positive screen size must fail
+                manifest.Hmis[0].TextLists.Add(new HmiTextListSpec { Name = "BadList", ListRange = "Hex" });
+                manifest.Hmis[0].Screens.Add(new HmiScreenSpec { Name = "BadScreen", Width = 0, Height = 480 });
+                PlanOutcome bad = planner.CreatePlan(manifest, tmpDir);
+                Assert.True(bad.HasErrors);
+                Assert.Contains(bad.Diagnostics, d => d.Code == "PLAN_HMI_TEXTLIST_RANGE");
+                Assert.Contains(bad.Diagnostics, d => d.Code == "PLAN_HMI_SCREEN_SIZE");
             }
             finally
             {

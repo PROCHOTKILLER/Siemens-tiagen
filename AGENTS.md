@@ -95,3 +95,9 @@ Start from `<output>/index.json`, then inspect only the targeted files:
 
 - **LAD JSON (`compile-lad` & `plc.sources` with `kind: "Lad"`):** supports `sr`/`rs`, `ctu`/`ctd`/`ctud`, `tonr`, `not`, `in_range`/`out_range`, `add`/`sub`/`mul`/`div`/`mod`, `convert`, `norm_x`, `scale_x`, and `EN/ENO` series chaining via `then`. See `examples/lad-v07-extended.lad.json`.
 - **Technology Objects (`plc.technologyObjects`):** create via `type` + `version` (e.g. `PID_Compact` `2.4`, `PID_Temp` `1.2`, `TO_SpeedAxis` `6.0`), `importXml`, or `fromMasterCopy`, and configure `parameters` (resolves `TechnologicalInstanceDB.Parameters` with fallback to nested `Interface.Members` `StartValue`). See `examples/to-and-lad-manifest.json`.
+
+## 8. Multi-PLC, Device Groups & HMI Generation (v0.8.0+)
+
+- **DeviceUserGroups:** set `hardware.devices[].group` (e.g. `"Line1/Controllers"`) to organize stations into nested folders.
+- **Multi-PLC:** declare `plcs: [ { targetDevice: "PLC_1", ... }, { targetDevice: "PLC_2", ... } ]` (legacy single `plc` remains supported). `build` applies and compiles every targeted PLC and HMI station and merges diagnostics.
+- **HMI builds (`hmis: [...]`):** supports `libraryImports`, `xmlImports` (auto-ordered `Cycle -> Connection -> TextList -> Graphic -> TagTable -> Tag -> Template -> Popup -> Screen -> Script`), declarative `tagTables`, `textLists`, and `screens` (SimaticML XML on Comfort/Advanced, native TagTables/Connections on Unified), `Slidein`/`GraphicList` XML imports, and optional per-station `compile: false`. See `examples/multi-plc-hmi-manifest.json`.

@@ -6,7 +6,7 @@
     <TreatWarningsAsErrors>false</TreatWarningsAsErrors>
     <Deterministic>true</Deterministic>
     <Authors>TiaGen</Authors>
-    <Version>0.7.0</Version>
+    <Version>0.8.0</Version>
     <EnableSourceControlManagerQueries>false</EnableSourceControlManagerQueries>
     <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
     <!-- Default TIA Portal V17 Openness PublicAPI path (override via -p:TiaOpennessApiDir=...) -->

@@ -57,6 +57,9 @@ namespace TiaGen.Openness.Executors
                     libraries = new GlobalLibraryRegistry(project);
                     libraries.OpenGlobalLibraries(session.Portal, plan.ResolvedLibraries);
 
+                    var compileTargetNames = new List<string>();
+                    var seenCompileTargets = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
                     // PHASE 2: Atomic project mutations inside ExclusiveAccess + Transaction
                     Dictionary<string, Device> devices;
                     using (ExclusiveAccess access = session.Portal.ExclusiveAccess("TiaGen Build: " + plan.ProjectName))
@@ -66,33 +69,70 @@ namespace TiaGen.Openness.Executors
                             var hwExec = new HardwareExecutor();
                             devices = hwExec.Apply(project, manifest.Hardware, libraries);
 
-                            if (manifest.Plc != null && !string.IsNullOrWhiteSpace(manifest.Plc.TargetDevice))
+                            // 2a. Apply all PLC configurations (supports legacy $.plc and multi-PLC $.plcs[])
+                            var plcExec = new PlcSoftwareExecutor();
+                            foreach (var plcPlan in plan.ResolvedPlcs ?? new List<ResolvedPlcPlan>())
                             {
-                                if (!devices.TryGetValue(manifest.Plc.TargetDevice, out Device targetDev))
-                                    targetDev = project.Devices.Find(manifest.Plc.TargetDevice);
+                                if (string.IsNullOrWhiteSpace(plcPlan.TargetDevice)) continue;
+
+                                if (!devices.TryGetValue(plcPlan.TargetDevice, out Device targetDev))
+                                    targetDev = HardwareExecutor.FindDeviceAnywhere(project, plcPlan.TargetDevice);
 
                                 if (targetDev == null)
-                                    throw new InvalidOperationException($"Target PLC device '{manifest.Plc.TargetDevice}' not found.");
+                                    throw new InvalidOperationException($"Target PLC device '{plcPlan.TargetDevice}' not found.");
 
-                                var plcExec = new PlcSoftwareExecutor();
                                 PlcSoftware plcSoftware = plcExec.FindPlcSoftware(targetDev)
                                     ?? throw new InvalidOperationException($"Device '{targetDev.Name}' has no PlcSoftware container.");
 
-                                plcExec.Apply(project, plcSoftware, plan, libraries);
+                                plcExec.Apply(project, plcSoftware, plcPlan, plan, libraries);
+
+                                if ((plcPlan.Options == null || plcPlan.Options.Compile) && seenCompileTargets.Add(targetDev.Name))
+                                    compileTargetNames.Add(targetDev.Name);
+                            }
+
+                            // 2b. Apply all HMI configurations ($.hmis[])
+                            var hmiExec = new HmiSoftwareExecutor();
+                            foreach (var hmiPlan in plan.ResolvedHmis ?? new List<ResolvedHmiPlan>())
+                            {
+                                if (string.IsNullOrWhiteSpace(hmiPlan.TargetDevice)) continue;
+
+                                if (!devices.TryGetValue(hmiPlan.TargetDevice, out Device targetDev))
+                                    targetDev = HardwareExecutor.FindDeviceAnywhere(project, hmiPlan.TargetDevice);
+
+                                if (targetDev == null)
+                                    throw new InvalidOperationException($"Target HMI device '{hmiPlan.TargetDevice}' not found.");
+
+                                object hmiSoftware = hmiExec.FindHmiSoftware(targetDev)
+                                    ?? throw new InvalidOperationException($"Device '{targetDev.Name}' has no HMI software container (HmiTarget / HmiSoftware).");
+
+                                hmiExec.Apply(project, hmiSoftware, hmiPlan, plan, libraries);
+
+                                if ((hmiPlan.Options == null || hmiPlan.Options.Compile) && seenCompileTargets.Add(targetDev.Name))
+                                    compileTargetNames.Add(targetDev.Name);
                             }
 
                             tx.CommitOnDispose();
                         }
                     }
 
-                    // PHASE 3: Compile, Save & Archive (MUST stay outside Transaction)
-                    Device compileDevice = null;
-                    if (!string.IsNullOrWhiteSpace(manifest.Plc?.TargetDevice))
-                        compileDevice = project.Devices.Find(manifest.Plc.TargetDevice);
-
-                    if (compileDevice != null)
+                    // PHASE 3: Compile all targeted PLC & HMI devices, Save & Archive (MUST stay outside Transaction)
+                    var perDeviceCompilers = new Dictionary<string, CompilerSummary>(StringComparer.OrdinalIgnoreCase);
+                    foreach (string devName in compileTargetNames)
                     {
-                        result.Compiler = ProjectCompiler.Compile(compileDevice);
+                        Device compileDevice = HardwareExecutor.FindDeviceAnywhere(project, devName);
+                        if (compileDevice == null) continue;
+
+                        CompilerSummary comp = ProjectCompiler.Compile(compileDevice);
+                        if (comp != null)
+                        {
+                            perDeviceCompilers[devName] = comp;
+                            result.Compiler = MergeCompilerSummary(result.Compiler, comp, devName);
+                        }
+                    }
+
+                    if (perDeviceCompilers.Count > 1)
+                    {
+                        result.Data["compilers"] = perDeviceCompilers;
                     }
 
                     project.Save();
@@ -120,10 +160,13 @@ namespace TiaGen.Openness.Executors
                     result.Ok = compileOk;
                     result.ExitCode = compileOk ? 0 : 2;
                     result.Data["projectPath"] = project.Path.FullName;
+                    result.Data["compiledDevices"] = compileTargetNames;
                     result.Data["notifications"] = session.Notifications;
                 }
                 catch (Exception ex)
                 {
+                    while (ex is System.Reflection.TargetInvocationException tie && tie.InnerException != null)
+                        ex = tie.InnerException;
                     result.Diagnostics.Add(OpennessExceptionMapper.Map(ex, "build"));
                     result.Ok = false;
                     result.ExitCode = 1;
@@ -143,6 +186,32 @@ namespace TiaGen.Openness.Executors
             }
 
             return result;
+        }
+
+        private static CompilerSummary MergeCompilerSummary(CompilerSummary target, CompilerSummary part, string deviceName)
+        {
+            if (part == null) return target;
+            if (target == null)
+            {
+                target = new CompilerSummary { State = "Success" };
+            }
+
+            target.ErrorCount += part.ErrorCount;
+            target.WarningCount += part.WarningCount;
+
+            foreach (var msg in part.Messages)
+            {
+                string prefix = string.IsNullOrWhiteSpace(msg.Path) ? deviceName : $"{deviceName}/{msg.Path}";
+                msg.Path = prefix;
+                target.Messages.Add(msg);
+            }
+
+            if (part.ErrorCount > 0)
+                target.State = "Error";
+            else if (part.WarningCount > 0 && target.State != "Error")
+                target.State = "Warning";
+
+            return target;
         }
 
         private static Project OpenOrCreateProject(TiaPortal portal, ExecutionPlan plan)

@@ -9,7 +9,7 @@ namespace TiaGen.Core.Schema
             return new Dictionary<string, object>
             {
                 ["tool"] = "tiagen",
-                ["version"] = "0.7.0",
+                ["version"] = "0.8.0",
                 ["targetTiaPortal"] = "V17 (net48 single-file portable host, forward-compatible via Registry lookup)",
                 ["commands"] = new[]
                 {
@@ -34,7 +34,7 @@ namespace TiaGen.Core.Schema
                     "Projects.Create / OpenWithUpgrade / Retrieve / Archive (.zap17)",
                     "LanguageSettings activation before import",
                     "GlobalLibraries (.al17) & ProjectLibrary: MasterCopies & versioned LibraryTypeVersion instantiation",
-                    "Subnets + Devices.CreateWithItem / Devices.CreateFrom(MasterCopy) + PlugNew + IP/SubnetMask + StartAddress",
+                    "Subnets + DeviceUserGroups (nested device folders) + Devices.CreateWithItem / CreateFrom(MasterCopy) + PlugNew + IP/SubnetMask + StartAddress",
                     "PROFINET IoSystem generation (IoController.CreateIoSystem + IoConnector.ConnectToIoSystem + PnDeviceName/PnDeviceNumber)",
                     "CAx / AutomationML (.aml) hardware import & export via CaxProvider (manifest strategy=Aml, export --cax, cax import/export)",
                     "TIA V17 CPU Security (PlcAccessLevelProvider, PlcMasterSecretConfigurator, DisplayProtection)",
@@ -47,11 +47,14 @@ namespace TiaGen.Core.Schema
                     "CreateInstanceDB + direct DB StartValue override (V17)",
                     "WinCC Comfort/Advanced (HmiTarget) & WinCC Unified (HmiSoftware via reflection) HMI export (--hmi-tags/--hmi-connections/--hmi-screens/--hmi-scripts/--hmi-textlists/--hmi-alarms)",
                     "SINAMICS Startdrive VFD export (--drive-params: DriveObjects, Telegrams, IO addresses & parameters with BICO-safe serialization)",
+                    "Multi-PLC manifest builds ($.plcs[]) with per-CPU compilation & merged compiler diagnostics",
+                    "HMI manifest generation & import ($.hmis[]): XML imports (Connections/TagTables/Tags/Screens/Templates/Popups/Scripts/TextLists/Cycles/Graphics), Library MasterCopies/Types, declarative HMI TagTables, TextLists & Screens (SimaticML XML on Comfort/Advanced + native TagTables/Connections on Unified), Slidein/GraphicList XML imports, and per-station compile toggle",
                     "ICompilable.Compile() recursive diagnostics"
                 },
                 ["roadmap"] = new[]
                 {
-                    "v0.8.0: Multi-PLC manifest builds & HMI tag/connection generation"
+                    "v0.9.0: Incremental project workflow (tiagen apply single-block/tag/DB updates with backup + tiagen diff for AI exports)",
+                    "v1.0.0: MCP server mode for AI coding agents & multi-version TIA V18/V19/V20 verification"
                 }
             };
         }
@@ -119,7 +122,9 @@ namespace TiaGen.Core.Schema
         }
       }
     },
-    ""plc"": { ""type"": ""object"" }
+    ""plc"": { ""type"": ""object"" },
+    ""plcs"": { ""type"": ""array"", ""items"": { ""type"": ""object"" } },
+    ""hmis"": { ""type"": ""array"", ""items"": { ""type"": ""object"" } }
   }
 }";
         }

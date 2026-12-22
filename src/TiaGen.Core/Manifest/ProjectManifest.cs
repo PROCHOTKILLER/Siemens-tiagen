@@ -9,7 +9,12 @@ namespace TiaGen.Core.Manifest
         public ProjectOptions Project { get; set; } = new ProjectOptions();
         public List<LibraryReference> Libraries { get; set; } = new List<LibraryReference>();
         public HardwareOptions Hardware { get; set; } = new HardwareOptions();
-        public PlcOptions Plc { get; set; } = new PlcOptions();
+        /// <summary>Single-PLC shorthand (fully compatible with v0.1–v0.7 manifests).</summary>
+        public PlcOptions Plc { get; set; }
+        /// <summary>Multi-PLC configurations (v0.8.0+). May be used instead of or alongside 'plc'.</summary>
+        public List<PlcOptions> Plcs { get; set; } = new List<PlcOptions>();
+        /// <summary>HMI target configurations (WinCC Comfort/Advanced HmiTarget & WinCC Unified HmiSoftware, v0.8.0+).</summary>
+        public List<HmiOptions> Hmis { get; set; } = new List<HmiOptions>();
     }
 
     public sealed class TiaOptions
@@ -110,6 +115,8 @@ namespace TiaGen.Core.Manifest
     public sealed class DeviceSpec
     {
         public string Name { get; set; }
+        /// <summary>Optional slash-separated DeviceUserGroup folder path (e.g. "Line1/Cabinet_A").</summary>
+        public string Group { get; set; }
         public string ItemName { get; set; }
         /// <summary>Catalog OrderNumber TypeIdentifier. Optional when FromMasterCopy is used.</summary>
         public string TypeIdentifier { get; set; }
@@ -157,6 +164,8 @@ namespace TiaGen.Core.Manifest
     public sealed class PlcOptions
     {
         public string TargetDevice { get; set; }
+        /// <summary>When true (default), compiles this PLC station after applying the manifest.</summary>
+        public bool Compile { get; set; } = true;
         public bool CleanupExternalSources { get; set; } = true;
         public List<LibraryImportSpec> LibraryImports { get; set; } = new List<LibraryImportSpec>();
         public List<TagTableSpec> TagTables { get; set; } = new List<TagTableSpec>();
@@ -251,5 +260,144 @@ namespace TiaGen.Core.Manifest
         public string DbName { get; set; }
         public string MemberPath { get; set; }
         public object Value { get; set; }
+    }
+
+    public sealed class HmiOptions
+    {
+        /// <summary>Target HMI device name declared in hardware.devices (or imported via CAx/AML).</summary>
+        public string TargetDevice { get; set; }
+        /// <summary>When true (default), compiles this HMI station after applying the manifest. Set false for skeleton HMIs without a start screen.</summary>
+        public bool Compile { get; set; } = true;
+        /// <summary>Library MasterCopies or Types to instantiate on the HMI (Screens, Templates, Popups, TagTables, Tags, Scripts).</summary>
+        public List<HmiLibraryImportSpec> LibraryImports { get; set; } = new List<HmiLibraryImportSpec>();
+        /// <summary>SimaticML XML files to import (Connection, TagTable, Tag, Screen, Template, Popup, Script, TextList, Cycle, Graphic).</summary>
+        public List<HmiXmlImportSpec> XmlImports { get; set; } = new List<HmiXmlImportSpec>();
+        /// <summary>Declarative HMI connections (created natively on WinCC Unified; use xmlImports for WinCC Comfort/Advanced).</summary>
+        public List<HmiConnectionSpec> Connections { get; set; } = new List<HmiConnectionSpec>();
+        /// <summary>Declarative HMI tag tables and tags (compiled to SimaticML XML on Comfort/Advanced or created natively on Unified).</summary>
+        public List<HmiTagTableSpec> TagTables { get; set; } = new List<HmiTagTableSpec>();
+        /// <summary>Declarative multilingual HMI text lists (compiled to SimaticML XML on Comfort/Advanced).</summary>
+        public List<HmiTextListSpec> TextLists { get; set; } = new List<HmiTextListSpec>();
+        /// <summary>Declarative HMI screens (compiled to SimaticML Hmi.Screen.Screen XML on Comfort/Advanced).</summary>
+        public List<HmiScreenSpec> Screens { get; set; } = new List<HmiScreenSpec>();
+    }
+
+    public sealed class HmiLibraryImportSpec
+    {
+        /// <summary>Library alias declared in $.libraries or "ProjectLibrary".</summary>
+        public string Library { get; set; }
+        /// <summary>MasterCopy | Type</summary>
+        public string SourceKind { get; set; } = "MasterCopy";
+        /// <summary>Slash-separated path inside library MasterCopies or Types.</summary>
+        public string Path { get; set; }
+        public string Version { get; set; } = "latest";
+        /// <summary>TagTable | Tag | Screen | Template | Popup | Script</summary>
+        public string TargetKind { get; set; } = "Screen";
+        /// <summary>Optional subfolder path inside HMI (e.g. "01_Process/Motors").</summary>
+        public string TargetFolder { get; set; }
+        /// <summary>Optional rename after instantiation (MasterCopy items).</summary>
+        public string TargetName { get; set; }
+        /// <summary>Replace | Skip | Fail</summary>
+        public string IfExists { get; set; } = "Replace";
+    }
+
+    public sealed class HmiXmlImportSpec
+    {
+        /// <summary>Connection | TagTable | Tag | Screen | Template | Popup | Script | TextList | Cycle | Graphic</summary>
+        public string Kind { get; set; }
+        /// <summary>Path to SimaticML HMI .xml file (relative to manifest directory or absolute).</summary>
+        public string File { get; set; }
+        /// <summary>Optional subfolder path inside HMI (applies to TagTable, Tag, Screen, Template, Popup, Script).</summary>
+        public string TargetFolder { get; set; }
+    }
+
+    public sealed class HmiConnectionSpec
+    {
+        public string Name { get; set; }
+        /// <summary>e.g. "SIMATIC S7 1500" / "SIMATIC S7 1200"</summary>
+        public string CommunicationDriver { get; set; } = "SIMATIC S7 1500";
+        /// <summary>Partner PLC device or station name.</summary>
+        public string Partner { get; set; }
+        public string Station { get; set; }
+        public string Node { get; set; }
+        public bool Disabled { get; set; } = false;
+        public string Comment { get; set; }
+    }
+
+    public sealed class HmiTagTableSpec
+    {
+        public string Name { get; set; }
+        /// <summary>Optional subfolder path inside HMI Tags (e.g. "01_Process").</summary>
+        public string TargetFolder { get; set; }
+        public List<HmiTagSpec> Tags { get; set; } = new List<HmiTagSpec>();
+    }
+
+    public sealed class HmiTagSpec
+    {
+        public string Name { get; set; }
+        /// <summary>HMI data type (Bool, Int, UInt, DInt, UDInt, Real, LReal, Byte, Word, DWord, String, WString).</summary>
+        public string DataType { get; set; } = "Bool";
+        /// <summary>Optional HMI connection name. Leave empty for an internal HMI tag.</summary>
+        public string Connection { get; set; }
+        /// <summary>Optional symbolic PLC tag path (e.g. "DB_Process.Run" or "Motor_Start").</summary>
+        public string PlcTag { get; set; }
+        /// <summary>Optional absolute PLC address when not using symbolic PlcTag.</summary>
+        public string Address { get; set; }
+        /// <summary>Acquisition cycle for external tags (e.g. "1 s", "500 ms", "100 ms").</summary>
+        public string AcquisitionCycle { get; set; } = "1 s";
+        /// <summary>CyclicOnUse | CyclicContinuous | OnDemand</summary>
+        public string AcquisitionMode { get; set; } = "CyclicOnUse";
+        /// <summary>Optional string length (for String / WString tags).</summary>
+        public int? Length { get; set; }
+        public string StartValue { get; set; }
+        public Dictionary<string, string> Comment { get; set; } = new Dictionary<string, string>();
+    }
+
+    public sealed class HmiTextListSpec
+    {
+        public string Name { get; set; }
+        /// <summary>Decimal | Binary | BitNumber</summary>
+        public string ListRange { get; set; } = "Decimal";
+        public Dictionary<string, string> Comment { get; set; } = new Dictionary<string, string>();
+        public List<HmiTextListEntrySpec> Entries { get; set; } = new List<HmiTextListEntrySpec>();
+    }
+
+    public sealed class HmiTextListEntrySpec
+    {
+        public int From { get; set; }
+        /// <summary>Optional upper bound. When omitted or equal to From, EntryType is SingleValue; otherwise Range.</summary>
+        public int? To { get; set; }
+        public bool DefaultEntry { get; set; } = false;
+        public Dictionary<string, string> Text { get; set; } = new Dictionary<string, string>();
+    }
+
+    public sealed class HmiScreenSpec
+    {
+        public string Name { get; set; }
+        /// <summary>Optional screen number (e.g. 1).</summary>
+        public int? Number { get; set; }
+        /// <summary>Optional subfolder path inside HMI Screens (e.g. "01_Main").</summary>
+        public string TargetFolder { get; set; }
+        public int Width { get; set; } = 800;
+        public int Height { get; set; } = 480;
+        public string BackColor { get; set; } = "182, 182, 182";
+        public List<HmiScreenItemSpec> Items { get; set; } = new List<HmiScreenItemSpec>();
+    }
+
+    public sealed class HmiScreenItemSpec
+    {
+        /// <summary>TextField | Rectangle</summary>
+        public string Kind { get; set; } = "TextField";
+        public string Name { get; set; }
+        public int Left { get; set; }
+        public int Top { get; set; }
+        public int Width { get; set; } = 200;
+        public int Height { get; set; } = 32;
+        public string BackColor { get; set; }
+        public string ForeColor { get; set; }
+        public int? FontSize { get; set; }
+        /// <summary>Regular | Bold | Italic</summary>
+        public string FontStyle { get; set; }
+        public Dictionary<string, string> Text { get; set; } = new Dictionary<string, string>();
     }
 }
