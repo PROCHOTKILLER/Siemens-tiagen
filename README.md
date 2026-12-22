@@ -1,4 +1,4 @@
-# TiaGen — Generator projektów TIA Portal V17+ (`v0.8.0`)
+# TiaGen — Generator projektów TIA Portal V17+ (`v0.9.0`)
 
 Deterministyczny generator projektów Siemens **TIA Portal V17** oparty o manifesty JSON oraz oficjalne API **TIA Portal Openness** (`plan` → `build` → `verify` → `inspect` → `inspect-library` → `topology` → `export` → `compile-lad` → `export-blocks`, ustrukturyzowany wynik JSON dla CLI, CI i agentów AI).
 
@@ -50,13 +50,13 @@ et48	iagen.exe inspect D:\TiaBuilds\DemoZbiornik_V17\DemoZbiornik_V17.ap17 --jso
 et48	iagen.exe inspect-library D:\TiaLibraries\CompanyStd\CompanyStd.al17 --json
 ```
 
-## Obsługa Bibliotek Globalnych (`.al17`, od `v0.8.0`)
+## Obsługa Bibliotek Globalnych (`.al17`, od `v0.9.0`)
 
 1. Zadeklaruj biblioteki w sekcji `libraries` manifestu (lub użyj wbudowanego aliasu `"ProjectLibrary"` przy pracy z szablonem `.zap17`).
 2. Sprawdź dokładne ścieżki `MasterCopies` i wersje `Types` poleceniem `tiagen inspect-library <plik.al17> --json`.
 3. Importuj obiekty w `plc.libraryImports` (`Udt`, `TagTable`, `BlockGroup`, `Block`) lub całe stacje sprzętowe przez `hardware.devices[].fromMasterCopy` — wzór znajdziesz w `examples/demo-libraries/manifest.json`.
 
-## Obsługa programów LAD i SimaticML XML (od `v0.8.0`)
+## Obsługa programów LAD i SimaticML XML (od `v0.9.0`)
 
 TIA Portal Openness nie obsługuje LAD przez `ExternalSources`, dlatego `tiagen` wspiera dwie ścieżki oparte o **SimaticML XML** (`Interface/v5` + `FlgNet/v4`):
 
@@ -74,7 +74,7 @@ TIA Portal Openness nie obsługuje LAD przez `ExternalSources`, dlatego `tiagen`
 .\src\TiaGen.Cli\bin\Release\net48\tiagen.exe export-blocks D:\TiaBuilds\DemoConveyorLad_V17\DemoConveyorLad_V17.ap17 -o .tiagen\exported-lad --json
 ```
 
-## Topologia i selektywny eksport pod agentów AI (od `v0.8.0`)
+## Topologia i selektywny eksport pod agentów AI (od `v0.9.0`)
 
 W projektach wielourządzeniowych (wiele PLC, HMI i falowników VFD w folderach `DeviceGroups`) praca z agentem AI przebiega dwuetapowo:
 
@@ -104,11 +104,15 @@ W projektach wielourządzeniowych (wiele PLC, HMI i falowników VFD w folderach 
    .\tiagen.exe cax import "D:\Projekty\Linia.ap17" --aml .tiagen\linia.aml --option OverwriteTiaDevice --json
    .\tiagen.exe export "D:\Projekty\Linia.ap17" -o .tiagen\ctx-cax --cax --json
 
-### Rozszerzony kompilator LAD/FBD oraz Technology Objects (`v0.8.0`)
+### Rozszerzony kompilator LAD/FBD oraz Technology Objects (`v0.9.0`)
 - Kompilacja `.lad.json` do SimaticML XML (`FlgNet/v4`): `no`, `nc`, `not`, `and`, `or`, `p_trig`, `n_trig`, `cmp`, `in_range`, `out_range`, `coil`, `ncoil`, `set`, `reset`, `sr`, `rs`, `ton`, `tof`, `tp`, `tonr`, `ctu`, `ctd`, `ctud`, `move`, `add`, `sub`, `mul`, `div`, `mod`, `convert`, `norm_x`, `scale_x`, `call` oraz łańcuchy `EN/ENO` (`then`).
 - Generowanie obiektów technologicznych (`plc.technologyObjects`): tworzenie z biblioteki systemowej (`type` + `version`, np. `PID_Compact` `2.4`, `PID_Temp` `1.2`, `TO_PositioningAxis` `6.0`), import z XML (`importXml`) lub `fromMasterCopy` oraz nadpisywanie parametrów (`parameters`) i zagnieżdżonych `StartValue`.
 
-### Multi-PLC, grupy urządzeń i generowanie HMI (`v0.8.0`)
+### Multi-PLC, grupy urządzeń i generowanie HMI (`v0.9.0`)
 - **`hardware.devices[].group`:** tworzenie zagnieżdżonych folderów `DeviceUserGroup` (np. `Line1/Controllers`, `Line1/HMI`) spójnych z `tiagen topology`.
 - **Multi-PLC (`plcs: [...]`):** konfiguracja wielu sterowników PLC w jednym manifeście (z zachowaniem pełnej zgodności wstecznej z pojedynczym `plc`), niezależnymi przestrzeniami nazw tagów i łączną kompilacją wszystkich CPU.
 - **Generowanie i import HMI (`hmis: [...]`):** obsługa WinCC Comfort/Advanced (`HmiTarget`) oraz WinCC Unified (`HmiSoftware`) — import XML (`Connection`, `TagTable`, `Tag`, `Screen`, `Template`, `Popup`, `Script`, `TextList`, `Cycle`, `Graphic`), `libraryImports` oraz deklaratywne `tagTables`, `textLists` i `screens` (kompilowane do SimaticML XML na Comfort/Advanced lub tworzone natywnie na Unified), import `Slidein`/`GraphicList` oraz flaga `compile: false` per PLC/HMI. Zobacz `examples/multi-plc-hmi-manifest.json`.
+
+### Przyrostowa praca na istniejących projektach (`tiagen apply` i `tiagen diff`, `v0.9.0`)
+- **`tiagen apply <projekt.ap17>`:** aktualizacja pojedynczych bloków (`.scl`, `.udt`, `.db`, `.xml`, `.lad.json`), tagów PLC/HMI, wartości `StartValue` w DB oraz parametrów TO bez pisania pełnego manifestu. Automatycznie tworzy backup `.zap17` przed zmianą (`--no-backup` aby pominąć), chroni bloki **Know-How Protected** i **Safety (`F_*`)** (`--allow-protected` / `--allow-safety`) oraz wstrzymuje zapis projektu przy błędzie kompilacji (`--save-on-error` aby wymusić). Zobacz `examples/apply-patch-example.json`.
+- **`tiagen diff <export_A> <export_B>`:** 100% offline'owe porównanie dwóch katalogów z `tiagen export` — wykrywa zmiany sprzętu (`hardware.json`), tagów PLC/HMI, parametrów napędów SINAMICS oraz generuje skrócony unified diff dla bloków SCL/LAD/UDT/DB i ekranów HMI (`-o raport.md`, `--exit-code`, `--json`).

@@ -1,0 +1,25 @@
+{
+  "schemaVersion": "1.0",
+  "targetDevice": "PLC_Master",
+  "plc": {
+    "tagTables": [
+      {
+        "name": "Master_IO",
+        "tags": [
+          {
+            "name": "Line_Pause",
+            "dataType": "Bool",
+            "address": "%I0.1"
+          }
+        ]
+      }
+    ],
+    "startValueOverrides": [
+      {
+        "dbName": "DB_MasterDemo",
+        "memberPath": "Offset",
+        "value": 2.5
+      }
+    ]
+  }
+}

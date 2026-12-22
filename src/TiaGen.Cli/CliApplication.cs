@@ -6,6 +6,8 @@ using System.Linq;
 using System.Reflection;
 using System.Text;
 using Newtonsoft.Json;
+using TiaGen.Core.Apply;
+using TiaGen.Core.Diff;
 using TiaGen.Core.Export;
 using TiaGen.Core.Lad;
 using TiaGen.Core.Manifest;
@@ -62,6 +64,12 @@ namespace TiaGen.Cli
                         break;
                     case "build":
                         result = HandleBuild(args);
+                        break;
+                    case "apply":
+                        result = HandleApply(args, tiaMajorVersion);
+                        break;
+                    case "diff":
+                        result = HandleDiff(args);
                         break;
                     case "verify":
                         result = HandleVerify(args);
@@ -202,6 +210,79 @@ namespace TiaGen.Cli
             bool forceUi = HasFlag(args, "--ui");
             bool attach = HasFlag(args, "--attach");
             return new BuildOrchestrator().ExecuteBuild(outcome.Plan, forceUi, attach);
+        }
+
+        private static ToolResult HandleApply(string[] args, int tiaMajorVersion)
+        {
+            string projectPath = GetPositionalArg(args, 1)
+                ?? throw new ArgumentException(
+                    "Usage: tiagen apply <project.ap17> [--device <name>] [--patch <patch.json>] [--file <src> ...] [--target-group <grp>] [--set-start-value <DB.Member=Val> ...] [--tag <Table:Name:Type:Addr> ...] [--delete-block <name> ...] [--backup <path.zap17> | --no-backup] [--allow-protected] [--allow-safety] [--no-compile] [--no-save] [--save-on-error] [--ui] [--attach] [--json]");
+
+            var req = new ApplyRequest
+            {
+                ProjectPath = projectPath,
+                DeviceName = GetOption(args, "--device"),
+                PatchFile = GetOption(args, "--patch"),
+                SourceFiles = GetOptions(args, "--file"),
+                TargetGroup = GetOption(args, "--target-group"),
+                CliTags = GetOptions(args, "--tag"),
+                CliStartValues = GetOptions(args, "--set-start-value"),
+                DeleteBlocks = GetOptions(args, "--delete-block"),
+                BackupEnabled = !HasFlag(args, "--no-backup"),
+                BackupPath = GetOption(args, "--backup"),
+                Compile = !HasFlag(args, "--no-compile"),
+                Save = !HasFlag(args, "--no-save"),
+                SaveOnCompileError = HasFlag(args, "--save-on-error"),
+                AllowProtected = HasFlag(args, "--allow-protected"),
+                AllowSafety = HasFlag(args, "--allow-safety"),
+                AttachRunning = HasFlag(args, "--attach"),
+                ForceUi = HasFlag(args, "--ui"),
+                TiaMajorVersion = tiaMajorVersion
+            };
+
+            ApplyPlanOutcome planOutcome = ApplyPatchPlanner.BuildPlan(req);
+            if (planOutcome.HasErrors)
+            {
+                return new ToolResult
+                {
+                    Command = "apply",
+                    Ok = false,
+                    ExitCode = 1,
+                    Diagnostics = planOutcome.Diagnostics
+                };
+            }
+
+            return new ApplyOrchestrator().ExecuteApply(req, planOutcome.Plan);
+        }
+
+        private static ToolResult HandleDiff(string[] args)
+        {
+            var positionals = GetPositionalArgs(args, 1);
+            if (positionals.Count != 2)
+                throw new ArgumentException("Usage: tiagen diff <baseExportDir> <targetExportDir> [-o <report.md>] [--exit-code] [--json]");
+
+            ExportDiffReport report = ExportDiffEngine.CompareDirectories(positionals[0], positionals[1]);
+
+            bool exitCodeOnDiff = HasFlag(args, "--exit-code");
+            var res = new ToolResult
+            {
+                Command = "diff",
+                Ok = true,
+                ExitCode = (exitCodeOnDiff && report.HasDifferences) ? 3 : 0
+            };
+
+            string outFile = GetOption(args, "-o") ?? GetOption(args, "--out");
+            if (!string.IsNullOrWhiteSpace(outFile))
+            {
+                string absOut = Path.GetFullPath(outFile);
+                string dir = Path.GetDirectoryName(absOut);
+                if (!string.IsNullOrWhiteSpace(dir)) Directory.CreateDirectory(dir);
+                File.WriteAllText(absOut, ExportDiffEngine.RenderMarkdown(report), new UTF8Encoding(false));
+                res.Artifacts.Add(absOut);
+            }
+
+            res.Data["diff"] = report;
+            return res;
         }
 
         private static ToolResult HandleVerify(string[] args)
@@ -389,10 +470,19 @@ namespace TiaGen.Cli
             {
                 PrintTopologyHuman(topo);
             }
+            else if (result.Ok && result.Data.TryGetValue("diff", out object diffObj) && diffObj is ExportDiffReport diff)
+            {
+                Console.Write(ExportDiffEngine.RenderConsole(diff));
+            }
             else if (result.Ok && result.Data.TryGetValue("index", out object idxObj) && idxObj is ExportIndexReport idx)
             {
                 Console.WriteLine($"  Project: {idx.ProjectName} | Format: {idx.Format} | Scopes: {string.Join(", ", idx.Scopes)}");
                 Console.WriteLine($"  Matched devices: {idx.Stats.MatchedDevices} | PLC: {idx.Stats.ExportedTagTables} tagTables ({idx.Stats.ExportedTags} tags), {idx.Stats.ExportedTypes} UDTs, {idx.Stats.ExportedBlocks} blocks, {idx.Stats.ExportedTechnologyObjects} TOs | HMI: {idx.Stats.ExportedHmiTagTables} tagTables ({idx.Stats.ExportedHmiTags} tags), {idx.Stats.ExportedHmiScreens} screens, {idx.Stats.ExportedHmiConnections} conns, {idx.Stats.ExportedHmiScripts} scripts | VFD: {idx.Stats.ExportedDriveObjects} DOs ({idx.Stats.ExportedDriveParameters} params) | Skipped: {idx.Stats.SkippedCount}");
+            }
+            else if (result.Data.TryGetValue("actions", out object actObj) && actObj is IEnumerable<string> actions)
+            {
+                foreach (string a in actions)
+                    Console.WriteLine($"  - {a}");
             }
 
             foreach (var d in result.Diagnostics)
@@ -470,20 +560,19 @@ namespace TiaGen.Cli
             return values;
         }
 
-        /// <summary>
-        /// Returns the first non-option positional argument starting at startIndex, skipping option values.
-        /// </summary>
-        private static string GetPositionalArg(string[] args, int startIndex)
+        private static readonly HashSet<string> ValueOptions = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
         {
-            var valueOptions = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
-            {
-                "-o", "--out", "-i", "--in", "--aml", "--option", "--tia", "--depth", "--format", "--device", "--group", "--block-group", "--block"
-            };
+            "-o", "--out", "-i", "--in", "--aml", "--option", "--tia", "--depth", "--format",
+            "--device", "--group", "--block-group", "--block",
+            "--patch", "--file", "--target-group", "--set-start-value", "--tag", "--delete-block", "--backup"
+        };
 
+        private static List<string> GetPositionalArgs(string[] args, int startIndex)
+        {
             var positionals = new List<string>();
             for (int i = startIndex; i < args.Length; i++)
             {
-                if (valueOptions.Contains(args[i]))
+                if (ValueOptions.Contains(args[i]))
                 {
                     i++;
                     continue;
@@ -491,19 +580,23 @@ namespace TiaGen.Cli
                 if (!args[i].StartsWith("-"))
                     positionals.Add(args[i]);
             }
+            return positionals;
+        }
 
+        private static string GetPositionalArg(string[] args, int startIndex)
+        {
+            var positionals = GetPositionalArgs(args, startIndex);
             if (positionals.Count > 1)
             {
                 throw new ArgumentException(
                     $"Unexpected extra argument '{positionals[1]}'. If your file path contains spaces, wrap it in quotes (e.g. 'D:\\Path With Spaces\\Project.ap17').");
             }
-
             return positionals.Count == 1 ? positionals[0] : null;
         }
 
         private static void PrintHelp()
         {
-            Console.WriteLine("tiagen — TIA Portal V17 Project Generator & AI Context Exporter (Openness Host)");
+            Console.WriteLine("tiagen - TIA Portal V17 Project Generator, Incremental Patcher & AI Context Exporter");
             Console.WriteLine("Commands:");
             Console.WriteLine("  doctor [--tia 17] [--json]");
             Console.WriteLine("  setup whitelist [--tia 17]");
@@ -511,6 +604,10 @@ namespace TiaGen.Cli
             Console.WriteLine("  schema");
             Console.WriteLine("  plan <manifest.json> [-o <dir>] [--json]");
             Console.WriteLine("  build <manifest.json> [--ui] [--attach] [--tia 17] [--json]");
+            Console.WriteLine("  apply <project.ap17> [--device <name>] [--patch <patch.json>] [--file <src> ...] [--target-group <grp>]");
+            Console.WriteLine("        [--set-start-value <DB.Member=Val> ...] [--tag <Table:Name:Type:Addr> ...] [--delete-block <name> ...]");
+            Console.WriteLine("        [--backup <path.zap17> | --no-backup] [--allow-protected] [--allow-safety] [--no-compile] [--no-save] [--save-on-error] [--ui] [--attach] [--json]");
+            Console.WriteLine("  diff <baseExportDir> <targetExportDir> [-o <report.md>] [--exit-code] [--json]");
             Console.WriteLine("  verify <project.ap17> [--attach] [--json]");
             Console.WriteLine("  inspect <project.ap17> [--attach] [--json]");
             Console.WriteLine("  inspect-library <library.al17> [--attach] [--json]");

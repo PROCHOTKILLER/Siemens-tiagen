@@ -2,6 +2,8 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using TiaGen.Core.Apply;
+using TiaGen.Core.Diff;
 using TiaGen.Core.Export;
 using TiaGen.Core.Manifest;
 using TiaGen.Core.Planning;
@@ -1355,6 +1357,227 @@ namespace TiaGen.Core.Tests
             {
                 try { Directory.Delete(tmpDir, true); } catch { }
             }
+        }
+
+
+        [Fact]
+        public void DiffEngine_Returns_NoDifferences_When_Only_Volatile_Metadata_Changes()
+        {
+            string root = Path.Combine(Path.GetTempPath(), "tiagen-diff-same-" + Guid.NewGuid().ToString("N"));
+            string dirA = Path.Combine(root, "a");
+            string dirB = Path.Combine(root, "b");
+            Directory.CreateDirectory(Path.Combine(dirA, "plc", "PLC_1", "blocks"));
+            Directory.CreateDirectory(Path.Combine(dirB, "plc", "PLC_1", "blocks"));
+
+            try
+            {
+                File.WriteAllText(Path.Combine(dirA, "index.json"), "{\"ProjectName\":\"Demo\",\"ExportedAtUtc\":\"2026-01-01T00:00:00Z\"}");
+                File.WriteAllText(Path.Combine(dirB, "index.json"), "{\"ProjectName\":\"Demo\",\"ExportedAtUtc\":\"2026-12-22T20:00:00Z\"}");
+                File.WriteAllText(Path.Combine(dirA, "hardware.json"), "{\"Devices\":[{\"Name\":\"PLC_1\",\"Role\":\"PLC\",\"Ip\":\"192.168.0.1\"}]}");
+                File.WriteAllText(Path.Combine(dirB, "hardware.json"), "{\"Devices\":[{\"Name\":\"PLC_1\",\"Role\":\"PLC\",\"Ip\":\"192.168.0.1\"}]}");
+                File.WriteAllText(Path.Combine(dirA, "plc", "PLC_1", "blocks", "Main.scl"), "BEGIN\n  \"Out\" := \"In\";\nEND_ORGANIZATION_BLOCK\n");
+                File.WriteAllText(Path.Combine(dirB, "plc", "PLC_1", "blocks", "Main.scl"), "BEGIN\r\n  \"Out\" := \"In\";\r\nEND_ORGANIZATION_BLOCK\r\n");
+
+                ExportDiffReport report = ExportDiffEngine.CompareDirectories(dirA, dirB);
+                Assert.False(report.HasDifferences);
+                Assert.Equal(0, report.Overall.Total);
+            }
+            finally
+            {
+                try { Directory.Delete(root, true); } catch { }
+            }
+        }
+
+        [Fact]
+        public void DiffEngine_Detects_Hardware_Tag_Block_Hmi_And_Drive_Changes_And_Renders_Markdown()
+        {
+            string root = Path.Combine(Path.GetTempPath(), "tiagen-diff-chg-" + Guid.NewGuid().ToString("N"));
+            string dirA = Path.Combine(root, "a");
+            string dirB = Path.Combine(root, "b");
+            Directory.CreateDirectory(Path.Combine(dirA, "plc", "PLC_1", "blocks"));
+            Directory.CreateDirectory(Path.Combine(dirB, "plc", "PLC_1", "blocks"));
+            Directory.CreateDirectory(Path.Combine(dirA, "hmi", "HMI_1"));
+            Directory.CreateDirectory(Path.Combine(dirB, "hmi", "HMI_1"));
+            Directory.CreateDirectory(Path.Combine(dirA, "vfd", "G120_1"));
+            Directory.CreateDirectory(Path.Combine(dirB, "vfd", "G120_1"));
+
+            try
+            {
+                File.WriteAllText(Path.Combine(dirA, "hardware.json"), "{\"Devices\":[{\"Name\":\"PLC_1\",\"Role\":\"PLC\",\"Ip\":\"192.168.0.1\"}]}");
+                File.WriteAllText(Path.Combine(dirB, "hardware.json"), "{\"Devices\":[{\"Name\":\"PLC_1\",\"Role\":\"PLC\",\"Ip\":\"192.168.0.2\"},{\"Name\":\"PLC_2\",\"Role\":\"PLC\",\"Ip\":\"192.168.0.3\"}]}");
+
+                File.WriteAllText(Path.Combine(dirA, "plc", "PLC_1", "tags.json"), "{\"tagTables\":[{\"Name\":\"IO\",\"Tags\":[{\"Name\":\"Start\",\"DataType\":\"Bool\",\"Address\":\"%I0.0\"}]}]}");
+                File.WriteAllText(Path.Combine(dirB, "plc", "PLC_1", "tags.json"), "{\"tagTables\":[{\"Name\":\"IO\",\"Tags\":[{\"Name\":\"Start\",\"DataType\":\"Bool\",\"Address\":\"%I0.1\"},{\"Name\":\"Stop\",\"DataType\":\"Bool\",\"Address\":\"%I0.2\"}]}]}");
+
+                File.WriteAllText(Path.Combine(dirA, "plc", "PLC_1", "blocks", "FB_Motor.scl"), "IF #Start THEN\n  #Run := TRUE;\nEND_IF;\n");
+                File.WriteAllText(Path.Combine(dirB, "plc", "PLC_1", "blocks", "FB_Motor.scl"), "IF #Start AND NOT #Stop THEN\n  #Run := TRUE;\nEND_IF;\n");
+                File.WriteAllText(Path.Combine(dirB, "plc", "PLC_1", "blocks", "FB_New.scl"), "// new block\n");
+
+                File.WriteAllText(Path.Combine(dirA, "hmi", "HMI_1", "hmi-tags.json"), "{\"tagTables\":[{\"Name\":\"T1\",\"Tags\":[{\"Name\":\"UI_Mode\",\"DataType\":\"Int\",\"Connection\":\"internal\"}]}]}");
+                File.WriteAllText(Path.Combine(dirB, "hmi", "HMI_1", "hmi-tags.json"), "{\"tagTables\":[{\"Name\":\"T1\",\"Tags\":[{\"Name\":\"UI_Mode\",\"DataType\":\"DInt\",\"Connection\":\"internal\"}]}]}");
+
+                File.WriteAllText(Path.Combine(dirA, "vfd", "G120_1", "drive-params.json"), "{\"driveObjects\":[{\"Name\":\"DO_1\",\"Parameters\":[{\"Name\":\"p1120\",\"Value\":\"5.0\",\"Unit\":\"s\"}]}]}");
+                File.WriteAllText(Path.Combine(dirB, "vfd", "G120_1", "drive-params.json"), "{\"driveObjects\":[{\"Name\":\"DO_1\",\"Parameters\":[{\"Name\":\"p1120\",\"Value\":\"10.0\",\"Unit\":\"s\"}]}]}");
+
+                ExportDiffReport report = ExportDiffEngine.CompareDirectories(dirA, dirB);
+                Assert.True(report.HasDifferences);
+                Assert.Equal(2, report.DeviceChanges.Count);
+                Assert.Equal(3, report.TagChanges.Count);
+                Assert.Single(report.DriveParamChanges);
+                Assert.Equal(2, report.FileChanges.Count);
+
+                var fbDiff = report.FileChanges.Single(f => f.Item == "FB_Motor");
+                Assert.Contains(fbDiff.UnifiedDiff, l => l.StartsWith("- IF #Start THEN"));
+                Assert.Contains(fbDiff.UnifiedDiff, l => l.StartsWith("+ IF #Start AND NOT #Stop THEN"));
+
+                string md = ExportDiffEngine.RenderMarkdown(report);
+                Assert.Contains("# TiaGen Export Diff Report", md);
+                Assert.Contains("p1120", md);
+                Assert.Contains("FB_Motor.scl", md);
+            }
+            finally
+            {
+                try { Directory.Delete(root, true); } catch { }
+            }
+        }
+
+        [Fact]
+        public void ApplyPatchPlanner_Extracts_BlockNames_From_Scl_Xml_And_Lad()
+        {
+            string tmpDir = Path.Combine(Path.GetTempPath(), "tiagen-apply-names-" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(tmpDir);
+
+            try
+            {
+                string sclFile = Path.Combine(tmpDir, "blocks.scl");
+                File.WriteAllText(sclFile, "FUNCTION_BLOCK \"FB_Pump\"\nEND_FUNCTION_BLOCK\nDATA_BLOCK \"DB_Pump\"\nEND_DATA_BLOCK\n");
+
+                string xmlFile = Path.Combine(tmpDir, "block.xml");
+                File.WriteAllText(xmlFile, "<Document><SW.Blocks.FB ID=\"0\"><AttributeList><Name>FB_XmlPump</Name></AttributeList></SW.Blocks.FB></Document>");
+
+                var sclNames = ApplyPatchPlanner.ExtractBlockNamesFromSourceFile(sclFile);
+                Assert.Contains("FB_Pump", sclNames);
+                Assert.Contains("DB_Pump", sclNames);
+
+                var xmlNames = ApplyPatchPlanner.ExtractBlockNamesFromSourceFile(xmlFile);
+                Assert.Single(xmlNames);
+                Assert.Equal("FB_XmlPump", xmlNames[0]);
+            }
+            finally
+            {
+                try { Directory.Delete(tmpDir, true); } catch { }
+            }
+        }
+
+        [Fact]
+        public void ApplyPatchPlanner_Parses_Cli_Tags_And_StartValues()
+        {
+            Assert.True(ApplyPatchPlanner.TryParseCliTag("IO_Tags:Motor_Run:Bool:%Q0.0", out string tbl, out TagSpec tag, out string err1));
+            Assert.Null(err1);
+            Assert.Equal("IO_Tags", tbl);
+            Assert.Equal("Motor_Run", tag.Name);
+            Assert.Equal("Bool", tag.DataType);
+            Assert.Equal("%Q0.0", tag.Address);
+
+            Assert.True(ApplyPatchPlanner.TryParseCliTag("EmergencyStop:Bool:%I0.0", out string defTbl, out TagSpec tag2, out string err2));
+            Assert.Null(err2);
+            Assert.Equal("Default tag table", defTbl);
+            Assert.Equal("EmergencyStop", tag2.Name);
+
+            Assert.False(ApplyPatchPlanner.TryParseCliTag("BrokenTag", out _, out _, out string badTagErr));
+            Assert.NotNull(badTagErr);
+
+            Assert.True(ApplyPatchPlanner.TryParseCliStartValue("DB_Process.Zone1.Setpoint=125.5", out StartValueOverrideSpec sv, out string err3));
+            Assert.Null(err3);
+            Assert.Equal("DB_Process", sv.DbName);
+            Assert.Equal("Zone1.Setpoint", sv.MemberPath);
+            Assert.Equal("125.5", sv.Value);
+
+            Assert.False(ApplyPatchPlanner.TryParseCliStartValue("NoDot=10", out _, out string badSvErr));
+            Assert.NotNull(badSvErr);
+        }
+
+        [Fact]
+        public void ApplyPatchPlanner_Validates_Patch_Files_And_Merges_Cli_Overrides()
+        {
+            string tmpDir = Path.Combine(Path.GetTempPath(), "tiagen-apply-plan-" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(tmpDir);
+            string fakeProj = Path.Combine(tmpDir, "Demo.ap17");
+            string sclFile = Path.Combine(tmpDir, "FB_New.scl");
+            string patchFile = Path.Combine(tmpDir, "patch.json");
+
+            File.WriteAllText(fakeProj, "stub");
+            File.WriteAllText(sclFile, "FUNCTION_BLOCK \"FB_New\"\nEND_FUNCTION_BLOCK\n");
+            File.WriteAllText(patchFile, "{\"targetDevice\":\"PLC_1\",\"plc\":{\"deleteBlocks\":[\"FB_Old\"]}}");
+
+            try
+            {
+                var req = new ApplyRequest
+                {
+                    ProjectPath = fakeProj,
+                    PatchFile = patchFile,
+                    SourceFiles = new List<string> { sclFile },
+                    TargetGroup = "02_Motors",
+                    CliTags = new List<string> { "IO:Pump_Cmd:Bool:%Q1.0" },
+                    CliStartValues = new List<string> { "DB_Config.MaxSpeed=1500" }
+                };
+
+                ApplyPlanOutcome outcome = ApplyPatchPlanner.BuildPlan(req);
+                Assert.False(outcome.HasErrors);
+                Assert.True(outcome.Plan.HasPlcChanges);
+                Assert.Equal("PLC_1", outcome.Plan.TargetDevice);
+                Assert.Contains("FB_New", outcome.Plan.AffectedBlockNames);
+                Assert.Contains("FB_Old", outcome.Plan.AffectedBlockNames);
+                Assert.Contains("DB_Config", outcome.Plan.AffectedBlockNames);
+                Assert.Single(outcome.Plan.PlcPlan.ResolvedSources);
+                Assert.Equal("02_Motors", outcome.Plan.PlcPlan.ResolvedSources[0].TargetGroup);
+            }
+            finally
+            {
+                try { Directory.Delete(tmpDir, true); } catch { }
+            }
+        }
+
+        [Fact]
+        public void ApplyPatchPlanner_Rejects_Empty_Patch_And_Invalid_Extensions()
+        {
+            string tmpDir = Path.Combine(Path.GetTempPath(), "tiagen-apply-bad-" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(tmpDir);
+            string fakeProj = Path.Combine(tmpDir, "Demo.ap17");
+            string badFile = Path.Combine(tmpDir, "notes.txt");
+            File.WriteAllText(fakeProj, "stub");
+            File.WriteAllText(badFile, "hello");
+
+            try
+            {
+                ApplyPlanOutcome emptyOut = ApplyPatchPlanner.BuildPlan(new ApplyRequest { ProjectPath = fakeProj });
+                Assert.True(emptyOut.HasErrors);
+                Assert.Contains(emptyOut.Diagnostics, d => d.Code == "APPLY_EMPTY");
+
+                ApplyPlanOutcome badExtOut = ApplyPatchPlanner.BuildPlan(new ApplyRequest
+                {
+                    ProjectPath = fakeProj,
+                    SourceFiles = new List<string> { badFile }
+                });
+                Assert.True(badExtOut.HasErrors);
+                Assert.Contains(badExtOut.Diagnostics, d => d.Code == "APPLY_SRC_EXT");
+            }
+            finally
+            {
+                try { Directory.Delete(tmpDir, true); } catch { }
+            }
+        }
+
+        [Fact]
+        public void ApplySafetyGuard_Identifies_Safety_Programming_Languages()
+        {
+            Assert.True(ApplyPatchPlanner.IsSafetyProgrammingLanguage("F_LAD"));
+            Assert.True(ApplyPatchPlanner.IsSafetyProgrammingLanguage("F_FBD"));
+            Assert.True(ApplyPatchPlanner.IsSafetyProgrammingLanguage("F_DB"));
+            Assert.True(ApplyPatchPlanner.IsSafetyProgrammingLanguage("f_stl"));
+            Assert.False(ApplyPatchPlanner.IsSafetyProgrammingLanguage("LAD"));
+            Assert.False(ApplyPatchPlanner.IsSafetyProgrammingLanguage("SCL"));
+            Assert.False(ApplyPatchPlanner.IsSafetyProgrammingLanguage("DB"));
         }
 
     }

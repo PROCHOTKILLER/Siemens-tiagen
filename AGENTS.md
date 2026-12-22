@@ -101,3 +101,15 @@ Start from `<output>/index.json`, then inspect only the targeted files:
 - **DeviceUserGroups:** set `hardware.devices[].group` (e.g. `"Line1/Controllers"`) to organize stations into nested folders.
 - **Multi-PLC:** declare `plcs: [ { targetDevice: "PLC_1", ... }, { targetDevice: "PLC_2", ... } ]` (legacy single `plc` remains supported). `build` applies and compiles every targeted PLC and HMI station and merges diagnostics.
 - **HMI builds (`hmis: [...]`):** supports `libraryImports`, `xmlImports` (auto-ordered `Cycle -> Connection -> TextList -> Graphic -> TagTable -> Tag -> Template -> Popup -> Screen -> Script`), declarative `tagTables`, `textLists`, and `screens` (SimaticML XML on Comfort/Advanced, native TagTables/Connections on Unified), `Slidein`/`GraphicList` XML imports, and optional per-station `compile: false`. See `examples/multi-plc-hmi-manifest.json`.
+
+## 9. Incremental Patching (`apply`) & Offline Diffing (`diff`) (v0.9.0+)
+
+- **AI-in-the-loop edit cycle on existing `.ap17` projects:**
+  1. `tiagen export <project.ap17> -o .tiagen/before --all --format ai`
+  2. Edit or generate a single `.scl` / `.lad.json` / `.xml` file or a lightweight `patch.json`.
+  3. `tiagen apply <project.ap17> --device <PLC> --file <block.lad.json> --target-group <group> --json`
+     - Automatically archives a `.zap17` backup before modifying the project.
+     - Refuses to overwrite or delete Know-How Protected or Safety (`F_*`) blocks unless `--allow-protected` / `--allow-safety` is explicitly passed.
+     - Compiles the modified device and skips `project.Save()` if compiler errors occur (unless `--save-on-error` is passed).
+  4. `tiagen export <project.ap17> -o .tiagen/after --all --format ai`
+  5. `tiagen diff .tiagen/before .tiagen/after -o .tiagen/diff.md --json`

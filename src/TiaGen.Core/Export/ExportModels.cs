@@ -222,7 +222,7 @@ namespace TiaGen.Core.Export
 
     public sealed class ExportIndexReport
     {
-        public string ToolVersion { get; set; } = "0.8.0";
+        public string ToolVersion { get; set; } = "0.9.0";
         public string ExportedAtUtc { get; set; } = DateTime.UtcNow.ToString("o");
         public string ProjectName { get; set; }
         public string ProjectPath { get; set; }

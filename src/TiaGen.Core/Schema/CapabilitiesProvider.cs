@@ -9,7 +9,7 @@ namespace TiaGen.Core.Schema
             return new Dictionary<string, object>
             {
                 ["tool"] = "tiagen",
-                ["version"] = "0.8.0",
+                ["version"] = "0.9.0",
                 ["targetTiaPortal"] = "V17 (net48 single-file portable host, forward-compatible via Registry lookup)",
                 ["commands"] = new[]
                 {
@@ -49,11 +49,12 @@ namespace TiaGen.Core.Schema
                     "SINAMICS Startdrive VFD export (--drive-params: DriveObjects, Telegrams, IO addresses & parameters with BICO-safe serialization)",
                     "Multi-PLC manifest builds ($.plcs[]) with per-CPU compilation & merged compiler diagnostics",
                     "HMI manifest generation & import ($.hmis[]): XML imports (Connections/TagTables/Tags/Screens/Templates/Popups/Scripts/TextLists/Cycles/Graphics), Library MasterCopies/Types, declarative HMI TagTables, TextLists & Screens (SimaticML XML on Comfort/Advanced + native TagTables/Connections on Unified), Slidein/GraphicList XML imports, and per-station compile toggle",
+                    "Incremental project patching (tiagen apply) with automatic .zap17 backup, Know-How & Safety (F_*) block guards, CLI flags & JSON patches, and safe compile-before-save",
+                    "Offline semantic & line-based export diffing (tiagen diff) across hardware, PLC/HMI tags, blocks, UDTs, TOs, HMI screens/scripts & SINAMICS drive parameters (JSON + Markdown report)",
                     "ICompilable.Compile() recursive diagnostics"
                 },
                 ["roadmap"] = new[]
                 {
-                    "v0.9.0: Incremental project workflow (tiagen apply single-block/tag/DB updates with backup + tiagen diff for AI exports)",
                     "v1.0.0: MCP server mode for AI coding agents & multi-version TIA V18/V19/V20 verification"
                 }
             };
