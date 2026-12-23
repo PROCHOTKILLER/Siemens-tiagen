@@ -27,7 +27,8 @@ dotnet build TiaGen.sln -c Release
 Po **każdej** kompilacji odśwież whitelist Openness. TIA Portal rozpoznaje program po sumie SHA-256, więc bez tego pokaże okno z pytaniem o dostęp i skrypt będzie na nie czekał:
 
 ```powershell
-Start-Process -FilePath ".\src\TiaGen.Cli\bin\Release\net48\tiagen.exe" -ArgumentList "setup", "whitelist", "--tia", "17" -Verb RunAs -Wait
+$exe = "$PWD\src\TiaGen.Cli\bin\Release\net48\tiagen.exe"
+Start-Process $exe "setup whitelist --tia 17" -Verb RunAs -Wait
 ```
 
 ## 3. Uruchomienie
