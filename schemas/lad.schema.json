@@ -104,6 +104,24 @@
           }
         }
       }
+    },
+    "secondaryType": {
+      "type": "string",
+      "enum": [
+        "ProgramCycle",
+        "Startup",
+        "CyclicInterrupt"
+      ],
+      "default": "ProgramCycle"
+    },
+    "cyclicTimeUs": {
+      "type": "integer",
+      "minimum": 500,
+      "description": "Cycle time in microseconds for CyclicInterrupt OBs (e.g. 100000 = 100 ms)."
+    },
+    "phaseOffsetUs": {
+      "type": "integer",
+      "minimum": 0
     }
   },
   "definitions": {
@@ -176,7 +194,10 @@
             "Div",
             "NormX",
             "ScaleX",
-            "Call"
+            "Call",
+            "Max",
+            "Min",
+            "Limit"
           ]
         },
         "operand": {
@@ -237,7 +258,8 @@
           "type": "string",
           "enum": [
             "FC",
-            "FB"
+            "FB",
+            "SystemFB"
           ]
         },
         "parameters": {

@@ -20,7 +20,7 @@ This repository contains **TiaGen**, a single-file portable CLI (`tiagen.exe`) f
    ```powershell
    dotnet test tests\TiaGen.Core.Tests\TiaGen.Core.Tests.csproj -c Release
    ```
-5. **Never commit `.tiagen/`:** all temporary exports, staging directories, and local probe outputs belong under `.tiagen/` (gitignored).
+5. **Never commit `.tiagen/`, `projects/` or real plant data:** temporary exports, staging directories and local probe outputs belong under `.tiagen/`, customer manifests under `projects/` (both gitignored). This repository is public: examples, tests and comments use neutral names only.
 6. **Refresh Openness Whitelist after rebuilding `tiagen.exe`:** TIA Portal validates the SHA-256 hash of `tiagen.exe`; after `dotnet build -c Release`, run as Administrator:
    ```powershell
    Start-Process -FilePath ".\src\TiaGen.Cli\bin\Release\net48\tiagen.exe" -ArgumentList "setup", "whitelist", "--tia", "17" -Verb RunAs -Wait
@@ -69,14 +69,19 @@ Start from `<output>/index.json`, then inspect only the targeted files:
 .\tiagen.exe schema
 .\tiagen.exe plan ".\manifest.json" --json
 .\tiagen.exe build ".\manifest.json" --json
-.\tiagen.exe verify ".\manifest.json" --json
+.\tiagen.exe verify "D:\Path\Project.ap17" --json   # takes a project, not a manifest
 ```
+
+`build` returns the created project path in `Data.projectPath`.
 
 ## 5. Releasing a New Version
 
-1. Bump `<Version>` in `Directory.Build.props` (and update `CapabilitiesProvider.cs` / `ExportIndexReport.ToolVersion` if applicable).
-2. Commit your changes to `main`.
-3. Run the release script (no version argument needed):
+Development happens on branch `test`; `main` holds released code only. CI runs on both.
+
+1. Bump `<Version>` in `Directory.Build.props`, `McpServer.ServerVersion`, `ExportIndexReport.ToolVersion` and `CapabilitiesProvider.cs`. `ExamplesAndVersionTests` fails if they differ.
+2. Push to `test`, wait for green CI, then run the live test on a machine with TIA Portal (`docs/testy-na-zywym-tia.md`).
+3. After the maintainer approves, merge `test` into `main`.
+4. Run the release script on `main` (it pushes, tags and publishes; no version argument needed):
    ```powershell
    .\scripts\release.ps1 -Prerelease
    ```
@@ -120,3 +125,14 @@ Start from `<output>/index.json`, then inspect only the targeted files:
 - **Schemas:** use `schemas/manifest.schema.json`, `schemas/lad.schema.json`, and `schemas/apply-patch.schema.json` (or `tiagen schema --kind all -o schemas`) to validate files before running Openness.
 - **Dry-Run & In-Place TO Update:** prefer `tiagen apply <proj> --patch <file> --dry-run --json` before live edits, and use `ifExists: "Update"` on `technologyObjects` to tune existing PID/Motion parameters without recreating the object.
 - **Exit Codes:** `0` = success, `1` = validation/Openness/guard/timeout error, `2` = TIA compiler error, `3` = differences detected (`diff --exit-code`).
+
+## 11. Interactive HMI, System FBs & Signal Boards (v1.1.0+)
+
+Reference example: `examples/demo-heating-zone/`.
+
+- **LAD:** `max`/`min` (`in1`, `in2` or a list of inputs) and `limit` (`min`, `value`, `max`, `out`), array indexes (`DB_Plant.Steps[DB_Plant.CurrentStep].TempSP`) and bit slices (`#Word.%X0`) in any operand.
+- **System FB calls:** `"op": "call"` with `blockType: "SystemFB"`, `version` and `instance` naming the Technology Object. The version must match the TO and the CPU (e.g. `PID_Compact` `2.3` on S7-1200, `2.4` on S7-1500).
+- **OBs:** `secondaryType: "CyclicInterrupt"` with `number`, `cyclicTimeUs`, `phaseOffsetUs`; `secondaryType: "Startup"` with `number: 100`. Use `kind: "LadOb"` in `sources`.
+- **Signal boards:** set `"parent": "Cpu"` on the module. Slot numbers are unique per parent.
+- **HMI (Comfort/Advanced only):** `templates`, `popups` and `screens[].template`; items `Button`, `IOField`, `SymbolicIOField`, `Switch`; `appearance` and `events`. `ClosePopup` accepts `target: "self"`. On WinCC Unified these sections are skipped without a message.
+- **Start screen:** not settable by TiaGen, so use `compile: false` for a generated panel until it has been chosen in TIA Portal.

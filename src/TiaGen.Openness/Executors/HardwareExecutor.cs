@@ -70,19 +70,20 @@ namespace TiaGen.Openness.Executors
 
                 devicesByName[devSpec.Name] = device;
 
-                // Rack is typically the first DeviceItem on the Device
+                // Rack is typically the first DeviceItem on the Device; S7-1200 Signal Boards plug into the CPU DeviceItem
                 DeviceItem rack = device.DeviceItems.FirstOrDefault();
                 if (rack != null && devSpec.Modules != null)
                 {
                     foreach (var modSpec in devSpec.Modules)
                     {
-                        if (!rack.CanPlugNew(modSpec.TypeIdentifier, modSpec.Name, modSpec.Slot))
+                        DeviceItem targetParent = ResolveModulePlugParent(device, rack, modSpec);
+                        if (targetParent == null)
                         {
                             throw new InvalidOperationException(
-                                $"Cannot plug module '{modSpec.Name}' ({modSpec.TypeIdentifier}) into slot {modSpec.Slot} of '{devSpec.Name}'.");
+                                $"Cannot plug module '{modSpec.Name}' ({modSpec.TypeIdentifier}) into slot {modSpec.Slot} (parent '{modSpec.Parent ?? "Rack"}') of '{devSpec.Name}'.");
                         }
 
-                        DeviceItem plugged = rack.PlugNew(modSpec.TypeIdentifier, modSpec.Name, modSpec.Slot);
+                        DeviceItem plugged = targetParent.PlugNew(modSpec.TypeIdentifier, modSpec.Name, modSpec.Slot);
                         ApplyModuleAddresses(plugged, modSpec);
                     }
                 }
@@ -101,6 +102,31 @@ namespace TiaGen.Openness.Executors
             ConfigureProfinetIoSystems(project, hw, devicesByName, subnets);
 
             return devicesByName;
+        }
+
+
+        private static DeviceItem ResolveModulePlugParent(Device device, DeviceItem rack, ModuleSpec modSpec)
+        {
+            bool preferCpu = string.Equals(modSpec.Parent, "Cpu", StringComparison.OrdinalIgnoreCase);
+
+            if (!preferCpu && rack.CanPlugNew(modSpec.TypeIdentifier, modSpec.Name, modSpec.Slot))
+                return rack;
+
+            foreach (DeviceItem candidate in EnumerateAllDeviceItems(device))
+            {
+                if (candidate == rack && !preferCpu) continue;
+                try
+                {
+                    if (candidate.CanPlugNew(modSpec.TypeIdentifier, modSpec.Name, modSpec.Slot))
+                        return candidate;
+                }
+                catch { }
+            }
+
+            if (preferCpu && rack.CanPlugNew(modSpec.TypeIdentifier, modSpec.Name, modSpec.Slot))
+                return rack;
+
+            return null;
         }
 
         private static void ConfigureProfinetIoSystems(

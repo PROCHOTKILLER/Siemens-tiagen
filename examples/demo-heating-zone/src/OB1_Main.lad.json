@@ -1,0 +1,119 @@
+{
+  "blockType": "OB",
+  "name": "Main",
+  "secondaryType": "ProgramCycle",
+  "autoNumber": false,
+  "number": 1,
+  "optimizedAccess": true,
+  "title": {
+    "en-US": "Main program - heating zone demo",
+    "pl-PL": "Program glowny - demo strefy grzewczej"
+  },
+  "interface": {
+    "temp": [
+      { "name": "tNorm", "dataType": "Real" }
+    ]
+  },
+  "networks": [
+    {
+      "title": { "en-US": "1. Scale temperature A (0..27648 -> 0..100 degC)" },
+      "outputs": [
+        {
+          "op": "norm_x",
+          "srcType": "Int",
+          "destType": "Real",
+          "min": "0",
+          "value": "AI_TempA",
+          "max": "27648",
+          "out": "#tNorm",
+          "then": [
+            {
+              "op": "scale_x",
+              "srcType": "Real",
+              "destType": "Real",
+              "min": "0.0",
+              "value": "#tNorm",
+              "max": "100.0",
+              "out": "DB_Plant.TempA"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "title": { "en-US": "2. Scale temperature B (0..27648 -> 0..100 degC)" },
+      "outputs": [
+        {
+          "op": "norm_x",
+          "srcType": "Int",
+          "destType": "Real",
+          "min": "0",
+          "value": "AI_TempB",
+          "max": "27648",
+          "out": "#tNorm",
+          "then": [
+            {
+              "op": "scale_x",
+              "srcType": "Real",
+              "destType": "Real",
+              "min": "0.0",
+              "value": "#tNorm",
+              "max": "100.0",
+              "out": "DB_Plant.TempB"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "title": { "en-US": "3. Zone control" },
+      "outputs": [
+        {
+          "op": "call",
+          "block": "FB_ZoneControl",
+          "blockType": "FB",
+          "instance": "DB_ZoneControl",
+          "parameters": [
+            { "name": "Enable", "section": "Input", "dataType": "Bool", "value": "DI_Enable" },
+            { "name": "TempA", "section": "Input", "dataType": "Real", "value": "DB_Plant.TempA" },
+            { "name": "TempB", "section": "Input", "dataType": "Real", "value": "DB_Plant.TempB" },
+            { "name": "HeatRequest", "section": "Output", "dataType": "Bool", "value": "DB_Plant.HeatRequest" },
+            { "name": "OverTemp", "section": "Output", "dataType": "Bool", "value": "DB_Plant.OverTemp" }
+          ]
+        }
+      ]
+    },
+    {
+      "title": { "en-US": "4. Heater relay" },
+      "logic": { "op": "no", "tag": "DB_Plant.HeatRequest" },
+      "outputs": [
+        { "op": "coil", "tag": "DQ_Heater" }
+      ]
+    },
+    {
+      "title": { "en-US": "5. Valve output on the signal board (0..100 % -> 0..27648)" },
+      "outputs": [
+        {
+          "op": "norm_x",
+          "srcType": "Real",
+          "destType": "Real",
+          "min": "0.0",
+          "value": "DB_Plant.ValveOut",
+          "max": "100.0",
+          "out": "#tNorm",
+          "then": [
+            {
+              "op": "scale_x",
+              "srcType": "Real",
+              "destType": "Int",
+              "min": "0",
+              "value": "#tNorm",
+              "max": "27648",
+              "out": "AQ_Valve"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

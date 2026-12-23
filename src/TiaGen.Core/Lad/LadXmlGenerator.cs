@@ -10,12 +10,13 @@ using System.Xml.Linq;
 namespace TiaGen.Core.Lad
 {
     /// <summary>
-    /// Compiles a validated LadBlockSpec into Siemens TIA Portal V17 SimaticML XML
+    /// Compiles a validated LadBlockSpec into Siemens TIA Portal V17-V20 SimaticML XML
     /// (SW/Interface/v5 + SW/NetworkSource/FlgNet/v4).
     /// Supports contacts, coils, edges, comparators (including InRange/OutRange),
     /// timers (TON/TOF/TP/TONR), counters (CTU/CTD/CTUD), flip-flops (SR/RS),
-    /// math (Add/Sub/Mul/Div/Mod), Convert, Normalize (NORM_X), ScaleX (SCALE_X),
-    /// Move, FB/FC calls, and series EN/ENO chaining via 'then'.
+    /// math (Add/Sub/Mul/Div/Mod/Max/Min/Limit), Convert, Normalize (NORM_X), ScaleX (SCALE_X),
+    /// Move, indexed array access (DB.Arr[idx]), bit-slice access (Word.%X0),
+    /// FB/FC/SystemFB calls, OB30 CyclicInterrupt / OB100 Startup, and EN/ENO chaining via 'then'.
     /// </summary>
     public static class LadXmlGenerator
     {
@@ -25,6 +26,7 @@ namespace TiaGen.Core.Lad
         private static readonly Regex TypedConstantRegex = new Regex(@"^[A-Za-z][A-Za-z0-9_]*#", RegexOptions.Compiled);
         private static readonly Regex IntLiteralRegex = new Regex(@"^-?\d+$", RegexOptions.Compiled);
         private static readonly Regex RealLiteralRegex = new Regex(@"^-?\d+\.\d+([eE][+-]?\d+)?$", RegexOptions.Compiled);
+        private static readonly Regex SliceModifierRegex = new Regex(@"^%([XBWD])(\d+)$", RegexOptions.Compiled | RegexOptions.IgnoreCase);
 
         private static readonly HashSet<string> StandardIecTypes = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
         {
@@ -70,6 +72,18 @@ namespace TiaGen.Core.Lad
 
             var attrList = new XElement("AttributeList");
             attrList.Add(new XElement("AutoNumber", spec.AutoNumber ? "true" : "false"));
+
+            bool isOb = string.Equals(spec.BlockType, "OB", StringComparison.OrdinalIgnoreCase);
+            string secType = string.IsNullOrWhiteSpace(spec.SecondaryType) ? "ProgramCycle" : spec.SecondaryType;
+
+            if (isOb && string.Equals(secType, "CyclicInterrupt", StringComparison.OrdinalIgnoreCase))
+            {
+                if (spec.CyclicTimeUs.HasValue && spec.CyclicTimeUs.Value > 0)
+                    attrList.Add(new XElement("CyclicTime", spec.CyclicTimeUs.Value.ToString(CultureInfo.InvariantCulture)));
+                if (spec.PhaseOffsetUs.HasValue && spec.PhaseOffsetUs.Value >= 0)
+                    attrList.Add(new XElement("PhaseOffset", spec.PhaseOffsetUs.Value.ToString(CultureInfo.InvariantCulture)));
+            }
+
             attrList.Add(new XElement("Interface", BuildInterfaceSections(spec, langs)));
             attrList.Add(new XElement("MemoryLayout", spec.OptimizedAccess ? "Optimized" : "Standard"));
             attrList.Add(new XElement("Name", spec.Name));
@@ -78,9 +92,8 @@ namespace TiaGen.Core.Lad
                 attrList.Add(new XElement("Number", spec.Number.Value.ToString(CultureInfo.InvariantCulture)));
             }
             attrList.Add(new XElement("ProgrammingLanguage", "LAD"));
-            if (string.Equals(spec.BlockType, "OB", StringComparison.OrdinalIgnoreCase))
+            if (isOb)
             {
-                string secType = string.IsNullOrWhiteSpace(spec.SecondaryType) ? "ProgramCycle" : spec.SecondaryType;
                 attrList.Add(new XElement("SecondaryType", secType));
             }
 
@@ -148,27 +161,22 @@ namespace TiaGen.Core.Lad
 
             if (string.Equals(spec.BlockType, "OB", StringComparison.OrdinalIgnoreCase))
             {
+                string secType = spec.SecondaryType ?? "ProgramCycle";
                 var inputSec = new XElement(NsInterface + "Section", new XAttribute("Name", "Input"));
-                if (string.Equals(spec.SecondaryType ?? "ProgramCycle", "ProgramCycle", StringComparison.OrdinalIgnoreCase))
+                if (string.Equals(secType, "ProgramCycle", StringComparison.OrdinalIgnoreCase))
                 {
-                    inputSec.Add(new XElement(NsInterface + "Member",
-                        new XAttribute("Name", "Initial_Call"),
-                        new XAttribute("Datatype", "Bool"),
-                        new XAttribute("Accessibility", "Public"),
-                        new XAttribute("Informative", "true"),
-                        new XElement(NsInterface + "Comment",
-                            new XElement(NsInterface + "MultiLanguageText",
-                                new XAttribute("Lang", "en-US"),
-                                "Initial call of this OB"))));
-                    inputSec.Add(new XElement(NsInterface + "Member",
-                        new XAttribute("Name", "Remanence"),
-                        new XAttribute("Datatype", "Bool"),
-                        new XAttribute("Accessibility", "Public"),
-                        new XAttribute("Informative", "true"),
-                        new XElement(NsInterface + "Comment",
-                            new XElement(NsInterface + "MultiLanguageText",
-                                new XAttribute("Lang", "en-US"),
-                                "=True, if remanent data are available"))));
+                    inputSec.Add(BuildInformativeMember("Initial_Call", "Bool", "Initial call of this OB"));
+                    inputSec.Add(BuildInformativeMember("Remanence", "Bool", "=True, if remanent data are available"));
+                }
+                else if (string.Equals(secType, "CyclicInterrupt", StringComparison.OrdinalIgnoreCase))
+                {
+                    inputSec.Add(BuildInformativeMember("Initial_Call", "Bool", "Initial call of this OB"));
+                    inputSec.Add(BuildInformativeMember("Event_Count", "Int", "Events discarded"));
+                }
+                else if (string.Equals(secType, "Startup", StringComparison.OrdinalIgnoreCase))
+                {
+                    inputSec.Add(BuildInformativeMember("LostRetentive", "Bool", "True if retentive data are lost"));
+                    inputSec.Add(BuildInformativeMember("LostRTC", "Bool", "True if date and time are lost"));
                 }
                 sections.Add(inputSec);
                 sections.Add(BuildSection("Temp", iface.Temp));
@@ -199,6 +207,19 @@ namespace TiaGen.Core.Lad
             }
 
             return sections;
+        }
+
+        private static XElement BuildInformativeMember(string name, string dataType, string commentEn)
+        {
+            return new XElement(NsInterface + "Member",
+                new XAttribute("Name", name),
+                new XAttribute("Datatype", dataType),
+                new XAttribute("Accessibility", "Public"),
+                new XAttribute("Informative", "true"),
+                new XElement(NsInterface + "Comment",
+                    new XElement(NsInterface + "MultiLanguageText",
+                        new XAttribute("Lang", "en-US"),
+                        commentEn)));
         }
 
         private static XElement BuildSection(string name, List<LadMemberSpec> members)
@@ -621,6 +642,8 @@ namespace TiaGen.Core.Lad
 
                     case "add":
                     case "mul":
+                    case "max":
+                    case "min":
                     {
                         string srcType = string.IsNullOrWhiteSpace(node.DataType) ? (node.SrcType ?? "Int") : node.DataType;
                         var operands = (node.Inputs != null && node.Inputs.Count >= 2)
@@ -631,8 +654,13 @@ namespace TiaGen.Core.Lad
                         int outUid = EmitAccess(node.Out ?? node.To, srcType);
                         int partUid = AllocUid();
 
+                        string partName = op == "add" ? "Add"
+                            : op == "mul" ? "Mul"
+                            : op == "max" ? "Max"
+                            : "Min";
+
                         _parts.Add(new XElement(NsFlgNet + "Part",
-                            new XAttribute("Name", op == "add" ? "Add" : "Mul"),
+                            new XAttribute("Name", partName),
                             new XAttribute("UId", partUid),
                             new XElement(NsFlgNet + "TemplateValue",
                                 new XAttribute("Name", "Card"),
@@ -675,6 +703,32 @@ namespace TiaGen.Core.Lad
                         ConnectFlow(entry, partUid, "en");
                         ConnectIdentToPin(in1Uid, partUid, "in1");
                         ConnectIdentToPin(in2Uid, partUid, "in2");
+                        ConnectPinToIdent(partUid, "out", outUid);
+                        chainExit = PinRef.Pin(partUid, "eno");
+                        break;
+                    }
+
+                    case "limit":
+                    {
+                        string srcType = string.IsNullOrWhiteSpace(node.DataType) ? (node.SrcType ?? "Real") : node.DataType;
+                        int minUid = EmitAccess(node.Min, srcType);
+                        int valUid = EmitAccess(node.Value, srcType);
+                        int maxUid = EmitAccess(node.Max, srcType);
+                        int outUid = EmitAccess(node.Out ?? node.To, srcType);
+                        int partUid = AllocUid();
+
+                        _parts.Add(new XElement(NsFlgNet + "Part",
+                            new XAttribute("Name", "Limit"),
+                            new XAttribute("UId", partUid),
+                            new XElement(NsFlgNet + "TemplateValue",
+                                new XAttribute("Name", "SrcType"),
+                                new XAttribute("Type", "Type"),
+                                srcType)));
+
+                        ConnectFlow(entry, partUid, "en");
+                        ConnectIdentToPin(minUid, partUid, "mn");
+                        ConnectIdentToPin(valUid, partUid, "in");
+                        ConnectIdentToPin(maxUid, partUid, "mx");
                         ConnectPinToIdent(partUid, "out", outUid);
                         chainExit = PinRef.Pin(partUid, "eno");
                         break;
@@ -942,7 +996,9 @@ namespace TiaGen.Core.Lad
 
             private int EmitCall(LadOutputNode node, PinRef entry)
             {
-                string blockType = string.IsNullOrWhiteSpace(node.BlockType) ? "FB" : node.BlockType.ToUpperInvariant();
+                string blockType = string.IsNullOrWhiteSpace(node.BlockType) ? "FB" : node.BlockType.Trim();
+                bool isSysFb = string.Equals(blockType, "SystemFB", StringComparison.OrdinalIgnoreCase);
+                string upperType = blockType.ToUpperInvariant();
                 var parameters = node.Parameters ?? new List<LadCallParamSpec>();
 
                 var boundUids = new Dictionary<LadCallParamSpec, int>();
@@ -955,27 +1011,42 @@ namespace TiaGen.Core.Lad
                 }
 
                 int callUid = AllocUid();
-                var callInfo = new XElement(NsFlgNet + "CallInfo",
-                    new XAttribute("Name", node.Block),
-                    new XAttribute("BlockType", blockType));
 
-                if (blockType == "FB")
+                if (isSysFb)
                 {
                     int instUid = AllocUid();
-                    callInfo.Add(BuildInstanceElement(node.Instance, instUid));
+                    var part = new XElement(NsFlgNet + "Part",
+                        new XAttribute("Name", node.Block),
+                        new XAttribute("UId", callUid));
+                    if (!string.IsNullOrWhiteSpace(node.Version))
+                        part.Add(new XAttribute("Version", node.Version.Trim()));
+                    part.Add(BuildInstanceElement(node.Instance, instUid));
+                    _parts.Add(part);
                 }
-
-                foreach (var p in parameters)
+                else
                 {
-                    callInfo.Add(new XElement(NsFlgNet + "Parameter",
-                        new XAttribute("Name", p.Name),
-                        new XAttribute("Section", p.Section),
-                        new XAttribute("Type", NormalizeDatatype(p.DataType))));
-                }
+                    var callInfo = new XElement(NsFlgNet + "CallInfo",
+                        new XAttribute("Name", node.Block),
+                        new XAttribute("BlockType", upperType));
 
-                _parts.Add(new XElement(NsFlgNet + "Call",
-                    new XAttribute("UId", callUid),
-                    callInfo));
+                    if (upperType == "FB")
+                    {
+                        int instUid = AllocUid();
+                        callInfo.Add(BuildInstanceElement(node.Instance, instUid));
+                    }
+
+                    foreach (var p in parameters)
+                    {
+                        callInfo.Add(new XElement(NsFlgNet + "Parameter",
+                            new XAttribute("Name", p.Name),
+                            new XAttribute("Section", p.Section),
+                            new XAttribute("Type", NormalizeDatatype(p.DataType))));
+                    }
+
+                    _parts.Add(new XElement(NsFlgNet + "Call",
+                        new XAttribute("UId", callUid),
+                        callInfo));
+                }
 
                 ConnectFlow(entry, callUid, "en");
 
@@ -1010,9 +1081,9 @@ namespace TiaGen.Core.Lad
                     new XAttribute("Scope", isLocal ? "LocalVariable" : "GlobalVariable"),
                     new XAttribute("UId", instUid));
 
-                foreach (string comp in SplitSymbolComponents(clean))
+                foreach (var compEl in BuildSymbolComponents(clean))
                 {
-                    instEl.Add(new XElement(NsFlgNet + "Component", new XAttribute("Name", comp)));
+                    instEl.Add(compEl);
                 }
                 return instEl;
             }
@@ -1020,30 +1091,37 @@ namespace TiaGen.Core.Lad
             private int EmitAccess(string expression, string expectedType = null)
             {
                 int uid = AllocUid();
+                XElement acc = BuildAccessElement(expression, expectedType, uid);
+                _parts.Add(acc);
+                return uid;
+            }
+
+            private XElement BuildAccessElement(string expression, string expectedType, int? uid)
+            {
                 string expr = (expression ?? string.Empty).Trim();
 
                 // 1. Typed constant (T#3s, TIME#500ms, INT#10, WORD#16#0001)
                 if (TypedConstantRegex.IsMatch(expr))
                 {
-                    _parts.Add(new XElement(NsFlgNet + "Access",
-                        new XAttribute("Scope", "TypedConstant"),
-                        new XAttribute("UId", uid),
-                        new XElement(NsFlgNet + "Constant",
-                            new XElement(NsFlgNet + "ConstantValue", expr))));
-                    return uid;
+                    var el = new XElement(NsFlgNet + "Access",
+                        new XAttribute("Scope", "TypedConstant"));
+                    if (uid.HasValue) el.Add(new XAttribute("UId", uid.Value));
+                    el.Add(new XElement(NsFlgNet + "Constant",
+                        new XElement(NsFlgNet + "ConstantValue", expr)));
+                    return el;
                 }
 
                 // 2. Boolean literal
                 if (string.Equals(expr, "true", StringComparison.OrdinalIgnoreCase) ||
                     string.Equals(expr, "false", StringComparison.OrdinalIgnoreCase))
                 {
-                    _parts.Add(new XElement(NsFlgNet + "Access",
-                        new XAttribute("Scope", "LiteralConstant"),
-                        new XAttribute("UId", uid),
-                        new XElement(NsFlgNet + "Constant",
-                            new XElement(NsFlgNet + "ConstantType", "Bool"),
-                            new XElement(NsFlgNet + "ConstantValue", expr.ToUpperInvariant()))));
-                    return uid;
+                    var el = new XElement(NsFlgNet + "Access",
+                        new XAttribute("Scope", "LiteralConstant"));
+                    if (uid.HasValue) el.Add(new XAttribute("UId", uid.Value));
+                    el.Add(new XElement(NsFlgNet + "Constant",
+                        new XElement(NsFlgNet + "ConstantType", "Bool"),
+                        new XElement(NsFlgNet + "ConstantValue", expr.ToUpperInvariant())));
+                    return el;
                 }
 
                 // 3. Numeric literal (Int / DInt / Real)
@@ -1052,65 +1130,160 @@ namespace TiaGen.Core.Lad
                     string cType = !string.IsNullOrWhiteSpace(expectedType) && StandardIecTypes.Contains(expectedType)
                         ? expectedType
                         : "Int";
-                    _parts.Add(new XElement(NsFlgNet + "Access",
-                        new XAttribute("Scope", "LiteralConstant"),
-                        new XAttribute("UId", uid),
-                        new XElement(NsFlgNet + "Constant",
-                            new XElement(NsFlgNet + "ConstantType", cType),
-                            new XElement(NsFlgNet + "ConstantValue", expr))));
-                    return uid;
+                    var el = new XElement(NsFlgNet + "Access",
+                        new XAttribute("Scope", "LiteralConstant"));
+                    if (uid.HasValue) el.Add(new XAttribute("UId", uid.Value));
+                    el.Add(new XElement(NsFlgNet + "Constant",
+                        new XElement(NsFlgNet + "ConstantType", cType),
+                        new XElement(NsFlgNet + "ConstantValue", expr)));
+                    return el;
                 }
 
                 if (RealLiteralRegex.IsMatch(expr))
                 {
                     string cType = string.Equals(expectedType, "LReal", StringComparison.OrdinalIgnoreCase) ? "LReal" : "Real";
-                    _parts.Add(new XElement(NsFlgNet + "Access",
-                        new XAttribute("Scope", "LiteralConstant"),
-                        new XAttribute("UId", uid),
-                        new XElement(NsFlgNet + "Constant",
-                            new XElement(NsFlgNet + "ConstantType", cType),
-                            new XElement(NsFlgNet + "ConstantValue", expr))));
-                    return uid;
+                    var el = new XElement(NsFlgNet + "Access",
+                        new XAttribute("Scope", "LiteralConstant"));
+                    if (uid.HasValue) el.Add(new XAttribute("UId", uid.Value));
+                    el.Add(new XElement(NsFlgNet + "Constant",
+                        new XElement(NsFlgNet + "ConstantType", cType),
+                        new XElement(NsFlgNet + "ConstantValue", expr)));
+                    return el;
                 }
 
-                // 4. LocalVariable (#name or #struct.field) vs GlobalVariable ("DB".Field or Tag)
+                // 4. LocalVariable (#name, #arr[#i], #word.%X0) vs GlobalVariable ("DB".Arr[DB.Idx].Field)
                 bool isLocal = expr.StartsWith("#");
                 string symbolPath = isLocal ? expr.Substring(1) : expr;
                 var symbolEl = new XElement(NsFlgNet + "Symbol");
-                foreach (string comp in SplitSymbolComponents(symbolPath))
+                foreach (var compEl in BuildSymbolComponents(symbolPath))
                 {
-                    symbolEl.Add(new XElement(NsFlgNet + "Component", new XAttribute("Name", comp)));
+                    symbolEl.Add(compEl);
                 }
 
-                _parts.Add(new XElement(NsFlgNet + "Access",
-                    new XAttribute("Scope", isLocal ? "LocalVariable" : "GlobalVariable"),
-                    new XAttribute("UId", uid),
-                    symbolEl));
-
-                return uid;
+                var symAcc = new XElement(NsFlgNet + "Access",
+                    new XAttribute("Scope", isLocal ? "LocalVariable" : "GlobalVariable"));
+                if (uid.HasValue) symAcc.Add(new XAttribute("UId", uid.Value));
+                symAcc.Add(symbolEl);
+                return symAcc;
             }
 
-            private static IEnumerable<string> SplitSymbolComponents(string symbolPath)
+            private List<XElement> BuildSymbolComponents(string symbolPath)
+            {
+                var result = new List<XElement>();
+                foreach (string rawSeg in SplitSymbolSegments(symbolPath))
+                {
+                    string seg = rawSeg.Trim();
+                    if (seg.Length == 0) continue;
+
+                    // Bit/Byte/Word/DWord slice modifier attached to previous component (e.g. .%X0, .%B1)
+                    Match sliceMatch = SliceModifierRegex.Match(seg);
+                    if (sliceMatch.Success && result.Count > 0)
+                    {
+                        string sliceVal = sliceMatch.Groups[1].Value.ToLowerInvariant() + sliceMatch.Groups[2].Value;
+                        result[result.Count - 1].Add(new XAttribute("SliceAccessModifier", sliceVal));
+                        continue;
+                    }
+
+                    // Indexed array component (e.g. Steps[0] or Steps[DB_Plant.CurrentStep] or Matrix[0,1])
+                    int openBracket = FindTopLevelChar(seg, '[');
+                    if (openBracket > 0 && seg.EndsWith("]"))
+                    {
+                        string compName = UnquoteIdentifier(seg.Substring(0, openBracket).Trim());
+                        string indexInner = seg.Substring(openBracket + 1, seg.Length - openBracket - 2).Trim();
+                        var compEl = new XElement(NsFlgNet + "Component",
+                            new XAttribute("Name", compName),
+                            new XAttribute("AccessModifier", "Array"));
+
+                        foreach (string idxExpr in SplitTopLevelCommas(indexInner))
+                        {
+                            // Nested array index Access has NO UId attribute in TIA Portal FlgNet/v4
+                            compEl.Add(BuildAccessElement(idxExpr.Trim(), "DInt", uid: null));
+                        }
+
+                        result.Add(compEl);
+                    }
+                    else
+                    {
+                        result.Add(new XElement(NsFlgNet + "Component",
+                            new XAttribute("Name", UnquoteIdentifier(seg))));
+                    }
+                }
+                return result;
+            }
+
+            private static string UnquoteIdentifier(string s)
+            {
+                if (s.Length >= 2 && s[0] == '"' && s[s.Length - 1] == '"')
+                    return s.Substring(1, s.Length - 2);
+                return s;
+            }
+
+            private static int FindTopLevelChar(string s, char target)
+            {
+                bool inQuotes = false;
+                for (int i = 0; i < s.Length; i++)
+                {
+                    if (s[i] == '"') inQuotes = !inQuotes;
+                    else if (!inQuotes && s[i] == target) return i;
+                }
+                return -1;
+            }
+
+            private static List<string> SplitTopLevelCommas(string s)
             {
                 var parts = new List<string>();
                 var current = new StringBuilder();
                 bool inQuotes = false;
+                int depth = 0;
+
+                foreach (char c in s)
+                {
+                    if (c == '"') { inQuotes = !inQuotes; current.Append(c); continue; }
+                    if (!inQuotes)
+                    {
+                        if (c == '[') depth++;
+                        else if (c == ']' && depth > 0) depth--;
+                        else if (c == ',' && depth == 0)
+                        {
+                            if (current.Length > 0) { parts.Add(current.ToString()); current.Clear(); }
+                            continue;
+                        }
+                    }
+                    current.Append(c);
+                }
+
+                if (current.Length > 0) parts.Add(current.ToString());
+                return parts;
+            }
+
+            private static List<string> SplitSymbolSegments(string symbolPath)
+            {
+                var parts = new List<string>();
+                var current = new StringBuilder();
+                bool inQuotes = false;
+                int bracketDepth = 0;
 
                 foreach (char c in symbolPath)
                 {
                     if (c == '"')
                     {
                         inQuotes = !inQuotes;
+                        current.Append(c);
                         continue;
                     }
-                    if (c == '.' && !inQuotes)
+                    if (!inQuotes)
                     {
-                        if (current.Length > 0)
+                        if (c == '[') bracketDepth++;
+                        else if (c == ']' && bracketDepth > 0) bracketDepth--;
+                        else if (c == '.' && bracketDepth == 0)
                         {
-                            parts.Add(current.ToString());
-                            current.Clear();
+                            if (current.Length > 0)
+                            {
+                                parts.Add(current.ToString());
+                                current.Clear();
+                            }
+                            continue;
                         }
-                        continue;
                     }
                     current.Append(c);
                 }

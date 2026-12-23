@@ -1,0 +1,33 @@
+{
+  "blockType": "OB",
+  "name": "Cyclic_PID",
+  "secondaryType": "CyclicInterrupt",
+  "autoNumber": false,
+  "number": 30,
+  "cyclicTimeUs": 100000,
+  "phaseOffsetUs": 0,
+  "optimizedAccess": true,
+  "title": {
+    "en-US": "Cyclic interrupt 100 ms - PID controller",
+    "pl-PL": "Przerwanie cykliczne 100 ms - regulator PID"
+  },
+  "networks": [
+    {
+      "title": { "en-US": "1. PID_Compact system FB call" },
+      "outputs": [
+        {
+          "op": "call",
+          "block": "PID_Compact",
+          "blockType": "SystemFB",
+          "version": "2.3",
+          "instance": "PID_Zone",
+          "parameters": [
+            { "name": "Setpoint", "section": "Input", "dataType": "Real", "value": "DB_Plant.ActiveSP" },
+            { "name": "Input", "section": "Input", "dataType": "Real", "value": "DB_Plant.TempMax" },
+            { "name": "Output", "section": "Output", "dataType": "Real", "value": "DB_Plant.ValveOut" }
+          ]
+        }
+      ]
+    }
+  ]
+}

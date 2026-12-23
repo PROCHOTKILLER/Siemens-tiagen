@@ -1,0 +1,21 @@
+{
+  "blockType": "OB",
+  "name": "Startup",
+  "secondaryType": "Startup",
+  "autoNumber": false,
+  "number": 100,
+  "optimizedAccess": true,
+  "title": {
+    "en-US": "Startup - reset the recipe step",
+    "pl-PL": "Rozruch - zerowanie kroku receptury"
+  },
+  "networks": [
+    {
+      "title": { "en-US": "1. Start from recipe step 0" },
+      "outputs": [
+        { "op": "move", "dataType": "Int", "from": "0", "to": "DB_Plant.CurrentStep" },
+        { "op": "set", "tag": "DB_Plant.Initialized" }
+      ]
+    }
+  ]
+}

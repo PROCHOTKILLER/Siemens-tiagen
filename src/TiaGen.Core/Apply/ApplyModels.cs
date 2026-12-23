@@ -346,6 +346,8 @@ namespace TiaGen.Core.Apply
                 hasHmi = xmlImports.Count > 0 ||
                          (doc.Hmi.TagTables != null && doc.Hmi.TagTables.Count > 0) ||
                          (doc.Hmi.TextLists != null && doc.Hmi.TextLists.Count > 0) ||
+                         (doc.Hmi.Templates != null && doc.Hmi.Templates.Count > 0) ||
+                         (doc.Hmi.Popups != null && doc.Hmi.Popups.Count > 0) ||
                          (doc.Hmi.Screens != null && doc.Hmi.Screens.Count > 0) ||
                          (doc.Hmi.Connections != null && doc.Hmi.Connections.Count > 0);
 

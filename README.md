@@ -1,124 +1,181 @@
-# TiaGen — Generator projektów TIA Portal V17+ (`v1.0.0`)
+# TiaGen — generator projektów TIA Portal V17–V20
 
-Deterministyczny generator projektów Siemens **TIA Portal V17** oparty o manifesty JSON oraz oficjalne API **TIA Portal Openness** (`plan` → `build` → `verify` → `inspect` → `inspect-library` → `topology` → `export` → `compile-lad` → `export-blocks`, ustrukturyzowany wynik JSON dla CLI, CI i agentów AI).
+Generator projektów Siemens **TIA Portal** oparty na manifestach JSON i oficjalnym API **TIA Portal Openness**. Jeden plik `tiagen.exe` tworzy projekty (sprzęt, PLC, HMI), zmienia istniejące, eksportuje je w zwięzłej postaci dla agentów AI i porównuje eksporty. Każde polecenie może zwrócić wynik w JSON (`--json`), z myślą o CI i agentach.
+
+Historia wersji: [CHANGELOG.md](CHANGELOG.md). Zasady pracy w repozytorium i przebieg pracy agentów AI: [AGENTS.md](AGENTS.md).
 
 ## Architektura
 
-- **`src/TiaGen.Core` (`netstandard2.0`)** — zero zależności od `Siemens.Engineering.dll`. Modele manifestu JSON, walidator offline (nazwy TIA, kolizje slotów i adresów I/O, weryfikacja bezpieczeństwa CPU V17, walidacja bibliotek `.al17` i importów, brakujące źródła), planista `ProjectPlanner` i kontrakt `ToolResult`.
-- **`src/TiaGen.Openness` (`net48`)** — host wykonawczy Openness V17: wykrywanie DLL z rejestru, `AssemblyResolve`, `WhitelistManager` (SHA-256 + `InvariantCulture`), `TiaSession` (`SearchInProject = false`, handlery `Confirmation`/`Notification`/`Disposed`), `GlobalLibraryRegistry` (`MasterCopies` i wersjonowane `Types`), `BuildOrchestrator` z 4-fazową granicą transakcji, kompilator oraz inspektory projektu i bibliotek.
-- **`src/TiaGen.Cli` (`net48`)** — aplikacja konsolowa (`tiagen.exe`) z izolacją JIT w `Program.cs` (`[STAThread]`, `[MethodImpl(NoInlining)]`).
-- **`tests/TiaGen.Core.Tests` (`net8.0`)** — testy jednostkowe warstwy `Core` (uruchamiane również automatycznie w GitHub Actions na Linuxie bez TIA Portal).
+- **`src/TiaGen.Core` (`netstandard2.0`)** — bez zależności od `Siemens.Engineering.dll`. Modele manifestu, walidacja offline (nazwy, kolizje slotów i adresów I/O, zabezpieczenia CPU, biblioteki, brakujące źródła), planista `ProjectPlanner`, kompilator LAD i generator XML HMI, porównywanie eksportów, serwer MCP.
+- **`src/TiaGen.Openness` (`net48`)** — host Openness: wykrywanie DLL z rejestru, whitelist, sesja TIA Portal, budowanie projektu w jednej transakcji, kompilacja, eksport i inspekcja.
+- **`src/TiaGen.Cli` (`net48`)** — aplikacja konsolowa `tiagen.exe`.
+- **`tests/TiaGen.Core.Tests` (`net8.0`)** — testy warstwy `Core`; działają bez TIA Portal, także w GitHub Actions (Windows i Linux).
 
-## Wymagania na maszynie inżynierskiej (TIA Portal V17)
+## Wymagania na stacji inżynierskiej
 
-1. Windows 64-bit z zainstalowanym **TIA Portal V17** oraz opcją **TIA Portal Openness V17**.
-2. Bieżący użytkownik Windows dodany do lokalnej grupy **`Siemens TIA Openness`** (po dodaniu wymagane ponowne zalogowanie).
-3. **.NET 8 SDK** oraz **.NET Framework 4.8 Developer Pack** (Visual Studio nie jest wymagane).
+1. Windows 64-bit z **TIA Portal V17, V18, V19 lub V20** oraz opcją **TIA Portal Openness**.
+2. Użytkownik Windows w lokalnej grupie **`Siemens TIA Openness`** (po dodaniu trzeba się ponownie zalogować).
+3. Do kompilacji: **.NET 8 SDK** i **.NET Framework 4.8 Developer Pack** (Visual Studio nie jest wymagane).
+
+Jeden plik `tiagen.exe` obsługuje wszystkie cztery wersje, bo używa biblioteki `PublicAPI\V17` dostarczanej z każdą z nich. Wersję określa `--tia`, rozszerzenie projektu (`.ap17`–`.ap20`) albo pole `tia.majorVersion` w manifeście.
 
 ## Szybki start
 
 ```powershell
-# 1. Testy offline warstwy Core (działa również bez TIA Portal)
+# 1. Testy offline (działają bez TIA Portal)
 dotnet test tests\TiaGen.Core.Tests\TiaGen.Core.Tests.csproj
 
-# 2. Kompilacja pełnej solucji (na maszynie z TIA Portal V17)
+# 2. Kompilacja (na stacji z TIA Portal)
 dotnet build TiaGen.sln -c Release
 
-# Jeśli TIA Portal V17 jest w niestandardowej ścieżce:
+# TIA Portal w niestandardowym katalogu:
 dotnet build TiaGen.sln -c Release -p:TiaOpennessApiDir="D:\Siemens\Portal V17\PublicAPI\V17"
 
-# 3. Sprawdzenie środowiska Openness V17
-.\src\TiaGen.Cliin\Release
-et48	iagen.exe doctor --json
+# Skrót używany w dalszych przykładach
+$tiagen = ".\src\TiaGen.Cli\bin\Release\net48\tiagen.exe"
 
-# 4. Aktualizacja Whitelist Openness (wymaga uprawnień Administratora; powtarzać po rekompilacji tiagen.exe)
-Start-Process -FilePath ".\src\TiaGen.Cliin\Release
-et48	iagen.exe" -ArgumentList "setup", "whitelist", "--tia", "17" -Verb RunAs -Wait
+# 3. Whitelist Openness (jako administrator; powtórz po każdej kompilacji tiagen.exe)
+Start-Process -FilePath $tiagen -ArgumentList "setup", "whitelist", "--tia", "17" -Verb RunAs -Wait
 
-# 5. Walidacja i planowanie offline
-.\src\TiaGen.Cliin\Release
-et48	iagen.exe plan examples\demo-zbiornik\manifest.json -o .tiagen\stage --json
+# 4. Sprawdzenie środowiska
+& $tiagen doctor --tia 17
 
-# 6. Generowanie i kompilacja projektu (headless)
-.\src\TiaGen.Cliin\Release
-et48	iagen.exe build examples\demo-zbiornik\manifest.json --json
+# 5. Walidacja manifestu i plan bez uruchamiania TIA Portal
+& $tiagen plan examples\demo-heating-zone\manifest.json -o .tiagen\stage --json
 
-# 7. Inspekcja projektu (.ap17) lub biblioteki globalnej (.al17)
-.\src\TiaGen.Cliin\Release
-et48	iagen.exe inspect D:\TiaBuilds\DemoZbiornik_V17\DemoZbiornik_V17.ap17 --json
-.\src\TiaGen.Cliin\Release
-et48	iagen.exe inspect-library D:\TiaLibraries\CompanyStd\CompanyStd.al17 --json
+# 6. Utworzenie i kompilacja projektu; ścieżka projektu jest w Data.projectPath
+& $tiagen build examples\demo-heating-zone\manifest.json --json
+
+# 7. Inspekcja projektu lub biblioteki globalnej
+& $tiagen inspect "D:\Projekty\Linia.ap17" --json
+& $tiagen inspect-library "D:\Biblioteki\CompanyStd.al17" --json
 ```
 
-## Obsługa Bibliotek Globalnych (`.al17`, od `v1.0.0`)
+Kody wyjścia: `0` — sukces, `1` — błąd walidacji, Openness, blokada bezpieczeństwa lub przekroczony czas, `2` — błąd kompilatora TIA, `3` — znaleziono różnice (`diff --exit-code`).
 
-1. Zadeklaruj biblioteki w sekcji `libraries` manifestu (lub użyj wbudowanego aliasu `"ProjectLibrary"` przy pracy z szablonem `.zap17`).
-2. Sprawdź dokładne ścieżki `MasterCopies` i wersje `Types` poleceniem `tiagen inspect-library <plik.al17> --json`.
-3. Importuj obiekty w `plc.libraryImports` (`Udt`, `TagTable`, `BlockGroup`, `Block`) lub całe stacje sprzętowe przez `hardware.devices[].fromMasterCopy` — wzór znajdziesz w `examples/demo-libraries/manifest.json`.
+## Przykłady
 
-## Obsługa programów LAD i SimaticML XML (od `v1.0.0`)
+| Przykład | Zawartość |
+| :--- | :--- |
+| `examples/demo-heating-zone/` | S7-1200 z Signal Board, instrukcje LAD z 1.1.0, `PID_Compact` w OB30, panel Comfort z szablonem, popupem i zdarzeniami |
+| `examples/demo-zbiornik/` | Program SCL z UDT |
+| `examples/demo-conveyor-lad/` | Program LAD z plików `.lad.json` |
+| `examples/demo-libraries/` | Import z biblioteki globalnej (wymaga własnego pliku `.al17`) |
+| `examples/multi-plc-hmi-manifest.json` | Dwa sterowniki i panel HMI w grupach urządzeń |
+| `examples/profinet-iosystem-manifest.json` | PROFINET IO-System |
+| `examples/to-and-lad-manifest.json` | Obiekty technologiczne i rozszerzony LAD |
+| `examples/apply-patch-example.json` | Zmiana istniejącego projektu poleceniem `apply` |
+| `examples/mcp/` | Konfiguracje serwera MCP dla Claude, Cursor i VS Code |
 
-TIA Portal Openness nie obsługuje LAD przez `ExternalSources`, dlatego `tiagen` wspiera dwie ścieżki oparte o **SimaticML XML** (`Interface/v5` + `FlgNet/v4`):
+## Generowanie projektów
 
-1. **Deklaratywny format `.lad.json`** (`kind: "Lad"` / `"LadOb"` w `plc.sources`) — kompilowany offline przez `TiaGen.Core.Lad.LadXmlGenerator` do poprawnego XML dla TIA Portal V17 (styki NO/NC, gałęzie równoległe OR, zbocza `PBox`/`NBox`, komparatory, timery IEC `TON`/`TOF`/`TP`, `Move`, cewki `=`/`S`/`R`, wywołania `FB`/`FC`).
-2. **Bezpośredni import i eksport SimaticML `.xml`** (`kind: "Xml"` / `"XmlOb"` oraz komenda `export-blocks`).
+### Program LAD (`.lad.json`) i SimaticML XML
+
+Openness nie importuje LAD przez `ExternalSources`, dlatego `tiagen` korzysta z SimaticML XML:
+
+1. **Format deklaratywny `.lad.json`** (`kind: "Lad"` lub `"LadOb"` w `sources`), kompilowany offline do XML.
+2. **Bezpośredni import XML** (`kind: "Xml"` lub `"XmlOb"`) i eksport poleceniem `export-blocks`.
+
+| Grupa | Instrukcje |
+| :--- | :--- |
+| Logika | `no`, `nc`, `not`, `and`, `or`, `p_trig`, `n_trig`, `cmp`, `in_range`, `out_range` |
+| Cewki i przerzutniki | `coil`, `ncoil`, `set`, `reset`, `sr`, `rs` |
+| Timery i liczniki | `ton`, `tof`, `tp`, `tonr`, `ctu`, `ctd`, `ctud` |
+| Obliczenia | `move`, `add`, `sub`, `mul`, `div`, `mod`, `max`, `min`, `limit`, `convert`, `norm_x`, `scale_x` |
+| Wywołania | `call` dla `FB`, `FC` i `SystemFB` (np. `PID_Compact` z polem `version`) |
+
+Bloki można łączyć szeregowo przez `EN/ENO` (`then`). Operandy przyjmują indeks tablicy (`DB_Plant.Steps[DB_Plant.CurrentStep].TempSP`) i wycinek bitowy (`#sAlarmWord.%X0`). OB przerwania cyklicznego ma pola `cyclicTimeUs` i `phaseOffsetUs`.
 
 ```powershell
-# Kompilacja offline pojedynczego bloku LAD do SimaticML XML (działa bez TIA Portal)
-.\src\TiaGen.Cli\bin\Release\net48\tiagen.exe compile-lad examples\demo-conveyor-lad\src\FB_ConveyorZone.lad.json -o .tiagen\FB_ConveyorZone.xml --json
+# Kompilacja pojedynczego bloku bez TIA Portal
+& $tiagen compile-lad examples\demo-conveyor-lad\src\FB_ConveyorZone.lad.json -o .tiagen\FB_ConveyorZone.xml --json
 
-# Generowanie i kompilacja pełnego projektu LAD (DemoConveyorLad_V17)
-.\src\TiaGen.Cli\bin\Release\net48\tiagen.exe build examples\demo-conveyor-lad\manifest.json --json
-
-# Eksport wszystkich bloków PLC z istniejącego projektu .ap17 do SimaticML XML
-.\src\TiaGen.Cli\bin\Release\net48\tiagen.exe export-blocks D:\TiaBuilds\DemoConveyorLad_V17\DemoConveyorLad_V17.ap17 -o .tiagen\exported-lad --json
+# Eksport wszystkich bloków PLC do SimaticML XML
+& $tiagen export-blocks "D:\Projekty\Linia.ap17" -o .tiagen\exported-lad --json
 ```
 
-## Topologia i selektywny eksport pod agentów AI (od `v1.0.0`)
+### Sprzęt
 
-W projektach wielourządzeniowych (wiele PLC, HMI i falowników VFD w folderach `DeviceGroups`) praca z agentem AI przebiega dwuetapowo:
+- **Grupy urządzeń:** `hardware.devices[].group`, np. `Line1/Controllers`.
+- **Signal Board S7-1200:** moduł z polem `"parent": "Cpu"`.
+- **PROFINET IO-System:** `hardware.ioSystems` łączy kontroler z urządzeniami IO.
+- **CAx / AutomationML:** `hardware.strategy: "Aml"` z plikiem `.aml` albo polecenia `cax export` i `cax import`.
 
-1. **Rozpoznanie topologii (`topology`)** — listuje podsieci, systemy PROFINET `IoSystem` (relacje Controller ↔ IO-Device), wszystkie urządzenia z ich rolami (`PLC`, `HMI`, `VFD`, `IO`), folderami `DeviceGroups`, adresami IP i strukturą bloków/UDT/tagów:
-   ```powershell
-   .\src\TiaGen.Cli\bin\Release\net48\tiagen.exe topology D:\TiaBuilds\DemoMieszalnia_V17\DemoMieszalnia_V17.ap17 --depth summary
-   .\src\TiaGen.Cli\bin\Release\net48\tiagen.exe topology D:\TiaBuilds\DemoMieszalnia_V17\DemoMieszalnia_V17.ap17 --depth tree --json
-   ```
+### Obiekty technologiczne
 
-2. **Selektywny eksport (`export`)** — w jednej sesji TIA Portal eksportuje wyłącznie wybrane urządzenia/foldery/bloki w formacie natywnym (`raw`), zwięzłym pod AI (`ai` — automatyczna rekonstrukcja sieci LAD i kodu SCL z SimaticML XML) lub obu jednocześnie (`both`):
-   ```powershell
-   # Pełny eksport projektu (index.json, hardware.json, plc-tags.json, types, blocks, technology-objects)
-   .\src\TiaGen.Cli\bin\Release\net48\tiagen.exe export D:\TiaBuilds\DemoConveyorLad_V17\DemoConveyorLad_V17.ap17 -o .tiagen\ctx-lad --all --format both --json
+`technologyObjects` tworzy obiekt z biblioteki systemowej (`type` i `version`), z XML (`importXml`) lub z biblioteki (`fromMasterCopy`) i ustawia jego parametry. `ifExists: "Update"` zmienia parametry istniejącego obiektu bez tworzenia go od nowa. Wersja musi pasować do sterownika: przykłady używają `PID_Compact` 2.3 dla S7-1200 i 2.4 dla S7-1500.
 
-   # Precyzyjny wycinek dla agenta AI (tylko 1 sterownik, tagi i 1 podgrupa bloków w lekkim formacie AI)
-   .\src\TiaGen.Cli\bin\Release\net48\tiagen.exe export D:\TiaBuilds\DemoMieszalnia_V17\DemoMieszalnia_V17.ap17 -o .tiagen\ctx-motors --device PLC_Mieszalnia_1 --plc-tags --plc-types --program-blocks --block-group "02_Equipment/Motors" --format ai --json
-   ```
+### Wiele sterowników i HMI
 
-   # Eksport starszego/edytowanego projektu z kompilacją w pamięci (odblokowuje bloki oznaczone jako niespójne, bez nadpisywania pliku .ap17)
-   .\src\TiaGen.Cli\bin\Release\net48\tiagen.exe export "D:\Projekty\Linia.ap17" -o .tiagen\ctx-linia --all --compile-before-export --format ai --json
+- `plcs: [...]` konfiguruje kilka CPU w jednym manifeście; pojedyncze `plc` nadal działa.
+- `hmis: [...]` obsługuje import XML i bibliotek oraz deklaratywne tagi, listy tekstowe, szablony, popupy i ekrany.
+- Elementy ekranów: `TextField`, `Rectangle`, `Button`, `IOField`, `SymbolicIOField`, `Switch`.
+- Funkcje zdarzeń: `ActivateScreen`, `ShowPopupScreen`, `ClosePopup`, `SetBit`, `ResetBit`, `InvertBit`, `SetTag`, `IncreaseTag`, `DecreaseTag`.
+- `appearance` zmienia kolory elementu zależnie od wartości tagu.
+- `compile: false` pomija kompilację wybranej stacji.
 
-   # Eksport HMI (tagi, połączenia, ekrany, skrypty VB, listy tekstowe) i falowników SINAMICS Startdrive (telegramy + parametry)
-   .\src\TiaGen.Cli\bin\Release\net48\tiagen.exe export "D:\Projekty\Linia.ap17" -o .tiagen\ctx-hmi-vfd --hmi --vfd --hmi-all --drive-params --format ai --json
+**Ograniczenia:**
 
-   # Eksport / import topologii sprzętowej CAx / AutomationML (.aml)
-   .\tiagen.exe cax export "D:\Projekty\Linia.ap17" -o .tiagen\linia.aml --json
-   .\tiagen.exe cax import "D:\Projekty\Linia.ap17" --aml .tiagen\linia.aml --option OverwriteTiaDevice --json
-   .\tiagen.exe export "D:\Projekty\Linia.ap17" -o .tiagen\ctx-cax --cax --json
+- Deklaratywne ekrany, szablony, popupy i listy tekstowe działają tylko na WinCC Comfort/Advanced. Na **WinCC Unified** `tiagen` pomija je bez komunikatu; tworzy tam tylko połączenia i tagi.
+- `tiagen` nie ustawia ekranu startowego. Wybierz go w TIA Portal przed kompilacją panelu.
 
-### Rozszerzony kompilator LAD/FBD oraz Technology Objects (`v1.0.0`)
-- Kompilacja `.lad.json` do SimaticML XML (`FlgNet/v4`): `no`, `nc`, `not`, `and`, `or`, `p_trig`, `n_trig`, `cmp`, `in_range`, `out_range`, `coil`, `ncoil`, `set`, `reset`, `sr`, `rs`, `ton`, `tof`, `tp`, `tonr`, `ctu`, `ctd`, `ctud`, `move`, `add`, `sub`, `mul`, `div`, `mod`, `convert`, `norm_x`, `scale_x`, `call` oraz łańcuchy `EN/ENO` (`then`).
-- Generowanie obiektów technologicznych (`plc.technologyObjects`): tworzenie z biblioteki systemowej (`type` + `version`, np. `PID_Compact` `2.4`, `PID_Temp` `1.2`, `TO_PositioningAxis` `6.0`), import z XML (`importXml`) lub `fromMasterCopy` oraz nadpisywanie parametrów (`parameters`) i zagnieżdżonych `StartValue`.
+### Biblioteki globalne (`.al17`–`.al20`)
 
-### Multi-PLC, grupy urządzeń i generowanie HMI (`v1.0.0`)
-- **`hardware.devices[].group`:** tworzenie zagnieżdżonych folderów `DeviceUserGroup` (np. `Line1/Controllers`, `Line1/HMI`) spójnych z `tiagen topology`.
-- **Multi-PLC (`plcs: [...]`):** konfiguracja wielu sterowników PLC w jednym manifeście (z zachowaniem pełnej zgodności wstecznej z pojedynczym `plc`), niezależnymi przestrzeniami nazw tagów i łączną kompilacją wszystkich CPU.
-- **Generowanie i import HMI (`hmis: [...]`):** obsługa WinCC Comfort/Advanced (`HmiTarget`) oraz WinCC Unified (`HmiSoftware`) — import XML (`Connection`, `TagTable`, `Tag`, `Screen`, `Template`, `Popup`, `Script`, `TextList`, `Cycle`, `Graphic`), `libraryImports` oraz deklaratywne `tagTables`, `textLists` i `screens` (kompilowane do SimaticML XML na Comfort/Advanced lub tworzone natywnie na Unified), import `Slidein`/`GraphicList` oraz flaga `compile: false` per PLC/HMI. Zobacz `examples/multi-plc-hmi-manifest.json`.
+1. Zadeklaruj biblioteki w sekcji `libraries` manifestu albo użyj aliasu `"ProjectLibrary"` przy pracy z szablonem `.zap17`.
+2. Odczytaj ścieżki `MasterCopies` i wersje `Types` poleceniem `inspect-library`.
+3. Importuj obiekty przez `libraryImports` lub całe stacje przez `hardware.devices[].fromMasterCopy`.
 
-### Przyrostowa praca na istniejących projektach (`tiagen apply` i `tiagen diff`, `v1.0.0`)
-- **`tiagen apply <projekt.ap17>`:** aktualizacja pojedynczych bloków (`.scl`, `.udt`, `.db`, `.xml`, `.lad.json`), tagów PLC/HMI, wartości `StartValue` w DB oraz parametrów TO bez pisania pełnego manifestu. Automatycznie tworzy backup `.zap17` przed zmianą (`--no-backup` aby pominąć), chroni bloki **Know-How Protected** i **Safety (`F_*`)** (`--allow-protected` / `--allow-safety`) oraz wstrzymuje zapis projektu przy błędzie kompilacji (`--save-on-error` aby wymusić). Zobacz `examples/apply-patch-example.json`.
-- **`tiagen diff <export_A> <export_B>`:** 100% offline'owe porównanie dwóch katalogów z `tiagen export` — wykrywa zmiany sprzętu (`hardware.json`), tagów PLC/HMI, parametrów napędów SINAMICS oraz generuje skrócony unified diff dla bloków SCL/LAD/UDT/DB i ekranów HMI (`-o raport.md`, `--exit-code`, `--json`).
+## Praca na istniejących projektach
 
-### Serwer MCP, schematy JSON i wsparcie TIA V17–V20 (`v1.0.0`)
-- **Serwer MCP (`tiagen mcp`):** uruchamia serwer Model Context Protocol (JSON-RPC 2.0 po `stdio`) z 10 narzędziami (`tiagen_doctor`, `tiagen_plan`, `tiagen_compile_lad`, `tiagen_topology`, `tiagen_export`, `tiagen_diff`, `tiagen_build`, `tiagen_apply`, `tiagen_verify`, `tiagen_capabilities`). Gotowe konfiguracje znajdują się w `examples/mcp/`.
-- **Formalne schematy JSON Draft-07 (`schemas/`):** `manifest.schema.json`, `lad.schema.json` oraz `apply-patch.schema.json` — dostępne też bezpośrednio z CLI przez `tiagen schema --kind manifest|lad|patch|all [-o <dir>]`.
-- **TIA Portal V17–V20 (jeden plik binarny przez Siemens LTS PublicAPI):** `tiagen.exe` automatycznie dopasowuje zgodną ABI bibliotekę `PublicAPI\V17` wewnątrz instalacji Portal V17, V18, V19 i V20, wnioskuje wersję z `--tia`, rozszerzenia `.ap17`–`.ap20` lub pola `tia.majorVersion` w manifeście, wspiera `setup whitelist --tia all`, `--tia-api-dir` / `TIAGEN_TIA_API_DIR` oraz odporną obsługę UMAC/Legacy Access Control w V19–V20.
-- **Usprawnienia produkcyjne:** `ifExists: "Update"` dla aktualizacji parametrów istniejących Technology Objects w miejscu, `tiagen apply --dry-run` i `--timeout <sec>`, ochrona UDT oraz semantyczny diff per-blok dla `blocks-summary.json`.
+### Topologia i eksport dla agentów AI
+
+Zacznij od `topology`, a potem wyeksportuj tylko potrzebny fragment. `--format ai` daje zwięzły JSON z odtworzonym LAD i SCL, `raw` natywny XML, a `both` oba.
+
+```powershell
+# Sieci, urządzenia, role, adresy IP; --depth tree dodaje bloki, typy i ekrany
+& $tiagen topology "D:\Projekty\Linia.ap17" --depth summary --json
+
+# Jeden sterownik: tagi, typy i wybrana grupa bloków
+& $tiagen export "D:\Projekty\Linia.ap17" -o .tiagen\ctx-motors --device PLC_1 --plc-tags --plc-types --program-blocks --block-group "02_Equipment/Motors" --format ai --json
+
+# Cały projekt; kompilacja w pamięci odblokowuje niespójne bloki i nie zapisuje projektu
+& $tiagen export "D:\Projekty\Linia.ap17" -o .tiagen\ctx-linia --all --compile-before-export --format ai --json
+
+# HMI i falowniki SINAMICS Startdrive
+& $tiagen export "D:\Projekty\Linia.ap17" -o .tiagen\ctx-hmi-vfd --hmi --vfd --hmi-all --drive-params --format ai --json
+
+# Sprzęt jako CAx / AutomationML
+& $tiagen cax export "D:\Projekty\Linia.ap17" -o .tiagen\linia.aml --json
+& $tiagen cax import "D:\Projekty\Linia.ap17" --aml .tiagen\linia.aml --option OverwriteTiaDevice --json
+```
+
+### Zmiany (`apply`) i porównanie (`diff`)
+
+```powershell
+# Podgląd zmian bez otwierania projektu do zapisu
+& $tiagen apply "D:\Projekty\Linia.ap17" --patch examples\apply-patch-example.json --dry-run --json
+
+# Zmiana z automatyczną kopią .zap17
+& $tiagen apply "D:\Projekty\Linia.ap17" --patch examples\apply-patch-example.json --json
+
+# Porównanie dwóch eksportów (offline)
+& $tiagen diff .tiagen\before .tiagen\after -o .tiagen\diff.md
+```
+
+- `apply` przyjmuje `.scl`, `.udt`, `.db`, `.xml` i `.lad.json`, tagi, wartości startowe DB i parametry obiektów technologicznych.
+- Przed zmianą powstaje archiwum projektu (`--no-backup` je wyłącza).
+- Bloki chronione hasłem i bloki Safety (`F_*`) są blokowane, dopóki nie podasz `--allow-protected` lub `--allow-safety`.
+- Przy błędzie kompilacji projekt nie jest zapisywany, chyba że podasz `--save-on-error`.
+
+## Serwer MCP i schematy JSON
+
+- `tiagen mcp` uruchamia serwer Model Context Protocol po `stdio` z 10 narzędziami (`tiagen_doctor`, `tiagen_plan`, `tiagen_build`, `tiagen_export` i inne).
+- `schemas/` zawiera schematy JSON Draft-07 manifestu, bloku LAD i pliku `patch`. Te same schematy wypisuje `tiagen schema --kind manifest|lad|patch|all`.
+
+## Testy na żywym TIA Portal
+
+Testy automatyczne nie obejmują Openness, bo GitHub Actions nie ma TIA Portal. Pełny przebieg na stacji inżynierskiej wykonuje `scripts/e2e-smoke.ps1`; instrukcja: [docs/testy-na-zywym-tia.md](docs/testy-na-zywym-tia.md).
+
+## Licencja
+
+[MIT](LICENSE). Biblioteki `Siemens.Engineering*.dll` są własnością firmy Siemens i nie wchodzą w skład repozytorium ani paczek.

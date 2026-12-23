@@ -1,0 +1,7 @@
+TYPE "UDT_RecipeStep"
+VERSION : 0.1
+   STRUCT
+      TempSP : Real := 40.0;
+      Duration : Time := T#10m;
+   END_STRUCT;
+END_TYPE

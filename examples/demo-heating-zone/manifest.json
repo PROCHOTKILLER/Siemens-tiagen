@@ -1,0 +1,314 @@
+{
+  "schemaVersion": "1.0",
+  "tia": {
+    "majorVersion": 17,
+    "mode": "WithoutUserInterface",
+    "disableGlobalSearch": true
+  },
+  "project": {
+    "name": "DemoHeatingZone",
+    "targetDirectory": "../../.tiagen/builds",
+    "mode": "CreateOrOverwrite",
+    "author": "TiaGen",
+    "comment": "S7-1200 with a signal board, LAD v1.1 instructions and an interactive Comfort panel",
+    "simulationSupport": true,
+    "languages": {
+      "active": ["en-US", "pl-PL"],
+      "editing": "en-US",
+      "reference": "en-US"
+    }
+  },
+  "hardware": {
+    "strategy": "OpennessApi",
+    "subnets": [
+      { "name": "PN/IE_1", "type": "System:Subnet.Ethernet" }
+    ],
+    "devices": [
+      {
+        "name": "PLC_Zone",
+        "itemName": "CPU_Zone",
+        "typeIdentifier": "OrderNumber:6ES7 215-1AG40-0XB0/V4.5",
+        "ip": { "subnet": "PN/IE_1", "address": "192.168.40.10", "mask": "255.255.255.0" },
+        "security": {
+          "accessLevel": "FullAccess",
+          "masterSecretMode": "Protect",
+          "masterSecretPassword": "TiaGen#Demo2026!"
+        },
+        "modules": [
+          {
+            "slot": 2,
+            "name": "AI8_Temps",
+            "typeIdentifier": "OrderNumber:6ES7 231-4HF32-0XB0/V2.1",
+            "startAddressIn": 96,
+            "byteLengthIn": 16
+          },
+          {
+            "slot": 3,
+            "name": "DI8_DQ8",
+            "typeIdentifier": "OrderNumber:6ES7 223-1BH32-0XB0/V2.0",
+            "startAddressIn": 12,
+            "byteLengthIn": 1,
+            "startAddressOut": 12,
+            "byteLengthOut": 1
+          },
+          {
+            "parent": "Cpu",
+            "slot": 3,
+            "name": "SB_AQ1_Valve",
+            "typeIdentifier": "OrderNumber:6ES7 232-4HA30-0XB0/V1.0",
+            "startAddressOut": 80,
+            "byteLengthOut": 2
+          }
+        ]
+      },
+      {
+        "name": "HMI_Zone",
+        "itemName": "TP700_Zone",
+        "typeIdentifier": "OrderNumber:6AV2 124-0GC01-0AX0/17.0.0.0",
+        "ip": { "subnet": "PN/IE_1", "address": "192.168.40.20", "mask": "255.255.255.0" }
+      }
+    ]
+  },
+  "plcs": [
+    {
+      "targetDevice": "PLC_Zone",
+      "tagTables": [
+        {
+          "name": "Zone_IO",
+          "tags": [
+            { "name": "DI_Enable", "dataType": "Bool", "address": "%I12.0" },
+            { "name": "DQ_Heater", "dataType": "Bool", "address": "%Q12.0" },
+            { "name": "AI_TempA", "dataType": "Int", "address": "%IW96" },
+            { "name": "AI_TempB", "dataType": "Int", "address": "%IW98" },
+            { "name": "AQ_Valve", "dataType": "Int", "address": "%QW80" }
+          ]
+        }
+      ],
+      "sources": [
+        { "kind": "Udt", "file": "src/UDT_RecipeStep.udt", "targetGroup": "00_Types" },
+        { "kind": "Db", "file": "src/DB_Plant.db", "targetGroup": "01_Data" },
+        { "kind": "Lad", "file": "src/FB_ZoneControl.lad.json", "targetGroup": "02_Control" },
+        { "kind": "LadOb", "file": "src/OB1_Main.lad.json" },
+        { "kind": "LadOb", "file": "src/OB30_CyclicPid.lad.json" },
+        { "kind": "LadOb", "file": "src/OB100_Startup.lad.json" }
+      ],
+      "instanceDbs": [
+        { "name": "DB_ZoneControl", "fbName": "FB_ZoneControl", "autoNumber": true, "targetGroup": "02_Control" }
+      ],
+      "technologyObjects": [
+        { "name": "PID_Zone", "type": "PID_Compact", "version": "2.3", "ifExists": "Replace" }
+      ]
+    }
+  ],
+  "hmis": [
+    {
+      "targetDevice": "HMI_Zone",
+      "compile": false,
+      "tagTables": [
+        {
+          "name": "Zone_InternalTags",
+          "targetFolder": "01_Process",
+          "tags": [
+            { "name": "HMI_Running", "dataType": "Bool" },
+            { "name": "HMI_HeaterEnable", "dataType": "Bool" },
+            { "name": "HMI_Mode", "dataType": "Int", "startValue": "0" },
+            { "name": "HMI_TempPV", "dataType": "Real" },
+            { "name": "HMI_TempSP", "dataType": "Real", "startValue": "40" }
+          ]
+        }
+      ],
+      "textLists": [
+        {
+          "name": "Zone_ModeTexts",
+          "listRange": "Decimal",
+          "entries": [
+            { "from": 0, "defaultEntry": true, "text": { "en-US": "Stopped", "pl-PL": "Zatrzymany" } },
+            { "from": 1, "text": { "en-US": "Manual", "pl-PL": "Ręczny" } },
+            { "from": 2, "text": { "en-US": "Auto", "pl-PL": "Automatyczny" } }
+          ]
+        }
+      ],
+      "templates": [
+        {
+          "name": "Template_Zone",
+          "width": 800,
+          "height": 480,
+          "backColor": "240, 242, 245",
+          "items": [
+            {
+              "kind": "Rectangle",
+              "name": "Header_Bar",
+              "left": 0, "top": 0, "width": 800, "height": 48,
+              "backColor": "0, 51, 102"
+            },
+            {
+              "kind": "TextField",
+              "name": "Header_Title",
+              "left": 16, "top": 8, "width": 460, "height": 32,
+              "foreColor": "255, 255, 255",
+              "fontSize": 19,
+              "fontStyle": "Bold",
+              "text": { "en-US": "Heating zone", "pl-PL": "Strefa grzewcza" }
+            }
+          ]
+        }
+      ],
+      "popups": [
+        {
+          "name": "Popup_Setpoint",
+          "width": 320,
+          "height": 200,
+          "backColor": "255, 255, 255",
+          "items": [
+            {
+              "kind": "TextField",
+              "name": "Lbl_Setpoint",
+              "left": 20, "top": 20, "width": 280, "height": 28,
+              "text": { "en-US": "Temperature setpoint", "pl-PL": "Nastawa temperatury" }
+            },
+            {
+              "kind": "IOField",
+              "name": "IO_Setpoint",
+              "left": 20, "top": 60, "width": 140, "height": 40,
+              "tag": "HMI_TempSP",
+              "mode": "InOutput",
+              "formatPattern": "999.9",
+              "unit": "°C"
+            },
+            {
+              "kind": "Button",
+              "name": "Btn_Close",
+              "left": 180, "top": 140, "width": 120, "height": 44,
+              "text": { "en-US": "Close", "pl-PL": "Zamknij" },
+              "events": [
+                { "event": "Click", "actions": [{ "function": "ClosePopup", "target": "self" }] }
+              ]
+            }
+          ]
+        }
+      ],
+      "screens": [
+        {
+          "name": "01_Overview",
+          "number": 1,
+          "targetFolder": "01_Main",
+          "template": "Template_Zone",
+          "width": 800,
+          "height": 480,
+          "backColor": "240, 242, 245",
+          "items": [
+            {
+              "kind": "Button",
+              "name": "Btn_Start",
+              "left": 24, "top": 72, "width": 160, "height": 56,
+              "text": { "en-US": "Start", "pl-PL": "Start" },
+              "appearance": {
+                "tag": "HMI_Running",
+                "ranges": [
+                  { "from": 0, "to": 0, "backColor": "200, 200, 200", "foreColor": "0, 0, 0" },
+                  { "from": 1, "to": 1, "backColor": "46, 125, 50", "foreColor": "255, 255, 255" }
+                ]
+              },
+              "events": [
+                { "event": "Click", "actions": [{ "function": "SetBit", "target": "HMI_Running" }] }
+              ]
+            },
+            {
+              "kind": "Button",
+              "name": "Btn_Stop",
+              "left": 200, "top": 72, "width": 160, "height": 56,
+              "text": { "en-US": "Stop", "pl-PL": "Stop" },
+              "events": [
+                { "event": "Click", "actions": [{ "function": "ResetBit", "target": "HMI_Running" }] }
+              ]
+            },
+            {
+              "kind": "IOField",
+              "name": "IO_TempPV",
+              "left": 24, "top": 160, "width": 160, "height": 44,
+              "tag": "HMI_TempPV",
+              "mode": "Output",
+              "formatPattern": "s999.9",
+              "unit": "°C"
+            },
+            {
+              "kind": "SymbolicIOField",
+              "name": "Sym_Mode",
+              "left": 200, "top": 160, "width": 240, "height": 44,
+              "tag": "HMI_Mode",
+              "textList": "Zone_ModeTexts",
+              "mode": "InOutput"
+            },
+            {
+              "kind": "Button",
+              "name": "Btn_Setpoint",
+              "left": 24, "top": 400, "width": 200, "height": 56,
+              "text": { "en-US": "Setpoint", "pl-PL": "Nastawa" },
+              "events": [
+                {
+                  "event": "Click",
+                  "actions": [{ "function": "ShowPopupScreen", "target": "Popup_Setpoint", "x": 240, "y": 140 }]
+                }
+              ]
+            },
+            {
+              "kind": "Button",
+              "name": "Btn_Settings",
+              "left": 576, "top": 400, "width": 200, "height": 56,
+              "text": { "en-US": "Settings", "pl-PL": "Ustawienia" },
+              "events": [
+                { "event": "Click", "actions": [{ "function": "ActivateScreen", "target": "02_Settings" }] }
+              ]
+            }
+          ]
+        },
+        {
+          "name": "02_Settings",
+          "number": 2,
+          "targetFolder": "01_Main",
+          "template": "Template_Zone",
+          "width": 800,
+          "height": 480,
+          "backColor": "240, 242, 245",
+          "items": [
+            {
+              "kind": "Switch",
+              "name": "Sw_HeaterEnable",
+              "left": 24, "top": 72, "width": 200, "height": 56,
+              "tag": "HMI_HeaterEnable",
+              "text": { "en-US": "Heater OFF", "pl-PL": "Grzałka WYŁ." },
+              "textOn": { "en-US": "Heater ON", "pl-PL": "Grzałka ZAŁ." }
+            },
+            {
+              "kind": "Button",
+              "name": "Btn_SpUp",
+              "left": 24, "top": 160, "width": 96, "height": 56,
+              "text": { "en-US": "+1", "pl-PL": "+1" },
+              "events": [
+                { "event": "Click", "actions": [{ "function": "IncreaseTag", "target": "HMI_TempSP", "value": "1" }] }
+              ]
+            },
+            {
+              "kind": "Button",
+              "name": "Btn_SpDown",
+              "left": 136, "top": 160, "width": 96, "height": 56,
+              "text": { "en-US": "-1", "pl-PL": "-1" },
+              "events": [
+                { "event": "Click", "actions": [{ "function": "DecreaseTag", "target": "HMI_TempSP", "value": "1" }] }
+              ]
+            },
+            {
+              "kind": "Button",
+              "name": "Btn_Back",
+              "left": 576, "top": 400, "width": 200, "height": 56,
+              "text": { "en-US": "Back", "pl-PL": "Powrót" },
+              "events": [
+                { "event": "Click", "actions": [{ "function": "ActivateScreen", "target": "01_Overview" }] }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

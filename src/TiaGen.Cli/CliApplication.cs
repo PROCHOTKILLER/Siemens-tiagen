@@ -36,11 +36,7 @@ namespace TiaGen.Cli
                                      string.Equals(args[0], "-v", StringComparison.OrdinalIgnoreCase) ||
                                      string.Equals(args[0], "version", StringComparison.OrdinalIgnoreCase)))
             {
-                var ver = Assembly.GetExecutingAssembly()
-                    .GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion
-                    ?? Assembly.GetExecutingAssembly().GetName().Version?.ToString(3)
-                    ?? "1.0.0";
-                Console.WriteLine($"tiagen {ver}");
+                Console.WriteLine($"tiagen {GetToolVersion()}");
                 return 0;
             }
 
@@ -702,9 +698,17 @@ namespace TiaGen.Cli
             return positionals.Count == 1 ? positionals[0] : null;
         }
 
+        private static string GetToolVersion()
+        {
+            var assembly = Assembly.GetExecutingAssembly();
+            return assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion
+                ?? assembly.GetName().Version?.ToString(3)
+                ?? "unknown";
+        }
+
         private static void PrintHelp()
         {
-            Console.WriteLine("tiagen v1.0.0 - TIA Portal V17-V20 Project Generator, Incremental Patcher, AI Exporter & MCP Server");
+            Console.WriteLine($"tiagen v{GetToolVersion()} - TIA Portal V17-V20 Project Generator, Incremental Patcher, AI Exporter & MCP Server");
             Console.WriteLine("Commands:");
             Console.WriteLine("  --version | -v");
             Console.WriteLine("  doctor [--tia 17..20] [--tia-api-dir <dir>] [--json]");

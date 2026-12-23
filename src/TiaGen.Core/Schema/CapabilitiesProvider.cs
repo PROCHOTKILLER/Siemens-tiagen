@@ -9,7 +9,7 @@ namespace TiaGen.Core.Schema
             return new Dictionary<string, object>
             {
                 ["tool"] = "tiagen",
-                ["version"] = "1.0.0",
+                ["version"] = "1.1.0",
                 ["supportedTiaMajorVersions"] = new[] { 17, 18, 19, 20 },
                 ["exitCodes"] = new Dictionary<string, string>
                 {
@@ -40,7 +40,7 @@ namespace TiaGen.Core.Schema
                     "Technology Objects (PID_Compact, PID_Temp, TO_SpeedAxis, TO_PositioningAxis, XML import, MasterCopy) with Replace/Skip/Fail/Update policies",
                     "Direct DB StartValue overrides (V17+ API with nested member paths)",
                     "Multi-PLC manifest builds ($.plcs[]) with per-CPU compilation & merged compiler diagnostics",
-                    "HMI builds & imports ($.hmis[]): XML imports (Connections/TagTables/Tags/Screens/Templates/Popups/Slideins/Scripts/TextLists/Cycles/GraphicLists), Library imports, declarative TagTables/TextLists/Screens",
+                    "HMI builds & imports ($.hmis[]): XML imports (Connections/TagTables/Tags/Screens/Templates/Popups/Slideins/Scripts/TextLists/Cycles/GraphicLists), Library imports, declarative TagTables/TextLists/Templates/Popups/Screens (Button, IOField, SymbolicIOField, Switch, Rectangle, TextField, Events, RangeAppearanceAnimation)",
                     "AI-ready export (PLC, HMI, SINAMICS Startdrive drives, Hardware, CAx) in Raw / AI / Both formats",
                     "Incremental project patching (tiagen apply) with --dry-run, automatic .zap backup, Know-How & Safety (F_*) block/UDT guards, --timeout, and safe compile-before-save",
                     "Offline semantic & line-based export diffing (tiagen diff) with per-block summary diffs, hardware/tag/drive semantic diffs, and Markdown/JSON output",

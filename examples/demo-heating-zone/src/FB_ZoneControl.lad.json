@@ -1,0 +1,88 @@
+{
+  "blockType": "FB",
+  "name": "FB_ZoneControl",
+  "autoNumber": true,
+  "optimizedAccess": true,
+  "title": {
+    "en-US": "Heating zone: recipe setpoint, limits and alarms",
+    "pl-PL": "Strefa grzewcza: nastawa z receptury, ograniczenia i alarmy"
+  },
+  "interface": {
+    "input": [
+      { "name": "Enable", "dataType": "Bool" },
+      { "name": "TempA", "dataType": "Real" },
+      { "name": "TempB", "dataType": "Real" }
+    ],
+    "output": [
+      { "name": "HeatRequest", "dataType": "Bool" },
+      { "name": "OverTemp", "dataType": "Bool" }
+    ],
+    "static": [
+      { "name": "sAlarmWord", "dataType": "Word" }
+    ]
+  },
+  "networks": [
+    {
+      "title": { "en-US": "1. Hottest sensor (MAX) and recipe setpoint clamp (LIMIT, indexed array)" },
+      "outputs": [
+        {
+          "op": "max",
+          "dataType": "Real",
+          "in1": "#TempA",
+          "in2": "#TempB",
+          "out": "DB_Plant.TempMax",
+          "then": [
+            {
+              "op": "limit",
+              "dataType": "Real",
+              "min": "0.0",
+              "value": "DB_Plant.Steps[DB_Plant.CurrentStep].TempSP",
+              "max": "90.0",
+              "out": "DB_Plant.ActiveSP"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "title": { "en-US": "2. Over-temperature alarm stored in a bit slice" },
+      "logic": {
+        "op": "cmp",
+        "cmp": ">",
+        "dataType": "Real",
+        "left": "DB_Plant.TempMax",
+        "right": "95.0"
+      },
+      "outputs": [
+        { "op": "coil", "tag": "#sAlarmWord.%X0" }
+      ]
+    },
+    {
+      "title": { "en-US": "3. Heat request" },
+      "logic": {
+        "op": "and",
+        "items": [
+          { "op": "no", "tag": "#Enable" },
+          { "op": "nc", "tag": "#sAlarmWord.%X0" },
+          {
+            "op": "cmp",
+            "cmp": "<",
+            "dataType": "Real",
+            "left": "DB_Plant.TempMax",
+            "right": "DB_Plant.ActiveSP"
+          }
+        ]
+      },
+      "outputs": [
+        { "op": "coil", "tag": "#HeatRequest" }
+      ]
+    },
+    {
+      "title": { "en-US": "4. Over-temperature output" },
+      "logic": { "op": "no", "tag": "#sAlarmWord.%X0" },
+      "outputs": [
+        { "op": "coil", "tag": "#OverTemp" }
+      ]
+    }
+  ]
+}

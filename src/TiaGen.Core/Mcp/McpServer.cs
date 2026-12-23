@@ -30,7 +30,7 @@ namespace TiaGen.Core.Mcp
     {
         public const string ProtocolVersion = "2024-11-05";
         public const string ServerName = "tiagen";
-        public const string ServerVersion = "1.0.0";
+        public const string ServerVersion = "1.1.0";
 
         private readonly Func<string, JObject, ToolResult> _toolDispatcher;
         private readonly List<McpToolDefinition> _tools;

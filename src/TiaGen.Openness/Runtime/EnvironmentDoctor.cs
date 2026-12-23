@@ -59,12 +59,12 @@ namespace TiaGen.Openness.Runtime
             if (!whitelist.IsValid)
                 warnings.Add($"Executable is not whitelisted for V{majorVersion} (or hash changed after rebuild). Run 'tiagen setup whitelist --tia {majorVersion}' (or '--tia all') as Admin for headless mode.");
             if (OpennessRegistryLocator.HasTiaV21OrNewerInstalled())
-                warnings.Add("TIA Portal V21 detected: V21 uses modular PublicAPI\\V21\\net48 assemblies without V17-V20 LTS APIs. TiaGen v1.0.0 targets TIA Portal V17-V20.");
+                warnings.Add("TIA Portal V21 detected: V21 uses modular PublicAPI\\V21\\net48 assemblies without V17-V20 LTS APIs. TiaGen targets TIA Portal V17-V20.");
 
             var infoVer = Assembly.GetExecutingAssembly()
                 .GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion
                 ?? Assembly.GetExecutingAssembly().GetName().Version?.ToString(3)
-                ?? "1.0.0";
+                ?? "unknown";
 
             return new DoctorReport
             {

@@ -154,6 +154,8 @@ namespace TiaGen.Core.Manifest
 
     public sealed class ModuleSpec
     {
+        /// <summary>Optional container target: "Rack" (default) or "Cpu" (for S7-1200 Signal Boards).</summary>
+        public string Parent { get; set; } = "Rack";
         public int Slot { get; set; }
         public string Name { get; set; }
         public string TypeIdentifier { get; set; }
@@ -280,6 +282,10 @@ namespace TiaGen.Core.Manifest
         public List<HmiTagTableSpec> TagTables { get; set; } = new List<HmiTagTableSpec>();
         /// <summary>Declarative multilingual HMI text lists (compiled to SimaticML XML on Comfort/Advanced).</summary>
         public List<HmiTextListSpec> TextLists { get; set; } = new List<HmiTextListSpec>();
+        /// <summary>Declarative HMI screen templates (compiled to SimaticML Hmi.Screen.ScreenTemplate XML on Comfort/Advanced).</summary>
+        public List<HmiScreenSpec> Templates { get; set; } = new List<HmiScreenSpec>();
+        /// <summary>Declarative HMI popup screens (compiled to SimaticML Hmi.Screen.ScreenPopup XML on Comfort/Advanced).</summary>
+        public List<HmiScreenSpec> Popups { get; set; } = new List<HmiScreenSpec>();
         /// <summary>Declarative HMI screens (compiled to SimaticML Hmi.Screen.Screen XML on Comfort/Advanced).</summary>
         public List<HmiScreenSpec> Screens { get; set; } = new List<HmiScreenSpec>();
     }
@@ -376,19 +382,22 @@ namespace TiaGen.Core.Manifest
     public sealed class HmiScreenSpec
     {
         public string Name { get; set; }
-        /// <summary>Optional screen number (e.g. 1).</summary>
+        /// <summary>Optional screen number (applies to Screen; ignored for Template/Popup).</summary>
         public int? Number { get; set; }
-        /// <summary>Optional subfolder path inside HMI Screens (e.g. "01_Main").</summary>
+        /// <summary>Optional subfolder path inside HMI Screens / Templates / Popups (e.g. "01_Main").</summary>
         public string TargetFolder { get; set; }
+        /// <summary>Optional HMI template name linked to this screen (e.g. "Template_Main").</summary>
+        public string Template { get; set; }
         public int Width { get; set; } = 800;
         public int Height { get; set; } = 480;
         public string BackColor { get; set; } = "182, 182, 182";
+        public string GridColor { get; set; } = "0, 0, 0";
         public List<HmiScreenItemSpec> Items { get; set; } = new List<HmiScreenItemSpec>();
     }
 
     public sealed class HmiScreenItemSpec
     {
-        /// <summary>TextField | Rectangle</summary>
+        /// <summary>TextField | Rectangle | Button | IOField | SymbolicIOField | Switch</summary>
         public string Kind { get; set; } = "TextField";
         public string Name { get; set; }
         public int Left { get; set; }
@@ -397,9 +406,84 @@ namespace TiaGen.Core.Manifest
         public int Height { get; set; } = 32;
         public string BackColor { get; set; }
         public string ForeColor { get; set; }
+        public string BorderColor { get; set; }
+        public int? BorderWidth { get; set; }
+        public int? CornerRadius { get; set; }
+        public string FontFamily { get; set; } = "Tahoma";
         public int? FontSize { get; set; }
         /// <summary>Regular | Bold | Italic</summary>
         public string FontStyle { get; set; }
+        /// <summary>Left | Center | Right</summary>
+        public string HorizontalAlignment { get; set; }
+        /// <summary>Top | Middle | Bottom</summary>
+        public string VerticalAlignment { get; set; }
+        /// <summary>Display text (TextField Text, or Button/Switch TextOff).</summary>
         public Dictionary<string, string> Text { get; set; } = new Dictionary<string, string>();
+        /// <summary>Optional pressed/ON text for Button or Switch (TextOn).</summary>
+        public Dictionary<string, string> TextOn { get; set; } = new Dictionary<string, string>();
+
+        // Dynamic bindings (IOField, SymbolicIOField, Switch)
+        /// <summary>HMI tag name bound to ProcessValue.</summary>
+        public string Tag { get; set; }
+        /// <summary>IOField/SymbolicIOField mode: Input | Output | InOutput (default InOutput for IOField/SymbolicIOField).</summary>
+        public string Mode { get; set; }
+        /// <summary>IOField format pattern (e.g. "999", "s999.9", "999.9", "99").</summary>
+        public string FormatPattern { get; set; }
+        /// <summary>IOField DataFormat: Decimal | String | Hexadecimal | Binary.</summary>
+        public string DataFormat { get; set; }
+        /// <summary>Optional IOField engineering unit suffix (e.g. "°C", "%", "bar", "Hz").</summary>
+        public string Unit { get; set; }
+        /// <summary>Optional decimal point shift for IOField.</summary>
+        public int? ShiftDecimalPoint { get; set; }
+        /// <summary>HMI TextList name bound to SymbolicIOField.</summary>
+        public string TextList { get; set; }
+        /// <summary>Number of visible dropdown items for SymbolicIOField (default 4).</summary>
+        public int? CountVisibleItems { get; set; }
+        /// <summary>Optional appearance animation (background/foreground color based on tag value range).</summary>
+        public HmiAppearanceAnimationSpec Appearance { get; set; }
+        /// <summary>Optional HMI events (Click, Press, Release, SwitchOn, SwitchOff, InputFinished).</summary>
+        public List<HmiEventSpec> Events { get; set; } = new List<HmiEventSpec>();
+    }
+
+    public sealed class HmiAppearanceAnimationSpec
+    {
+        /// <summary>HMI tag name monitored by the appearance animation.</summary>
+        public string Tag { get; set; }
+        public List<HmiAppearanceRangeSpec> Ranges { get; set; } = new List<HmiAppearanceRangeSpec>();
+    }
+
+    public sealed class HmiAppearanceRangeSpec
+    {
+        public int From { get; set; }
+        public int To { get; set; }
+        public string BackColor { get; set; } = "0, 255, 0";
+        public string ForeColor { get; set; } = "0, 0, 0";
+        /// <summary>No | Standard</summary>
+        public string Flashing { get; set; } = "No";
+    }
+
+    public sealed class HmiEventSpec
+    {
+        /// <summary>Click | Press | Release | SwitchOn | SwitchOff | InputFinished</summary>
+        public string Event { get; set; } = "Click";
+        public List<HmiActionSpec> Actions { get; set; } = new List<HmiActionSpec>();
+    }
+
+    public sealed class HmiActionSpec
+    {
+        /// <summary>ActivateScreen | ShowPopupScreen | ClosePopup | SetBit | ResetBit | InvertBit | SetTag | IncreaseTag | DecreaseTag</summary>
+        public string Function { get; set; }
+        /// <summary>Target screen name, popup name (or "self" for ClosePopup), or HMI tag name.</summary>
+        public string Target { get; set; }
+        /// <summary>Popup X coordinate (for ShowPopupScreen).</summary>
+        public int X { get; set; }
+        /// <summary>Popup Y coordinate (for ShowPopupScreen).</summary>
+        public int Y { get; set; }
+        /// <summary>Popup display mode: -1 (Toggle), 0 (Off/Close), 1 (On/Open). Default -1 for ShowPopupScreen, 0 for ClosePopup.</summary>
+        public int? DisplayMode { get; set; }
+        /// <summary>Numeric or string value for SetTag / IncreaseTag / DecreaseTag.</summary>
+        public string Value { get; set; }
+        /// <summary>Optional focus object number for ActivateScreen (default 0).</summary>
+        public int ObjectNumber { get; set; }
     }
 }

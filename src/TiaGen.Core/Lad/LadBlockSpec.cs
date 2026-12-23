@@ -3,7 +3,7 @@ using System.Collections.Generic;
 namespace TiaGen.Core.Lad
 {
     /// <summary>
-    /// Declarative JSON model for a Siemens TIA Portal V17 LAD block (OB, FC, FB)
+    /// Declarative JSON model for a Siemens TIA Portal V17-V20 LAD block (OB, FC, FB)
     /// compiled deterministically into SimaticML XML (Interface/v5 + FlgNet/v4).
     /// </summary>
     public sealed class LadBlockSpec
@@ -15,6 +15,10 @@ namespace TiaGen.Core.Lad
         public int? Number { get; set; }
         /// <summary>For OB only: ProgramCycle (default), Startup, CyclicInterrupt, etc.</summary>
         public string SecondaryType { get; set; } = "ProgramCycle";
+        /// <summary>Optional cycle time in microseconds for CyclicInterrupt OBs (e.g. 100000 = 100 ms).</summary>
+        public int? CyclicTimeUs { get; set; }
+        /// <summary>Optional phase offset in microseconds for CyclicInterrupt OBs (default 0).</summary>
+        public int? PhaseOffsetUs { get; set; }
         public bool OptimizedAccess { get; set; } = true;
         /// <summary>For FC only (default: Void).</summary>
         public string ReturnType { get; set; } = "Void";
@@ -61,7 +65,7 @@ namespace TiaGen.Core.Lad
         /// ton | tof | tp | tonr | ctu | ctd | ctud | sr | rs
         /// </summary>
         public string Op { get; set; }
-        /// <summary>For no, nc, sr, rs: global tag, DB path, or #local variable.</summary>
+        /// <summary>For no, nc, sr, rs: global tag, DB path (including array[idx] and .%X0 bit slice), or #local variable.</summary>
         public string Tag { get; set; }
         /// <summary>For p_trig, n_trig: edge memory bit (#sEdge or DB bit).</summary>
         public string Mem { get; set; }
@@ -101,7 +105,8 @@ namespace TiaGen.Core.Lad
         /// <summary>
         /// coil | ncoil | set | reset | sr | rs | move |
         /// ton | tof | tp | tonr | ctu | ctd | ctud |
-        /// add | sub | mul | div | mod | convert | norm_x | scale_x | call
+        /// add | sub | mul | div | mod | max | min | limit |
+        /// convert | norm_x | scale_x | call
         /// </summary>
         public string Op { get; set; }
         /// <summary>For coil, ncoil, set, reset, sr, rs.</summary>
@@ -132,23 +137,25 @@ namespace TiaGen.Core.Lad
         public LadLogicNode ResetLogic { get; set; }
         public LadLogicNode SetLogic { get; set; }
 
-        // For math (add, sub, mul, div, mod), convert, norm_x, scale_x
+        // For math (add, sub, mul, div, mod, max, min, limit), convert, norm_x, scale_x
         public string DataType { get; set; }
         public string SrcType { get; set; }
         public string DestType { get; set; }
         public string In1 { get; set; }
         public string In2 { get; set; }
-        /// <summary>Optional list of 2+ inputs for multi-input Add / Mul instructions.</summary>
+        /// <summary>Optional list of 2+ inputs for multi-input Add / Mul / Max / Min instructions.</summary>
         public List<string> Inputs { get; set; } = new List<string>();
         public string Min { get; set; }
         public string Value { get; set; }
         public string Max { get; set; }
         public string Out { get; set; }
 
-        // For call (FB or FC)
+        // For call (FB, FC, or SystemFB such as PID_Temp / PID_Compact)
         public string Block { get; set; }
-        /// <summary>FB | FC</summary>
+        /// <summary>FB | FC | SystemFB</summary>
         public string BlockType { get; set; } = "FB";
+        /// <summary>Optional instruction version for SystemFB calls (e.g. "1.1" for PID_Temp, "2.3" for PID_Compact).</summary>
+        public string Version { get; set; }
         public List<LadCallParamSpec> Parameters { get; set; } = new List<LadCallParamSpec>();
 
         /// <summary>
@@ -163,7 +170,7 @@ namespace TiaGen.Core.Lad
         /// <summary>Input | Output | InOut | Return</summary>
         public string Section { get; set; } = "Input";
         public string DataType { get; set; } = "Bool";
-        /// <summary>Bound tag/expression (null/empty = OpenCon for unconnected Output).</summary>
+        /// <summary>Bound tag/expression (null/empty = OpenCon for unconnected Output/Input).</summary>
         public string Value { get; set; }
     }
 }

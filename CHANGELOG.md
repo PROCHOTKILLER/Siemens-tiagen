@@ -2,6 +2,32 @@
 
 All notable changes to **TiaGen** are documented in this file.
 
+## [1.1.0] - Unreleased
+Covered by offline tests only; not yet verified against a live TIA Portal (see `docs/testy-na-zywym-tia.md`).
+
+### Added
+- **Interactive HMI items (WinCC Comfort/Advanced):** `Button`, `IOField`, `SymbolicIOField` and `Switch` with tag bindings, range-based `appearance` colors and `events` (`ActivateScreen`, `ShowPopupScreen`, `ClosePopup`, `SetBit`, `ResetBit`, `InvertBit`, `SetTag`, `IncreaseTag`, `DecreaseTag`).
+- **Declarative HMI `templates` and `popups`**, plus `screens[].template` to link a screen to its template.
+- **LAD instructions** `max`, `min` and `limit`, indexed array access (`DB.Arr[DB.Idx].Member`) and bit slices (`#Word.%X0`).
+- **System FB calls** (`blockType: "SystemFB"` with `version`), e.g. `PID_Compact`.
+- **Cyclic interrupt and startup OBs** from `.lad.json`, with `cyclicTimeUs` and `phaseOffsetUs`.
+- **S7-1200 signal boards:** `modules[].parent: "Cpu"`.
+- **Example `examples/demo-heating-zone`** covering the features above.
+- **Tests** that plan or compile the shipped examples and keep all version constants in step with `Directory.Build.props`.
+
+### Changed
+- **`scripts/e2e-smoke.ps1` rewritten:** records every step instead of stopping at the first failure, no longer depends on drive `D:`, refuses an outdated `tiagen.exe`, builds the 1.1.0 example in three variants and packs masked logs and exports into one ZIP.
+- **README** rewritten; guide for live tests added in `docs/testy-na-zywym-tia.md`.
+
+### Fixed
+- **CI:** every run failed at checkout because the repository uses the SHA-256 object format; `actions/checkout` is now v7. JSON files and PowerShell syntax are checked as well.
+- `--version`, `--help` and `doctor` take the version from the assembly instead of a hard-coded `1.0.0`.
+- README commands contained control characters in place of `\b`, `\n` and `\t`.
+
+### Known limitations
+- Declarative screens, templates, popups and text lists are skipped without a message on WinCC Unified.
+- The start screen of a panel is not set; choose it in TIA Portal before compiling the HMI.
+
 ## [1.0.0] - 2026-12-22
 ### Added
 - **Built-in MCP Server (`tiagen mcp`):** JSON-RPC 2.0 server over `stdio` exposing 10 tools (`tiagen_doctor`, `tiagen_capabilities`, `tiagen_plan`, `tiagen_compile_lad`, `tiagen_diff`, `tiagen_topology`, `tiagen_export`, `tiagen_build`, `tiagen_apply`, `tiagen_verify`) with ready-to-use configs for Claude Desktop/Code, Cursor, and VS Code Copilot (`examples/mcp/`).

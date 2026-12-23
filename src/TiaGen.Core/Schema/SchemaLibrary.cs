@@ -523,6 +523,18 @@ namespace TiaGen.Core.Schema
           ""items"": {
             ""type"": ""object""
           }
+        },
+        ""templates"": {
+          ""type"": ""array"",
+          ""items"": {
+            ""type"": ""object""
+          }
+        },
+        ""popups"": {
+          ""type"": ""array"",
+          ""items"": {
+            ""type"": ""object""
+          }
         }
       }
     }
@@ -636,6 +648,24 @@ namespace TiaGen.Core.Schema
           }
         }
       }
+    },
+    ""secondaryType"": {
+      ""type"": ""string"",
+      ""enum"": [
+        ""ProgramCycle"",
+        ""Startup"",
+        ""CyclicInterrupt""
+      ],
+      ""default"": ""ProgramCycle""
+    },
+    ""cyclicTimeUs"": {
+      ""type"": ""integer"",
+      ""minimum"": 500,
+      ""description"": ""Cycle time in microseconds for CyclicInterrupt OBs (e.g. 100000 = 100 ms).""
+    },
+    ""phaseOffsetUs"": {
+      ""type"": ""integer"",
+      ""minimum"": 0
     }
   },
   ""definitions"": {
@@ -708,7 +738,10 @@ namespace TiaGen.Core.Schema
             ""Div"",
             ""NormX"",
             ""ScaleX"",
-            ""Call""
+            ""Call"",
+            ""Max"",
+            ""Min"",
+            ""Limit""
           ]
         },
         ""operand"": {
@@ -769,7 +802,8 @@ namespace TiaGen.Core.Schema
           ""type"": ""string"",
           ""enum"": [
             ""FC"",
-            ""FB""
+            ""FB"",
+            ""SystemFB""
           ]
         },
         ""parameters"": {

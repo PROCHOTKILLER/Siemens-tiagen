@@ -434,7 +434,7 @@ namespace TiaGen.Core.Export
                 string val = cst.Elements().FirstOrDefault(e => e.Name.LocalName == "ConstantValue")?.Value;
                 if (!string.IsNullOrEmpty(val)) return val;
 
-                // System / Hardware / User constants: <Constant Name="Suszarnia_10_VFD1~PROFINET_interface~Standard_telegram_1" />
+                // System / Hardware / User constants: <Constant Name="Line1_VFD1~PROFINET_interface~Standard_telegram_1" />
                 string cName = cst.Attribute("Name")?.Value;
                 if (!string.IsNullOrEmpty(cName))
                     return string.Equals(scope, "LocalConstant", StringComparison.OrdinalIgnoreCase) ? "#" + cName : cName;

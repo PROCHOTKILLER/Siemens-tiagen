@@ -1,87 +1,292 @@
 <#
 .SYNOPSIS
-    End-to-end smoke test suite against a live TIA Portal installation (V17-V20).
-    Runs: doctor -> schema -> plan -> compile-lad -> build -> topology -> export -> apply (--dry-run + live) -> export -> diff.
+    End-to-end smoke test against a live TIA Portal installation (V17-V20).
+
+.DESCRIPTION
+    Every step is recorded separately and the script goes on after a failure, so one run
+    returns the complete picture. Everything is written to a new folder below .tiagen\smoke:
+      logs\        one log per tiagen.exe call
+      summary.json step, status, exit code and duration
+      export\      what TIA Portal actually imported
+      projects\    generated TIA projects (stay on this machine)
+    The final ZIP holds logs, summary and exports only. The user name, the computer name and
+    the local paths are masked in it.
+
+    Exit code: 0 = every step passed, 1 = at least one step failed or was skipped.
+
+.PARAMETER TiaVersion
+    TIA Portal major version, 17-20.
+
+.PARAMETER ExePath
+    tiagen.exe to test. Default: Release build output of this repository.
+
+.PARAMETER WorkRoot
+    Parent of the run folder. Use a short path if TIA Portal reports a path length error.
+
+.PARAMETER OfflineOnly
+    Run only the steps that do not start TIA Portal.
+
+.PARAMETER IgnoreDoctor
+    Run the live steps even if 'tiagen doctor' reports a problem.
+
+.EXAMPLE
+    powershell -ExecutionPolicy Bypass -File .\scripts\e2e-smoke.ps1 -TiaVersion 17
 #>
+[CmdletBinding()]
 param(
+    [ValidateRange(17, 20)]
     [int]$TiaVersion = 17,
-    [string]$ExePath = ".\src\TiaGen.Cli\bin\Release\net48\tiagen.exe"
+    [string]$ExePath,
+    [string]$WorkRoot,
+    [switch]$OfflineOnly,
+    [switch]$IgnoreDoctor
 )
 
-$ErrorActionPreference = "Stop"
+$ErrorActionPreference = 'Stop'
 
-function Invoke-Step {
-    param([string]$Title, [scriptblock]$Action)
-    Write-Host "`n=== $Title ===" -ForegroundColor Cyan
-    & $Action
-    if ($LASTEXITCODE -ne 0) {
-        throw "Step '$Title' failed with exit code $LASTEXITCODE."
-    }
-}
-
-if (-not (Test-Path $ExePath)) {
+$repoRoot = Split-Path -Parent $PSScriptRoot
+if (-not $ExePath) { $ExePath = Join-Path $repoRoot 'src\TiaGen.Cli\bin\Release\net48\tiagen.exe' }
+if (-not $WorkRoot) { $WorkRoot = Join-Path $repoRoot '.tiagen\smoke' }
+if (-not (Test-Path -LiteralPath $ExePath)) {
     throw "tiagen.exe not found at '$ExePath'. Run 'dotnet build TiaGen.sln -c Release' first."
 }
+$ExePath = (Resolve-Path -LiteralPath $ExePath).ProviderPath
 
-$work = Join-Path $PWD ".tiagen\e2e-smoke"
-if (Test-Path $work) { Remove-Item $work -Recurse -Force }
-New-Item -ItemType Directory -Path $work | Out-Null
-
-Invoke-Step "1/9 Version & Doctor (V$TiaVersion)" {
-    & $ExePath --version
-    & $ExePath doctor --tia $TiaVersion
+# An outdated binary would silently test the previous release.
+[xml]$props = Get-Content -LiteralPath (Join-Path $repoRoot 'Directory.Build.props') -Raw -Encoding UTF8
+$expectedVersion = $props.SelectSingleNode('//Version').InnerText.Trim()
+$actualVersion = ((& $ExePath --version) -join ' ').Trim()
+if ($actualVersion -notmatch ('(^|\s|v)' + [regex]::Escape($expectedVersion) + '(\s|$)')) {
+    throw "'$ExePath' reports '$actualVersion', but the sources are $expectedVersion. Rebuild before testing."
 }
 
-Invoke-Step "2/9 Export JSON Schemas" {
-    & $ExePath schema --kind all -o (Join-Path $work "schemas")
+$runDir = Join-Path $WorkRoot (Get-Date -Format 'yyyyMMdd-HHmmss')
+$logDir = Join-Path $runDir 'logs'
+$exportDir = Join-Path $runDir 'export'
+$projectsDir = Join-Path $runDir 'projects'
+$logDir, $exportDir, $projectsDir | ForEach-Object { $null = New-Item -ItemType Directory -Path $_ -Force }
+$runDir = (Resolve-Path -LiteralPath $runDir).ProviderPath
+$logDir = Join-Path $runDir 'logs'
+$exportDir = Join-Path $runDir 'export'
+$projectsDir = Join-Path $runDir 'projects'
+
+$utf8 = New-Object System.Text.UTF8Encoding($false)
+$steps = New-Object System.Collections.Generic.List[object]
+
+function Add-StepResult {
+    param([string]$Name, [string]$Status, $ExitCode, [double]$Seconds, [string]$Log)
+    $number = $steps.Count + 1
+    $steps.Add([pscustomobject]@{
+        Step = $number; Name = $Name; Status = $Status; ExitCode = $ExitCode
+        Seconds = [math]::Round($Seconds, 1); Log = $Log
+    })
+    $color = switch ($Status) { 'PASS' { 'Green' } 'FAIL' { 'Red' } default { 'Yellow' } }
+    Write-Host ("[{0}] {1:00} {2} (exit {3}, {4:N1} s)" -f $Status, $number, $Name, $ExitCode, $Seconds) -ForegroundColor $color
 }
 
-# Prepare version-matched manifest copy (supports V17, V18, V19, V20)
-$manifestPath = ".\examples\multi-plc-hmi-manifest.json"
-if ($TiaVersion -ne 17) {
-    $manifestCopy = Join-Path $work "multi-plc-hmi-v$TiaVersion.json"
-    $mObj = Get-Content $manifestPath -Raw | ConvertFrom-Json
-    $mObj.tia.majorVersion = $TiaVersion
-    $mObj.plcs[0].sources[0].file = (Resolve-Path ".\examples\lad-v07-extended.lad.json").Path
-    $mObj | ConvertTo-Json -Depth 16 | Set-Content -Path $manifestCopy -Encoding UTF8
-    $manifestPath = $manifestCopy
+function Skip-Step {
+    param([string]$Name)
+    Add-StepResult -Name $Name -Status 'SKIP' -ExitCode $null -Seconds 0 -Log $null
 }
 
-Invoke-Step "3/9 Offline Plan & LAD Compile" {
-    & $ExePath plan $manifestPath
-    & $ExePath compile-lad ".\examples\lad-v07-extended.lad.json" -o (Join-Path $work "FB_ExtendedLadDemo.xml") --tia $TiaVersion
+# Runs tiagen.exe once, logs it and returns Passed plus the parsed JSON result (if any).
+function Invoke-TiaGen {
+    param([string]$Name, [string[]]$Arguments)
+
+    Write-Host "... $Name" -ForegroundColor Cyan
+    $logName = '{0:00}-{1}.log' -f ($steps.Count + 1), ($Name -replace '[^A-Za-z0-9]+', '-').Trim('-').ToLowerInvariant()
+    $stdout = New-Object System.Collections.Generic.List[string]
+    $stderr = New-Object System.Collections.Generic.List[string]
+    $watch = [System.Diagnostics.Stopwatch]::StartNew()
+
+    # Windows PowerShell turns redirected native stderr into a terminating error under 'Stop'.
+    $ErrorActionPreference = 'Continue'
+    & $ExePath @Arguments 2>&1 | ForEach-Object {
+        if ($_ -is [System.Management.Automation.ErrorRecord]) { $stderr.Add("$_") } else { $stdout.Add("$_") }
+    }
+    $exitCode = $LASTEXITCODE
+    $ErrorActionPreference = 'Stop'
+    $watch.Stop()
+
+    $text = $stdout -join [Environment]::NewLine
+    $log = @("> tiagen $($Arguments -join ' ')", "exit code: $exitCode", '', $text)
+    if ($stderr.Count -gt 0) { $log += @('', '--- stderr ---') + $stderr.ToArray() }
+    [System.IO.File]::WriteAllText((Join-Path $logDir $logName), ($log -join [Environment]::NewLine), $utf8)
+
+    $json = $null
+    if ($Arguments -contains '--json') {
+        try { $json = $text | ConvertFrom-Json } catch { Write-Host "    Output is not valid JSON: $logName" -ForegroundColor Yellow }
+    }
+
+    $passed = $exitCode -eq 0
+    $status = if ($passed) { 'PASS' } else { 'FAIL' }
+    Add-StepResult -Name $Name -Status $status -ExitCode $exitCode -Seconds $watch.Elapsed.TotalSeconds -Log $logName
+    if (-not $passed -and $json) {
+        @($json.Diagnostics) | Where-Object { $_ } | Select-Object -First 5 |
+            ForEach-Object { Write-Host "    $($_.Code): $($_.Message)" -ForegroundColor Red }
+        if ($json.Compiler) {
+            @($json.Compiler.Messages) | Where-Object { $_ -and $_.State -eq 'Error' -and $_.Description } | Select-Object -First 5 |
+                ForEach-Object { Write-Host "    $($_.Path): $($_.Description)" -ForegroundColor Red }
+        }
+    }
+    [pscustomobject]@{ Passed = $passed; Json = $json }
 }
 
-Invoke-Step "4/9 Build Multi-PLC + HMI Demo" {
-    & $ExePath build $manifestPath --tia $TiaVersion
+function Read-Json {
+    param([string]$Path)
+    Get-Content -LiteralPath $Path -Raw -Encoding UTF8 | ConvertFrom-Json
 }
 
-$proj = "D:\TiaBuilds\MultiPlcHmiDemo\MultiPlcHmiDemo\MultiPlcHmiDemo.ap$TiaVersion"
-
-Invoke-Step "5/9 Topology Tree" {
-    & $ExePath topology $proj --depth tree
+# Saves a manifest variant next to the original, so relative source paths stay valid.
+function Save-Manifest {
+    param($Manifest, [string]$Path, [string]$ProjectName)
+    $Manifest.tia.majorVersion = $TiaVersion
+    $Manifest.project.name = $ProjectName
+    $Manifest.project.targetDirectory = $projectsDir
+    [System.IO.File]::WriteAllText($Path, ($Manifest | ConvertTo-Json -Depth 32), $utf8)
+    $Path
 }
 
-$beforeDir = Join-Path $work "before"
-$afterDir  = Join-Path $work "after"
-
-Invoke-Step "6/9 Export BEFORE Patch" {
-    & $ExePath export $proj -o $beforeDir --device PLC_Master --plc-tags --program-blocks --format ai
+# A build that ends with TIA compiler errors (exit code 2) still saves the project.
+function Get-ProjectPath {
+    param($Result)
+    if ($Result.Json -and $Result.Json.Data -and $Result.Json.Data.projectPath -and
+        (Test-Path -LiteralPath $Result.Json.Data.projectPath)) {
+        return $Result.Json.Data.projectPath
+    }
+    $null
 }
 
-Invoke-Step "7/9 Apply Dry-Run + Live Patch (with .zap backup)" {
-    & $ExePath apply $proj --patch ".\examples\apply-patch-example.json" --dry-run
-    & $ExePath apply $proj --patch ".\examples\apply-patch-example.json" --timeout 300
+function Write-MaskedPackage {
+    $maskedDir = Join-Path $runDir 'package'
+    $pairs = @()
+    foreach ($entry in @(@($runDir, '<run>'), @($repoRoot, '<repo>'), @($env:USERPROFILE, '<profile>'))) {
+        if ($entry[0]) {
+            $pairs += , @([regex]::Escape($entry[0]), $entry[1])
+            $pairs += , @([regex]::Escape($entry[0].Replace('\', '\\')), $entry[1])
+        }
+    }
+    foreach ($entry in @(@($env:COMPUTERNAME, '<computer>'), @($env:USERDOMAIN, '<domain>'), @($env:USERNAME, '<user>'))) {
+        if ($entry[0]) { $pairs += , @(('(?<![A-Za-z0-9_])' + [regex]::Escape($entry[0]) + '(?![A-Za-z0-9_])'), $entry[1]) }
+    }
+
+    $textFiles = Get-ChildItem -LiteralPath $logDir, $exportDir -Recurse -File |
+        Where-Object { '.log', '.json', '.xml', '.md', '.txt', '.scl', '.udt', '.db' -contains $_.Extension }
+    foreach ($file in @($textFiles) + (Get-Item -LiteralPath (Join-Path $runDir 'summary.json'))) {
+        $content = [System.IO.File]::ReadAllText($file.FullName)
+        foreach ($pair in $pairs) {
+            $content = [regex]::Replace($content, $pair[0], $pair[1], [System.Text.RegularExpressions.RegexOptions]::IgnoreCase)
+        }
+        $target = Join-Path $maskedDir $file.FullName.Substring($runDir.Length + 1)
+        $null = New-Item -ItemType Directory -Path (Split-Path -Parent $target) -Force
+        [System.IO.File]::WriteAllText($target, $content, $utf8)
+    }
+    $zip = Join-Path $runDir "tiagen-$expectedVersion-smoke-v$TiaVersion.zip"
+    Compress-Archive -Path (Join-Path $maskedDir '*') -DestinationPath $zip -Force
+    $zip
 }
 
-Invoke-Step "8/9 Export AFTER Patch" {
-    & $ExePath export $proj -o $afterDir --device PLC_Master --plc-tags --program-blocks --format ai
+$previousEncoding = [Console]::OutputEncoding
+try {
+    [Console]::OutputEncoding = $utf8
+    Write-Host "TiaGen $expectedVersion, TIA Portal V$TiaVersion, results: $runDir"
+
+    # The examples are copied because the variants below change the manifests.
+    $examples = Join-Path $runDir 'examples'
+    Copy-Item -LiteralPath (Join-Path $repoRoot 'examples') -Destination $examples -Recurse
+    $tia = "$TiaVersion"
+
+    # --- Offline steps ---------------------------------------------------------------------
+    $null = Invoke-TiaGen 'Schemas' @('schema', '--kind', 'all', '-o', (Join-Path $exportDir 'schemas'))
+    $null = Invoke-TiaGen 'Compile extended LAD' @('compile-lad', (Join-Path $examples 'lad-v07-extended.lad.json'),
+        '-o', (Join-Path $exportDir 'lad\FB_ExtendedLadDemo.xml'), '--tia', $tia, '--json')
+
+    $baseManifest = Save-Manifest -Manifest (Read-Json (Join-Path $examples 'multi-plc-hmi-manifest.json')) `
+        -Path (Join-Path $examples 'smoke-base.json') -ProjectName 'SmokeBase'
+    $null = Invoke-TiaGen 'Plan base' @('plan', $baseManifest, '-o', (Join-Path $exportDir 'plan-base'), '--json')
+
+    # Three variants of one example: each adds one group of features. The build is a single
+    # transaction, so a failing group would otherwise hide the result of the others.
+    $zoneDir = Join-Path $examples 'demo-heating-zone'
+    $variants = @()
+    foreach ($variant in 'plc', 'pid', 'full') {
+        $manifest = Read-Json (Join-Path $zoneDir 'manifest.json')
+        if ($variant -ne 'full') {
+            $manifest.hardware.devices = @($manifest.hardware.devices | Where-Object { $_.name -eq 'PLC_Zone' })
+            $manifest.hmis = @()
+        }
+        if ($variant -eq 'plc') {
+            $manifest.plcs[0].technologyObjects = @()
+            $manifest.plcs[0].sources = @($manifest.plcs[0].sources | Where-Object { $_.file -notlike '*OB30_*' })
+        }
+        $path = Save-Manifest -Manifest $manifest -Path (Join-Path $zoneDir "smoke-$variant.json") -ProjectName "SmokeZone_$variant"
+        $variants += [pscustomobject]@{ Name = $variant; Path = $path }
+        $null = Invoke-TiaGen "Plan zone $variant" @('plan', $path, '-o', (Join-Path $exportDir "plan-zone-$variant"), '--json')
+    }
+
+    # --- Live steps ------------------------------------------------------------------------
+    if (-not $OfflineOnly) {
+        $doctor = Invoke-TiaGen 'Doctor' @('doctor', '--tia', $tia, '--json')
+        $live = $doctor.Passed -or $IgnoreDoctor
+
+        $project = $null
+        if ($live) { $project = Get-ProjectPath (Invoke-TiaGen 'Build base' @('build', $baseManifest, '--tia', $tia, '--json')) }
+        else { Skip-Step 'Build base' }
+
+        $before = Join-Path $exportDir 'base-before'
+        $after = Join-Path $exportDir 'base-after'
+        $patch = Join-Path $examples 'apply-patch-example.json'
+        $scope = @('--device', 'PLC_Master', '--plc-tags', '--program-blocks', '--format', 'ai', '--json')
+        $baseSteps = @(
+            @('Topology', @('topology', $project, '--depth', 'tree', '--json')),
+            @('Export before patch', (@('export', $project, '-o', $before) + $scope)),
+            @('Apply dry run', @('apply', $project, '--patch', $patch, '--dry-run', '--json')),
+            @('Apply patch', @('apply', $project, '--patch', $patch, '--timeout', '600', '--json')),
+            @('Export after patch', (@('export', $project, '-o', $after) + $scope)),
+            @('Diff', @('diff', $before, $after, '-o', (Join-Path $exportDir 'base-diff.md'), '--json'))
+        )
+        foreach ($step in $baseSteps) {
+            if ($project) { $null = Invoke-TiaGen $step[0] $step[1] } else { Skip-Step $step[0] }
+        }
+
+        foreach ($variant in $variants) {
+            $zone = $null
+            if ($live) { $zone = Get-ProjectPath (Invoke-TiaGen "Build zone $($variant.Name)" @('build', $variant.Path, '--tia', $tia, '--json')) }
+            else { Skip-Step "Build zone $($variant.Name)" }
+
+            if ($zone) {
+                $null = Invoke-TiaGen "Export zone $($variant.Name)" @('export', $zone, '-o', (Join-Path $exportDir "zone-$($variant.Name)"),
+                    '--all', '--hmi-all', '--format', 'both', '--json')
+            }
+            else { Skip-Step "Export zone $($variant.Name)" }
+        }
+    }
+}
+finally {
+    [Console]::OutputEncoding = $previousEncoding
 }
 
-Invoke-Step "9/9 Offline Semantic Diff" {
-    $md = Join-Path $work "diff-report.md"
-    & $ExePath diff $beforeDir $afterDir -o $md
-    Get-Content $md
+$failed = @($steps | Where-Object { $_.Status -ne 'PASS' })
+$summary = [pscustomobject]@{
+    ToolVersion = $expectedVersion
+    TiaVersion  = $TiaVersion
+    OfflineOnly = [bool]$OfflineOnly
+    ExeSha256   = (Get-FileHash -LiteralPath $ExePath -Algorithm SHA256).Hash
+    PowerShell  = "$($PSVersionTable.PSVersion)"
+    Windows     = "$([Environment]::OSVersion.Version)"
+    Passed      = $steps.Count - $failed.Count
+    Total       = $steps.Count
+    Steps       = $steps.ToArray()
 }
+[System.IO.File]::WriteAllText((Join-Path $runDir 'summary.json'), ($summary | ConvertTo-Json -Depth 5), $utf8)
+$package = Write-MaskedPackage
 
-Write-Host "`n[E2E SMOKE PASSED] All 9 stages succeeded on TIA Portal V$TiaVersion." -ForegroundColor Green
+$steps | Format-Table Step, Status, ExitCode, Seconds, Name, Log -AutoSize | Out-String -Width 160 | Write-Host
+Write-Host "Projects: $projectsDir"
+Write-Host "Package:  $package"
+if ($failed.Count -gt 0) {
+    Write-Host "RESULT: $($failed.Count) of $($steps.Count) steps did not pass." -ForegroundColor Red
+    exit 1
+}
+Write-Host "RESULT: all $($steps.Count) steps passed." -ForegroundColor Green
+exit 0

@@ -1,0 +1,21 @@
+DATA_BLOCK "DB_Plant"
+{ S7_Optimized_Access := 'TRUE' }
+VERSION : 0.1
+NON_RETAIN
+   VAR
+      Initialized : Bool;
+      HeatRequest : Bool;
+      OverTemp : Bool;
+      CurrentStep : Int;
+      TempA : Real;
+      TempB : Real;
+      TempMax : Real;
+      ActiveSP : Real;
+      ValveOut : Real;
+      Steps : Array[0..3] of "UDT_RecipeStep";
+   END_VAR
+BEGIN
+   Steps[1].TempSP := 55.0;
+   Steps[2].TempSP := 70.0;
+   Steps[3].TempSP := 45.0;
+END_DATA_BLOCK

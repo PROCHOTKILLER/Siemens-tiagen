@@ -33,6 +33,7 @@ namespace TiaGen.Core.Lad
             "ton", "tof", "tp", "tonr",
             "ctu", "ctd", "ctud",
             "add", "sub", "mul", "div", "mod",
+            "max", "min", "limit",
             "convert", "norm_x", "scale_x",
             "call"
         };
@@ -82,6 +83,13 @@ namespace TiaGen.Core.Lad
                 AddError(issues, "LAD_BLOCK_NUMBER",
                     "Explicit positive 'number' is required when autoNumber is false.",
                     $"{sourcePath}.number");
+            }
+
+            if (spec.CyclicTimeUs.HasValue && spec.CyclicTimeUs.Value <= 0)
+            {
+                AddError(issues, "LAD_CYCLIC_TIME",
+                    "cyclicTimeUs must be a positive integer (microseconds).",
+                    $"{sourcePath}.cyclicTimeUs");
             }
 
             ValidateInterface(spec, issues, sourcePath);
@@ -256,7 +264,7 @@ namespace TiaGen.Core.Lad
             if (node == null || string.IsNullOrWhiteSpace(node.Op) || !AllowedOutputOps.Contains(node.Op))
             {
                 AddError(issues, "LAD_OUTPUT_OP",
-                    $"Invalid output op '{node?.Op}'. Allowed: coil, ncoil, set, reset, sr, rs, move, ton, tof, tp, tonr, ctu, ctd, ctud, add, sub, mul, div, mod, convert, norm_x, scale_x, call.",
+                    $"Invalid output op '{node?.Op}'. Allowed: coil, ncoil, set, reset, sr, rs, move, ton, tof, tp, tonr, ctu, ctd, ctud, add, sub, mul, div, mod, max, min, limit, convert, norm_x, scale_x, call.",
                     path);
                 return;
             }
@@ -308,6 +316,8 @@ namespace TiaGen.Core.Lad
                     break;
                 case "add":
                 case "mul":
+                case "max":
+                case "min":
                 {
                     bool hasList = node.Inputs != null && node.Inputs.Count >= 2;
                     bool hasPair = !string.IsNullOrWhiteSpace(node.In1) && !string.IsNullOrWhiteSpace(node.In2);
@@ -324,6 +334,12 @@ namespace TiaGen.Core.Lad
                         AddError(issues, "LAD_MATH_ARGS", $"Math instruction '{op}' requires both 'in1' and 'in2'.", path);
                     if (string.IsNullOrWhiteSpace(node.Out) && string.IsNullOrWhiteSpace(node.To))
                         AddError(issues, "LAD_MATH_OUT", $"Math instruction '{op}' requires 'out'.", path);
+                    break;
+                case "limit":
+                    if (string.IsNullOrWhiteSpace(node.Min) || string.IsNullOrWhiteSpace(node.Value) || string.IsNullOrWhiteSpace(node.Max))
+                        AddError(issues, "LAD_LIMIT_ARGS", "LIMIT requires 'min', 'value', and 'max'.", path);
+                    if (string.IsNullOrWhiteSpace(node.Out) && string.IsNullOrWhiteSpace(node.To))
+                        AddError(issues, "LAD_LIMIT_OUT", "LIMIT requires 'out'.", path);
                     break;
                 case "convert":
                 {
@@ -347,15 +363,16 @@ namespace TiaGen.Core.Lad
                         AddError(issues, "LAD_CALL_BLOCK", "Call output requires 'block' name.", path);
 
                     string bType = string.IsNullOrWhiteSpace(node.BlockType) ? "FB" : node.BlockType;
-                    if (!string.Equals(bType, "FB", StringComparison.OrdinalIgnoreCase) &&
-                        !string.Equals(bType, "FC", StringComparison.OrdinalIgnoreCase))
+                    bool isFb = string.Equals(bType, "FB", StringComparison.OrdinalIgnoreCase);
+                    bool isFc = string.Equals(bType, "FC", StringComparison.OrdinalIgnoreCase);
+                    bool isSysFb = string.Equals(bType, "SystemFB", StringComparison.OrdinalIgnoreCase);
+                    if (!isFb && !isFc && !isSysFb)
                     {
-                        AddError(issues, "LAD_CALL_TYPE", $"Call blockType must be 'FB' or 'FC' (got '{bType}').", path);
+                        AddError(issues, "LAD_CALL_TYPE", $"Call blockType must be 'FB', 'FC', or 'SystemFB' (got '{bType}').", path);
                     }
-                    else if (string.Equals(bType, "FB", StringComparison.OrdinalIgnoreCase) &&
-                             string.IsNullOrWhiteSpace(node.Instance))
+                    else if ((isFb || isSysFb) && string.IsNullOrWhiteSpace(node.Instance))
                     {
-                        AddError(issues, "LAD_CALL_INST", $"FB call to '{node.Block}' requires 'instance' (Instance DB or #MultiInstance).", path);
+                        AddError(issues, "LAD_CALL_INST", $"FB/SystemFB call to '{node.Block}' requires 'instance' (Instance DB or #MultiInstance).", path);
                     }
 
                     foreach (var p in node.Parameters ?? new List<LadCallParamSpec>())

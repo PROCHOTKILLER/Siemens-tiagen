@@ -108,13 +108,22 @@ namespace TiaGen.Openness.Executors
                 }
             }
 
-            // 6. Declarative HMI Screens
-            if (hmiPlan.Options.Screens != null && hmiPlan.Options.Screens.Count > 0)
+            // 6. Declarative HMI Templates (imported BEFORE Screens so Template links resolve cleanly)
+            if (hmiPlan.Options.Templates != null && hmiPlan.Options.Templates.Count > 0 && !isUnified)
             {
-                if (!isUnified)
-                {
-                    ApplyComfortScreens(hmiSoftware, hmiPlan.Options.Screens, rootPlan);
-                }
+                ApplyComfortScreenCollection(hmiSoftware, hmiPlan.Options.Templates, "Template", rootPlan);
+            }
+
+            // 7. Declarative HMI Popups (imported BEFORE Screens so ShowPopupScreen links resolve cleanly)
+            if (hmiPlan.Options.Popups != null && hmiPlan.Options.Popups.Count > 0 && !isUnified)
+            {
+                ApplyComfortScreenCollection(hmiSoftware, hmiPlan.Options.Popups, "Popup", rootPlan);
+            }
+
+            // 8. Declarative HMI Screens
+            if (hmiPlan.Options.Screens != null && hmiPlan.Options.Screens.Count > 0 && !isUnified)
+            {
+                ApplyComfortScreenCollection(hmiSoftware, hmiPlan.Options.Screens, "Screen", rootPlan);
             }
         }
 
@@ -242,26 +251,37 @@ namespace TiaGen.Openness.Executors
             }
         }
 
-        private static void ApplyComfortScreens(object hmi, List<HmiScreenSpec> screens, ExecutionPlan rootPlan)
+        private static void ApplyComfortScreenCollection(
+            object hmi,
+            List<HmiScreenSpec> items,
+            string kind,
+            ExecutionPlan rootPlan)
         {
             var langs = rootPlan?.Manifest?.Project?.Languages?.Active;
             int tiaVer = rootPlan?.TiaMajorVersion ?? 17;
-            string tempDir = Path.Combine(Path.GetTempPath(), "tiagen-hmi-scr-" + Guid.NewGuid().ToString("N"));
+            string tempDir = Path.Combine(Path.GetTempPath(), $"tiagen-hmi-{kind.ToLowerInvariant()}-" + Guid.NewGuid().ToString("N"));
             Directory.CreateDirectory(tempDir);
 
             try
             {
-                foreach (var scr in screens)
+                foreach (var scr in items)
                 {
-                    object screensComp = ResolveCompositionForKind(hmi, "Screen", scr.TargetFolder, isUnified: false)
-                        ?? throw new NotSupportedException("HmiTarget does not expose ScreenFolder.Screens.");
+                    object comp = ResolveCompositionForKind(hmi, kind, scr.TargetFolder, isUnified: false)
+                        ?? throw new NotSupportedException($"HmiTarget does not expose collection for '{kind}'.");
 
-                    string xml = HmiXmlGenerator.GenerateScreenXml(scr, tiaVer, langs);
-                    string safe = string.Concat((scr.Name ?? "Screen").Select(c => Path.GetInvalidFileNameChars().Contains(c) ? '_' : c));
+                    string xml;
+                    if (string.Equals(kind, "Template", StringComparison.OrdinalIgnoreCase))
+                        xml = HmiXmlGenerator.GenerateTemplateXml(scr, tiaVer, langs);
+                    else if (string.Equals(kind, "Popup", StringComparison.OrdinalIgnoreCase))
+                        xml = HmiXmlGenerator.GeneratePopupXml(scr, tiaVer, langs);
+                    else
+                        xml = HmiXmlGenerator.GenerateScreenXml(scr, tiaVer, langs);
+
+                    string safe = string.Concat((scr.Name ?? kind).Select(c => Path.GetInvalidFileNameChars().Contains(c) ? '_' : c));
                     string xmlFile = Path.Combine(tempDir, safe + ".xml");
                     File.WriteAllText(xmlFile, xml, new UTF8Encoding(false));
 
-                    InvokeImportXml(screensComp, xmlFile);
+                    InvokeImportXml(comp, xmlFile);
                 }
             }
             finally

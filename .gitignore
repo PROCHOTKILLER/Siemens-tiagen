@@ -4,6 +4,17 @@ obj/
 .tiagen/
 *.user
 *.suo
-*.ap17
-*.zap17
+*.ap1[7-9]
+*.ap2[0-9]
+*.zap1[7-9]
+*.zap2[0-9]
+*.al1[7-9]
+*.al2[0-9]
 TestResults/
+publish/
+
+# Real plant / customer projects stay local (public repository)
+projects/
+
+# Proprietary Siemens assemblies must never enter Git
+Siemens.*.dll

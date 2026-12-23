@@ -523,7 +523,7 @@ namespace TiaGen.Core.Tests
                 <Access Scope=""LiteralConstant"" UId=""22""><Constant><ConstantType>Int</ConstantType><ConstantValue>60</ConstantValue></Constant></Access>
                 <Access Scope=""GlobalVariable"" UId=""23""><Symbol><Component Name=""DB1"" /><Component Name=""Sec"" /></Symbol></Access>
                 <Access Scope=""LocalVariable"" UId=""24""><Symbol><Component Name=""Alarm_pomp"" SliceAccessModifier=""x0"" /></Symbol></Access>
-                <Access Scope=""GlobalConstant"" UId=""25""><Constant Name=""Suszarnia_10_VFD1~PROFINET_interface~Standard_telegram_1"" /></Access>
+                <Access Scope=""GlobalConstant"" UId=""25""><Constant Name=""Line1_VFD1~PROFINET_interface~Standard_telegram_1"" /></Access>
                 <Part Name=""Contact"" UId=""30"" />
                 <Part Name=""CTU"" Version=""1.0"" UId=""31"">
                   <Instance Scope=""GlobalVariable"" UId=""32""><Component Name=""Licznik_sekund"" /></Instance>
@@ -555,7 +555,7 @@ namespace TiaGen.Core.Tests
             var rungs = summary.Networks[0].Rungs;
 
             Assert.Contains(rungs, r => r.Contains("CTU(Licznik_sekund, PV:=60, CV=>DB1.Sec).Q") && r.Contains("COIL(#Alarm_pomp.%X0)"));
-            Assert.Contains(rungs, r => r.Contains("SinaSpeed(SinaSpeed_DB_13)(HWIDSTW:=Suszarnia_10_VFD1~PROFINET_interface~Standard_telegram_1)"));
+            Assert.Contains(rungs, r => r.Contains("SinaSpeed(SinaSpeed_DB_13)(HWIDSTW:=Line1_VFD1~PROFINET_interface~Standard_telegram_1)"));
         }
 
         [Fact]
@@ -1607,7 +1607,7 @@ namespace TiaGen.Core.Tests
             string initResp = server.HandleJsonRpcMessage("{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\",\"params\":{}}");
             Assert.Contains("\"protocolVersion\":\"2024-11-05\"", initResp);
             Assert.Contains("\"name\":\"tiagen\"", initResp);
-            Assert.Contains("\"version\":\"1.0.0\"", initResp);
+            Assert.Contains("\"version\":\"1.1.0\"", initResp);
 
             Assert.Null(server.HandleJsonRpcMessage("{\"jsonrpc\":\"2.0\",\"method\":\"notifications/initialized\"}"));
 
@@ -1623,7 +1623,7 @@ namespace TiaGen.Core.Tests
 
             string callResp = server.HandleJsonRpcMessage("{\"jsonrpc\":\"2.0\",\"id\":4,\"method\":\"tools/call\",\"params\":{\"name\":\"tiagen_capabilities\",\"arguments\":{}}}");
             Assert.Contains("\"isError\":false", callResp);
-            Assert.Contains("1.0.0", callResp);
+            Assert.Contains("1.1.0", callResp);
 
             string unknownResp = server.HandleJsonRpcMessage("{\"jsonrpc\":\"2.0\",\"id\":5,\"method\":\"tools/call\",\"params\":{\"name\":\"tiagen_bogus\",\"arguments\":{}}}");
             Assert.Contains("-32601", unknownResp);
@@ -1873,6 +1873,464 @@ namespace TiaGen.Core.Tests
             PlanOutcome bad21 = planner.CreatePlan(v21, Environment.CurrentDirectory);
             Assert.True(bad21.HasErrors);
             Assert.Contains(bad21.Diagnostics, d => d.Code == "PLAN_TIA_VERSION" && d.Message.Contains("V21"));
+        }
+
+
+        [Fact]
+        public void Planner_Allows_SignalBoard_On_Cpu_Slot_Same_Number_As_Rack_Slot()
+        {
+            var manifest = new ProjectManifest
+            {
+                Tia = new TiaOptions { MajorVersion = 17 },
+                Project = new ProjectOptions { Name = "S71200SignalBoardDemo", TargetDirectory = "out" },
+                Hardware = new HardwareOptions
+                {
+                    Devices = new List<DeviceSpec>
+                    {
+                        new DeviceSpec
+                        {
+                            Name = "PLC_1215",
+                            TypeIdentifier = "OrderNumber:6ES7 215-1AG40-0XB0/V4.5",
+                            Modules = new List<ModuleSpec>
+                            {
+                                new ModuleSpec { Parent = "Rack", Slot = 3, Name = "DI8_DQ8", TypeIdentifier = "OrderNumber:6ES7 223-1BH32-0XB0/V2.0", StartAddressIn = 12, ByteLengthIn = 1, StartAddressOut = 12, ByteLengthOut = 1 },
+                                new ModuleSpec { Parent = "Cpu", Slot = 3, Name = "SB_AQ1", TypeIdentifier = "OrderNumber:6ES7 232-4HA30-0XB0/V1.0", StartAddressOut = 80, ByteLengthOut = 2 }
+                            }
+                        }
+                    }
+                }
+            };
+
+            PlanOutcome outcome = new ProjectPlanner().CreatePlan(manifest, Environment.CurrentDirectory);
+            Assert.False(outcome.HasErrors);
+        }
+
+
+        [Fact]
+        public void HmiXmlGenerator_Generates_Interactive_Button_IoField_SymbolicIoField_And_Switch()
+        {
+            var screen = new HmiScreenSpec
+            {
+                Name = "01_Main_Overview",
+                Number = 1,
+                Template = "Template_Main",
+                Width = 1280,
+                Height = 800,
+                BackColor = "240, 242, 245",
+                Items = new List<HmiScreenItemSpec>
+                {
+                    new HmiScreenItemSpec
+                    {
+                        Kind = "Button",
+                        Name = "Btn_Start",
+                        Left = 40, Top = 60, Width = 180, Height = 50,
+                        BackColor = "46, 125, 50", ForeColor = "255, 255, 255",
+                        Text = new Dictionary<string, string> { ["en-US"] = "START", ["pl-PL"] = "START" },
+                        Appearance = new HmiAppearanceAnimationSpec
+                        {
+                            Tag = "Plant_Running",
+                            Ranges = new List<HmiAppearanceRangeSpec>
+                            {
+                                new HmiAppearanceRangeSpec { From = 1, To = 1, BackColor = "0, 200, 0", ForeColor = "255, 255, 255" }
+                            }
+                        },
+                        Events = new List<HmiEventSpec>
+                        {
+                            new HmiEventSpec
+                            {
+                                Event = "Click",
+                                Actions = new List<HmiActionSpec>
+                                {
+                                    new HmiActionSpec { Function = "SetBit", Target = "Cmd_Start" },
+                                    new HmiActionSpec { Function = "ActivateScreen", Target = "02_Sections" }
+                                }
+                            }
+                        }
+                    },
+                    new HmiScreenItemSpec
+                    {
+                        Kind = "IOField",
+                        Name = "IO_TempChamber",
+                        Left = 260, Top = 60, Width = 120, Height = 36,
+                        Tag = "Chamber_Temp",
+                        Mode = "Output",
+                        FormatPattern = "s999.9",
+                        Unit = "°C"
+                    },
+                    new HmiScreenItemSpec
+                    {
+                        Kind = "SymbolicIOField",
+                        Name = "Sym_StepEndCond",
+                        Left = 420, Top = 60, Width = 280, Height = 40,
+                        Tag = "Step_EndCondition",
+                        TextList = "Warunek konca kroku",
+                        Mode = "InOutput"
+                    },
+                    new HmiScreenItemSpec
+                    {
+                        Kind = "Switch",
+                        Name = "Sw_HeaterEnable",
+                        Left = 40, Top = 140, Width = 180, Height = 40,
+                        Tag = "Heater_Enable",
+                        Text = new Dictionary<string, string> { ["pl-PL"] = "WYŁ" },
+                        TextOn = new Dictionary<string, string> { ["pl-PL"] = "ZAŁ" }
+                    }
+                }
+            };
+
+            string xml = HmiXmlGenerator.GenerateScreenXml(screen, 17, new[] { "en-US", "pl-PL" });
+
+            Assert.Contains("<Hmi.Screen.Screen ", xml);
+            Assert.Contains("<Template TargetID=\"@OpenLink\">", xml);
+            Assert.Contains("<Name>Template_Main</Name>", xml);
+            Assert.Contains("<Hmi.Screen.Button ", xml);
+            Assert.Contains("<Name>SetBit</Name>", xml);
+            Assert.Contains("<Name>ActivateScreen</Name>", xml);
+            Assert.Contains("<Hmi.Dynamic.RangeAppearanceAnimation ", xml);
+            Assert.Contains("<Hmi.Screen.IOField ", xml);
+            Assert.Contains("<Unit>°C</Unit>", xml);
+            Assert.Contains("<Name>Chamber_Temp</Name>", xml);
+            Assert.Contains("<Hmi.Screen.SymbolicIOField ", xml);
+            Assert.Contains("<Name>Warunek konca kroku</Name>", xml);
+            Assert.Contains("<Hmi.Screen.Switch ", xml);
+            Assert.Contains("<Name>SwitchOn</Name>", xml);
+            Assert.Contains("<Name>SwitchOff</Name>", xml);
+            Assert.Contains("<Name>ResetBit</Name>", xml);
+        }
+
+        [Fact]
+        public void HmiXmlGenerator_Generates_ScreenPopup_With_ClosePopup_Self_And_Template()
+        {
+            var popup = new HmiScreenSpec
+            {
+                Name = "Popup_SectionCtrl",
+                Width = 420,
+                Height = 360,
+                Items = new List<HmiScreenItemSpec>
+                {
+                    new HmiScreenItemSpec
+                    {
+                        Kind = "Button",
+                        Name = "Btn_Close",
+                        Left = 360, Top = 8, Width = 48, Height = 36,
+                        Text = new Dictionary<string, string> { ["en-US"] = "X" },
+                        Events = new List<HmiEventSpec>
+                        {
+                            new HmiEventSpec
+                            {
+                                Event = "Click",
+                                Actions = new List<HmiActionSpec>
+                                {
+                                    new HmiActionSpec { Function = "ClosePopup" }
+                                }
+                            }
+                        }
+                    },
+                    new HmiScreenItemSpec
+                    {
+                        Kind = "Button",
+                        Name = "Btn_StepInc",
+                        Left = 20, Top = 80, Width = 120, Height = 40,
+                        Text = new Dictionary<string, string> { ["en-US"] = "+1" },
+                        Events = new List<HmiEventSpec>
+                        {
+                            new HmiEventSpec
+                            {
+                                Event = "Click",
+                                Actions = new List<HmiActionSpec>
+                                {
+                                    new HmiActionSpec { Function = "IncreaseTag", Target = "Edit_StepNo", Value = "1" }
+                                }
+                            }
+                        }
+                    }
+                }
+            };
+
+            string popXml = HmiXmlGenerator.GeneratePopupXml(popup, 17, new[] { "en-US", "pl-PL" });
+            Assert.Contains("<Hmi.Screen.ScreenPopup ", popXml);
+            Assert.Contains("<ScrollbarBackgroundColor>", popXml);
+            Assert.Contains("<Name>ShowPopupScreen</Name>", popXml);
+            Assert.Contains("<Value TargetID=\"#0\" />", popXml);
+            Assert.Contains("<Value Type=\"System.Int32\">0</Value>", popXml);
+            Assert.Contains("<Name>IncreaseTag</Name>", popXml);
+
+            var tpl = new HmiScreenSpec
+            {
+                Name = "Template_Main",
+                Width = 1280,
+                Height = 800,
+                Items = new List<HmiScreenItemSpec>
+                {
+                    new HmiScreenItemSpec { Kind = "Rectangle", Name = "TopBar", Left = 0, Top = 0, Width = 1280, Height = 56, BackColor = "30, 41, 59" }
+                }
+            };
+
+            string tplXml = HmiXmlGenerator.GenerateTemplateXml(tpl, 17, new[] { "en-US", "pl-PL" });
+            Assert.Contains("<Hmi.Screen.ScreenTemplate ", tplXml);
+            Assert.Contains("<Name>Template_Main</Name>", tplXml);
+            Assert.DoesNotContain("<Number>", tplXml);
+        }
+
+        [Fact]
+        public void Planner_Validates_Hmi_Templates_Popups_And_Item_Errors()
+        {
+            var manifest = new ProjectManifest
+            {
+                Tia = new TiaOptions { MajorVersion = 17 },
+                Project = new ProjectOptions { Name = "HmiValidationDemo", TargetDirectory = "out" },
+                Hardware = new HardwareOptions
+                {
+                    Devices = new List<DeviceSpec>
+                    {
+                        new DeviceSpec { Name = "HMI_1", TypeIdentifier = "OrderNumber:6AV2 124-0QC02-0AX1/17.0.0.0" }
+                    }
+                },
+                Hmis = new List<HmiOptions>
+                {
+                    new HmiOptions
+                    {
+                        TargetDevice = "HMI_1",
+                        Templates = new List<HmiScreenSpec>
+                        {
+                            new HmiScreenSpec { Name = "Tpl_Main", Width = 1280, Height = 800 }
+                        },
+                        Popups = new List<HmiScreenSpec>
+                        {
+                            new HmiScreenSpec
+                            {
+                                Name = "Pop_Bad",
+                                Width = 400,
+                                Height = 300,
+                                Items = new List<HmiScreenItemSpec>
+                                {
+                                    new HmiScreenItemSpec { Kind = "UnknownWidget" },
+                                    new HmiScreenItemSpec { Kind = "SymbolicIOField", Name = "SymNoList" },
+                                    new HmiScreenItemSpec
+                                    {
+                                        Kind = "Button",
+                                        Events = new List<HmiEventSpec>
+                                        {
+                                            new HmiEventSpec
+                                            {
+                                                Event = "Click",
+                                                Actions = new List<HmiActionSpec>
+                                                {
+                                                    new HmiActionSpec { Function = "BogusAction" }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            };
+
+            PlanOutcome outcome = new ProjectPlanner().CreatePlan(manifest, Environment.CurrentDirectory);
+            Assert.True(outcome.HasErrors);
+            Assert.Contains(outcome.Diagnostics, d => d.Code == "PLAN_HMI_ITEM_KIND");
+            Assert.Contains(outcome.Diagnostics, d => d.Code == "PLAN_HMI_SYMIO_TEXTLIST");
+            Assert.Contains(outcome.Diagnostics, d => d.Code == "PLAN_HMI_EVENT_FUNC");
+        }
+
+
+        [Fact]
+        public void LadCompiler_Generates_Max_Min_And_Limit_With_Eno_Chaining()
+        {
+            var spec = new LadBlockSpec
+            {
+                BlockType = "FC",
+                Name = "FC_MathClamp",
+                Interface = new LadInterfaceSpec
+                {
+                    Input = new List<LadMemberSpec>
+                    {
+                        new LadMemberSpec { Name = "ValA", DataType = "Real" },
+                        new LadMemberSpec { Name = "ValB", DataType = "Real" }
+                    },
+                    Output = new List<LadMemberSpec>
+                    {
+                        new LadMemberSpec { Name = "Clamped", DataType = "Real" }
+                    },
+                    Temp = new List<LadMemberSpec>
+                    {
+                        new LadMemberSpec { Name = "tMax", DataType = "Real" },
+                        new LadMemberSpec { Name = "tMin", DataType = "Real" }
+                    }
+                },
+                Networks = new List<LadNetworkSpec>
+                {
+                    new LadNetworkSpec
+                    {
+                        Outputs = new List<LadOutputNode>
+                        {
+                            new LadOutputNode
+                            {
+                                Op = "max",
+                                DataType = "Real",
+                                In1 = "0.0",
+                                In2 = "#ValA",
+                                Out = "#tMax",
+                                Then = new List<LadOutputNode>
+                                {
+                                    new LadOutputNode
+                                    {
+                                        Op = "min",
+                                        DataType = "Real",
+                                        In1 = "#tMax",
+                                        In2 = "#ValB",
+                                        Out = "#tMin",
+                                        Then = new List<LadOutputNode>
+                                        {
+                                            new LadOutputNode
+                                            {
+                                                Op = "limit",
+                                                DataType = "Real",
+                                                Min = "0.0",
+                                                Value = "#tMin",
+                                                Max = "100.0",
+                                                Out = "#Clamped"
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            };
+
+            Assert.Empty(LadValidator.Validate(spec));
+            string xml = LadXmlGenerator.GenerateXml(spec, 17);
+            Assert.Contains("Name=\"Max\"", xml);
+            Assert.Contains("Name=\"Min\"", xml);
+            Assert.Contains("Name=\"Limit\"", xml);
+            Assert.Contains("Name=\"mn\"", xml);
+            Assert.Contains("Name=\"mx\"", xml);
+        }
+
+        [Fact]
+        public void LadCompiler_Generates_Indexed_Array_And_BitSlice_Access_In_FlgNet()
+        {
+            var spec = new LadBlockSpec
+            {
+                BlockType = "FB",
+                Name = "FB_RecipeAndAlarms",
+                Interface = new LadInterfaceSpec
+                {
+                    Input = new List<LadMemberSpec>
+                    {
+                        new LadMemberSpec { Name = "AlarmTrip", DataType = "Bool" },
+                        new LadMemberSpec { Name = "StepIdx", DataType = "Int" }
+                    },
+                    Output = new List<LadMemberSpec>
+                    {
+                        new LadMemberSpec { Name = "ActiveTempSP", DataType = "Real" }
+                    },
+                    Static = new List<LadMemberSpec>
+                    {
+                        new LadMemberSpec { Name = "AlarmWord", DataType = "Word" }
+                    }
+                },
+                Networks = new List<LadNetworkSpec>
+                {
+                    new LadNetworkSpec
+                    {
+                        Outputs = new List<LadOutputNode>
+                        {
+                            new LadOutputNode { Op = "move", DataType = "Real", From = "DB_Recipe.Steps[DB_Plant.CurrentStep].TempSP", To = "#ActiveTempSP" },
+                            new LadOutputNode { Op = "move", DataType = "Real", From = "DB_Recipe.Steps[0].TempSP", To = "DB_Modbus.Regs[2]" }
+                        }
+                    },
+                    new LadNetworkSpec
+                    {
+                        Logic = new LadLogicNode { Op = "no", Tag = "#AlarmTrip" },
+                        Outputs = new List<LadOutputNode>
+                        {
+                            new LadOutputNode { Op = "coil", Tag = "#AlarmWord.%X3" }
+                        }
+                    }
+                }
+            };
+
+            Assert.Empty(LadValidator.Validate(spec));
+            string xml = LadXmlGenerator.GenerateXml(spec, 17);
+            Assert.Contains("Name=\"Steps\" AccessModifier=\"Array\"", xml);
+            Assert.Contains("Name=\"CurrentStep\"", xml);
+            Assert.Contains("<ConstantType>DInt</ConstantType>", xml);
+            Assert.Contains("Name=\"Regs\" AccessModifier=\"Array\"", xml);
+            Assert.Contains("Name=\"AlarmWord\" SliceAccessModifier=\"x3\"", xml);
+        }
+
+        [Fact]
+        public void LadCompiler_Generates_CyclicInterrupt_OB30_And_Startup_OB100_Interfaces()
+        {
+            var ob30 = new LadBlockSpec
+            {
+                BlockType = "OB",
+                Name = "Regulatory_PID",
+                SecondaryType = "CyclicInterrupt",
+                AutoNumber = false,
+                Number = 30,
+                CyclicTimeUs = 100000,
+                PhaseOffsetUs = 0,
+                Networks = new List<LadNetworkSpec>
+                {
+                    new LadNetworkSpec
+                    {
+                        Logic = new LadLogicNode { Op = "no", Tag = "DB_Plant.Running" },
+                        Outputs = new List<LadOutputNode>
+                        {
+                            new LadOutputNode
+                            {
+                                Op = "call",
+                                Block = "PID_Temp",
+                                BlockType = "SystemFB",
+                                Version = "1.1",
+                                Instance = "PID_Temp_1",
+                                Parameters = new List<LadCallParamSpec>
+                                {
+                                    new LadCallParamSpec { Name = "Setpoint", Section = "Input", DataType = "Real", Value = "DB_Plant.TempSP" },
+                                    new LadCallParamSpec { Name = "Input", Section = "Input", DataType = "Real", Value = "DB_Plant.TempPV" },
+                                    new LadCallParamSpec { Name = "OutputHeat", Section = "Output", DataType = "Real", Value = "DB_Plant.ValveOut" },
+                                    new LadCallParamSpec { Name = "Error", Section = "Output", DataType = "Bool", Value = null }
+                                }
+                            }
+                        }
+                    }
+                }
+            };
+
+            Assert.Empty(LadValidator.Validate(ob30));
+            string xml30 = LadXmlGenerator.GenerateXml(ob30, 17);
+            Assert.Contains("<SecondaryType>CyclicInterrupt</SecondaryType>", xml30);
+            Assert.Contains("<CyclicTime>100000</CyclicTime>", xml30);
+            Assert.Contains("Name=\"Event_Count\"", xml30);
+            Assert.Contains("<Part Name=\"PID_Temp\" UId=", xml30);
+            Assert.Contains("Version=\"1.1\"", xml30);
+
+            var ob100 = new LadBlockSpec
+            {
+                BlockType = "OB",
+                Name = "Startup",
+                SecondaryType = "Startup",
+                AutoNumber = false,
+                Number = 100,
+                Networks = new List<LadNetworkSpec>
+                {
+                    new LadNetworkSpec
+                    {
+                        Outputs = new List<LadOutputNode> { new LadOutputNode { Op = "set", Tag = "DB_Plant.Initialized" } }
+                    }
+                }
+            };
+
+            string xml100 = LadXmlGenerator.GenerateXml(ob100, 17);
+            Assert.Contains("<SecondaryType>Startup</SecondaryType>", xml100);
+            Assert.Contains("Name=\"LostRetentive\"", xml100);
+            Assert.Contains("Name=\"LostRTC\"", xml100);
         }
 
     }
