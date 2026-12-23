@@ -602,7 +602,7 @@ namespace TiaGen.Core.Hmi
                 new XElement("BottomMargin", "2"),
                 new XElement("CornerRadius", radius.ToString(CultureInfo.InvariantCulture)),
                 new XElement("CountVisibleItems", (item.CountVisibleItems ?? 4).ToString(CultureInfo.InvariantCulture)),
-                new XElement("EdgeStyle", "Solid"),
+                new XElement("EdgeStyle", "Double"),
                 new XElement("Enabled", "true"),
                 new XElement("EvenRowBackColor", "230, 230, 232"),
                 new XElement("FitToLargest", "false"),
@@ -886,19 +886,19 @@ namespace TiaGen.Core.Hmi
 
                 case "settag":
                     tiaFuncName = "SetTag";
-                    paramList.Add(BuildLinkParam("Tag (Output)", act.Target, allocId));
+                    paramList.Add(BuildLinkParam("Tag", act.Target, allocId));
                     paramList.Add(BuildTypedValueParam("Value", act.Value ?? "0", allocId));
                     break;
 
                 case "increasetag":
                     tiaFuncName = "IncreaseTag";
-                    paramList.Add(BuildLinkParam("Tag (Input/Output)", act.Target, allocId));
+                    paramList.Add(BuildLinkParam("Tag", act.Target, allocId));
                     paramList.Add(BuildTypedValueParam("Value", act.Value ?? "1", allocId));
                     break;
 
                 case "decreasetag":
                     tiaFuncName = "DecreaseTag";
-                    paramList.Add(BuildLinkParam("Tag (Input/Output)", act.Target, allocId));
+                    paramList.Add(BuildLinkParam("Tag", act.Target, allocId));
                     paramList.Add(BuildTypedValueParam("Value", act.Value ?? "1", allocId));
                     break;
 
@@ -944,11 +944,10 @@ namespace TiaGen.Core.Hmi
         private static XElement BuildTypedValueParam(string paramName, string rawValue, Func<string> allocId)
         {
             string val = (rawValue ?? "0").Trim();
-            string clrType = "System.String";
-            if (int.TryParse(val, NumberStyles.Integer, CultureInfo.InvariantCulture, out _))
-                clrType = "System.Int32";
-            else if (double.TryParse(val, NumberStyles.Float, CultureInfo.InvariantCulture, out _))
-                clrType = "System.Double";
+            // WinCC exports every numeric value as System.Double, whole numbers included.
+            string clrType = double.TryParse(val, NumberStyles.Float, CultureInfo.InvariantCulture, out _)
+                ? "System.Double"
+                : "System.String";
 
             return new XElement("Hmi.Event.FunctionListEntryParameter",
                 new XAttribute("ID", allocId()),

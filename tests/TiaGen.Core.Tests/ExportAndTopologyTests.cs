@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text;
+using System.Xml.Linq;
 using TiaGen.Core.Reporting;
 using TiaGen.Core.Runtime;
 using TiaGen.Core.Schema;
@@ -2054,6 +2055,9 @@ namespace TiaGen.Core.Tests
             Assert.Contains("<Value TargetID=\"#0\" />", popXml);
             Assert.Contains("<Value Type=\"System.Int32\">0</Value>", popXml);
             Assert.Contains("<Name>IncreaseTag</Name>", popXml);
+            Assert.Contains("<Name>Tag</Name>", popXml);
+            Assert.DoesNotContain("<Name>Tag (", popXml);
+            Assert.Contains("<Value Type=\"System.Double\">1</Value>", popXml);
 
             var tpl = new HmiScreenSpec
             {
@@ -2204,11 +2208,74 @@ namespace TiaGen.Core.Tests
 
             Assert.Empty(LadValidator.Validate(spec));
             string xml = LadXmlGenerator.GenerateXml(spec, 17);
-            Assert.Contains("Name=\"Max\"", xml);
-            Assert.Contains("Name=\"Min\"", xml);
-            Assert.Contains("Name=\"Limit\"", xml);
-            Assert.Contains("Name=\"mn\"", xml);
-            Assert.Contains("Name=\"mx\"", xml);
+
+            // Shape taken from TIA Portal V17 exports: versioned library instructions with
+            // upper-case pins. TIA Portal V17 rejects the built-in form (Name="Max", pins in1/in2).
+            List<XElement> parts = XDocument.Parse(xml).Descendants()
+                .Where(e => e.Name.LocalName == "Part" && (string)e.Attribute("Version") == "1.0")
+                .ToList();
+            Assert.Equal(new[] { "MAX", "MIN", "LIMIT" }, parts.Select(p => (string)p.Attribute("Name")));
+            Assert.All(parts, p => Assert.Equal("true", (string)p.Attribute("DisabledENO")));
+            Assert.Equal(new[] { "card=2", "value_type=Real" }, TemplateValues(parts[0]));
+            Assert.Equal(new[] { "card=2", "value_type=Real" }, TemplateValues(parts[1]));
+            Assert.Equal(new[] { "value_type=Real" }, TemplateValues(parts[2]));
+            Assert.Equal(new[] { "IN1", "IN2", "OUT", "en", "eno" }, PinNames(xml, parts[0]));
+            Assert.Equal(new[] { "IN1", "IN2", "OUT", "en", "eno" }, PinNames(xml, parts[1]));
+            Assert.Equal(new[] { "IN", "MN", "MX", "OUT", "en" }, PinNames(xml, parts[2]));
+        }
+
+        private static IEnumerable<string> TemplateValues(XElement part) =>
+            part.Elements().Where(e => e.Name.LocalName == "TemplateValue")
+                .Select(e => $"{(string)e.Attribute("Name")}={e.Value}");
+
+        private static IEnumerable<string> PinNames(string xml, XElement part) =>
+            XDocument.Parse(xml).Descendants()
+                .Where(e => e.Name.LocalName == "NameCon" && (string)e.Attribute("UId") == (string)part.Attribute("UId"))
+                .Select(e => (string)e.Attribute("Name"))
+                .OrderBy(n => n, StringComparer.Ordinal);
+
+        [Fact]
+        public void LadCompiler_Wires_Unconnected_Inputs_And_Outputs_Source_First()
+        {
+            var spec = new LadBlockSpec
+            {
+                BlockType = "FC",
+                Name = "FC_OpenPins",
+                Networks = new List<LadNetworkSpec>
+                {
+                    new LadNetworkSpec
+                    {
+                        Outputs = new List<LadOutputNode>
+                        {
+                            new LadOutputNode
+                            {
+                                Op = "call",
+                                Block = "PID_Compact",
+                                BlockType = "SystemFB",
+                                Version = "2.3",
+                                Instance = "PID_1",
+                                Parameters = new List<LadCallParamSpec>
+                                {
+                                    new LadCallParamSpec { Name = "Disturbance", Section = "Input", DataType = "Real" },
+                                    new LadCallParamSpec { Name = "Mode", Section = "InOut", DataType = "Int" },
+                                    new LadCallParamSpec { Name = "Error", Section = "Output", DataType = "Bool" }
+                                }
+                            }
+                        }
+                    }
+                }
+            };
+
+            Assert.Empty(LadValidator.Validate(spec));
+            var wires = XDocument.Parse(LadXmlGenerator.GenerateXml(spec, 17)).Descendants()
+                .Where(e => e.Name.LocalName == "Wire" && e.Elements().Any(c => c.Name.LocalName == "OpenCon"))
+                .ToDictionary(
+                    w => (string)w.Elements().Single(c => c.Name.LocalName == "NameCon").Attribute("Name"),
+                    w => w.Elements().First().Name.LocalName);
+
+            Assert.Equal("OpenCon", wires["Disturbance"]);
+            Assert.Equal("OpenCon", wires["Mode"]);
+            Assert.Equal("NameCon", wires["Error"]);
         }
 
         [Fact]
@@ -2308,8 +2375,11 @@ namespace TiaGen.Core.Tests
             Assert.Contains("<SecondaryType>CyclicInterrupt</SecondaryType>", xml30);
             Assert.Contains("<CyclicTime>100000</CyclicTime>", xml30);
             Assert.Contains("Name=\"Event_Count\"", xml30);
-            Assert.Contains("<Part Name=\"PID_Temp\" UId=", xml30);
-            Assert.Contains("Version=\"1.1\"", xml30);
+            Assert.DoesNotContain("<PhaseOffset>", xml30);
+            Assert.Contains("<Part Name=\"PID_Temp\" Version=\"1.1\" UId=", xml30);
+
+            ob30.PhaseOffsetUs = 5000;
+            Assert.Contains("<PhaseOffset>5000</PhaseOffset>", LadXmlGenerator.GenerateXml(ob30, 17));
 
             var ob100 = new LadBlockSpec
             {

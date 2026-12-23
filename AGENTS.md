@@ -136,3 +136,13 @@ Reference example: `examples/demo-heating-zone/`.
 - **Signal boards:** set `"parent": "Cpu"` on the module. Slot numbers are unique per parent.
 - **HMI (Comfort/Advanced only):** `templates`, `popups` and `screens[].template`; items `Button`, `IOField`, `SymbolicIOField`, `Switch`; `appearance` and `events`. `ClosePopup` accepts `target: "self"`. On WinCC Unified these sections are skipped without a message.
 - **Start screen:** not settable by TiaGen, so use `compile: false` for a generated panel until it has been chosen in TIA Portal.
+
+### SimaticML rules for the generators
+
+An import reports only its first error, so compare a new construct with a real TIA Portal export before the live test.
+
+- **Built-in instructions** (`Add`, `Mul`, `Sub`, `Div`, `Move`, `Convert`, `Normalize`, `Scale_X`): no `Version`, template values `Card`/`SrcType`/`DestType`, lower-case pins.
+- **Library instructions** (`MIN`, `MAX`, `LIMIT`, timers, counters, system FBs): upper-case name, `Version`, template values `card`/`value_type`/`time_type`, upper-case pins (`IN1`, `MN`, `OUT`); `en`/`eno` stay lower-case. `MIN`, `MAX` and `LIMIT` carry `DisabledENO="true"`.
+- **Wires** list the source first: `OpenCon` before an unconnected input, after an unconnected output. Exports list every pin of a system FB, so declare unused parameters without `value`.
+- **Cyclic OBs:** `CyclicTime` can only be set through the imported XML; Openness exposes it read-only. Exports omit `PhaseOffset` when it is zero.
+- **HMI functions:** `SetTag`, `IncreaseTag` and `DecreaseTag` take `Tag` and `Value` (`System.Double`, whole numbers included).

@@ -29,6 +29,10 @@
 .PARAMETER IgnoreDoctor
     Run the live steps even if 'tiagen doctor' reports a problem.
 
+.PARAMETER Only
+    All (default) or Zone. Zone leaves out the live steps of the base project and runs only the
+    demo-heating-zone variants. Use it to repeat a run after a fix; run All before a release.
+
 .EXAMPLE
     powershell -ExecutionPolicy Bypass -File .\scripts\e2e-smoke.ps1 -TiaVersion 17
 #>
@@ -39,7 +43,9 @@ param(
     [string]$ExePath,
     [string]$WorkRoot,
     [switch]$OfflineOnly,
-    [switch]$IgnoreDoctor
+    [switch]$IgnoreDoctor,
+    [ValidateSet('All', 'Zone')]
+    [string]$Only = 'All'
 )
 
 $ErrorActionPreference = 'Stop'
@@ -229,24 +235,26 @@ try {
         $doctor = Invoke-TiaGen 'Doctor' @('doctor', '--tia', $tia, '--json')
         $live = $doctor.Passed -or $IgnoreDoctor
 
-        $project = $null
-        if ($live) { $project = Get-ProjectPath (Invoke-TiaGen 'Build base' @('build', $baseManifest, '--tia', $tia, '--json')) }
-        else { Skip-Step 'Build base' }
+        if ($Only -eq 'All') {
+            $project = $null
+            if ($live) { $project = Get-ProjectPath (Invoke-TiaGen 'Build base' @('build', $baseManifest, '--tia', $tia, '--json')) }
+            else { Skip-Step 'Build base' }
 
-        $before = Join-Path $exportDir 'base-before'
-        $after = Join-Path $exportDir 'base-after'
-        $patch = Join-Path $examples 'apply-patch-example.json'
-        $scope = @('--device', 'PLC_Master', '--plc-tags', '--program-blocks', '--format', 'ai', '--json')
-        $baseSteps = @(
-            @('Topology', @('topology', $project, '--depth', 'tree', '--json')),
-            @('Export before patch', (@('export', $project, '-o', $before) + $scope)),
-            @('Apply dry run', @('apply', $project, '--patch', $patch, '--dry-run', '--json')),
-            @('Apply patch', @('apply', $project, '--patch', $patch, '--timeout', '600', '--json')),
-            @('Export after patch', (@('export', $project, '-o', $after) + $scope)),
-            @('Diff', @('diff', $before, $after, '-o', (Join-Path $exportDir 'base-diff.md'), '--json'))
-        )
-        foreach ($step in $baseSteps) {
-            if ($project) { $null = Invoke-TiaGen $step[0] $step[1] } else { Skip-Step $step[0] }
+            $before = Join-Path $exportDir 'base-before'
+            $after = Join-Path $exportDir 'base-after'
+            $patch = Join-Path $examples 'apply-patch-example.json'
+            $scope = @('--device', 'PLC_Master', '--plc-tags', '--program-blocks', '--format', 'ai', '--json')
+            $baseSteps = @(
+                @('Topology', @('topology', $project, '--depth', 'tree', '--json')),
+                @('Export before patch', (@('export', $project, '-o', $before) + $scope)),
+                @('Apply dry run', @('apply', $project, '--patch', $patch, '--dry-run', '--json')),
+                @('Apply patch', @('apply', $project, '--patch', $patch, '--timeout', '600', '--json')),
+                @('Export after patch', (@('export', $project, '-o', $after) + $scope)),
+                @('Diff', @('diff', $before, $after, '-o', (Join-Path $exportDir 'base-diff.md'), '--json'))
+            )
+            foreach ($step in $baseSteps) {
+                if ($project) { $null = Invoke-TiaGen $step[0] $step[1] } else { Skip-Step $step[0] }
+            }
         }
 
         foreach ($variant in $variants) {
@@ -271,6 +279,7 @@ $summary = [pscustomobject]@{
     ToolVersion = $expectedVersion
     TiaVersion  = $TiaVersion
     OfflineOnly = [bool]$OfflineOnly
+    Only        = $Only
     ExeSha256   = (Get-FileHash -LiteralPath $ExePath -Algorithm SHA256).Hash
     PowerShell  = "$($PSVersionTable.PSVersion)"
     Windows     = "$([Environment]::OSVersion.Version)"

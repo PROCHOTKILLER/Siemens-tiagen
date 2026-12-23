@@ -80,7 +80,8 @@ namespace TiaGen.Core.Lad
             {
                 if (spec.CyclicTimeUs.HasValue && spec.CyclicTimeUs.Value > 0)
                     attrList.Add(new XElement("CyclicTime", spec.CyclicTimeUs.Value.ToString(CultureInfo.InvariantCulture)));
-                if (spec.PhaseOffsetUs.HasValue && spec.PhaseOffsetUs.Value >= 0)
+                // TIA Portal omits PhaseOffset from its own exports when it is zero.
+                if (spec.PhaseOffsetUs.HasValue && spec.PhaseOffsetUs.Value > 0)
                     attrList.Add(new XElement("PhaseOffset", spec.PhaseOffsetUs.Value.ToString(CultureInfo.InvariantCulture)));
             }
 
@@ -642,8 +643,6 @@ namespace TiaGen.Core.Lad
 
                     case "add":
                     case "mul":
-                    case "max":
-                    case "min":
                     {
                         string srcType = string.IsNullOrWhiteSpace(node.DataType) ? (node.SrcType ?? "Int") : node.DataType;
                         var operands = (node.Inputs != null && node.Inputs.Count >= 2)
@@ -654,10 +653,7 @@ namespace TiaGen.Core.Lad
                         int outUid = EmitAccess(node.Out ?? node.To, srcType);
                         int partUid = AllocUid();
 
-                        string partName = op == "add" ? "Add"
-                            : op == "mul" ? "Mul"
-                            : op == "max" ? "Max"
-                            : "Min";
+                        string partName = op == "add" ? "Add" : "Mul";
 
                         _parts.Add(new XElement(NsFlgNet + "Part",
                             new XAttribute("Name", partName),
@@ -677,6 +673,34 @@ namespace TiaGen.Core.Lad
                             ConnectIdentToPin(inUids[i], partUid, "in" + (i + 1).ToString(CultureInfo.InvariantCulture));
                         }
                         ConnectPinToIdent(partUid, "out", outUid);
+                        chainExit = PinRef.Pin(partUid, "eno");
+                        break;
+                    }
+
+                    // MIN, MAX and LIMIT are versioned library instructions. Unlike the built-in
+                    // Add/Mul they use upper-case names and pins, lower-case template names and
+                    // DisabledENO="true". TIA Portal rejects the built-in form for them
+                    // ("ENO cannot be deactivated for the 'Max' instruction").
+                    case "max":
+                    case "min":
+                    {
+                        string valueType = string.IsNullOrWhiteSpace(node.DataType) ? (node.SrcType ?? "Int") : node.DataType;
+                        var operands = (node.Inputs != null && node.Inputs.Count >= 2)
+                            ? node.Inputs
+                            : new List<string> { node.In1, node.In2 };
+
+                        var inUids = operands.Select(expr => EmitAccess(expr, valueType)).ToList();
+                        int outUid = EmitAccess(node.Out ?? node.To, valueType);
+                        int partUid = AllocUid();
+
+                        _parts.Add(BuildLibraryInstruction(op == "max" ? "MAX" : "MIN", partUid, valueType, inUids.Count));
+
+                        ConnectFlow(entry, partUid, "en");
+                        for (int i = 0; i < inUids.Count; i++)
+                        {
+                            ConnectIdentToPin(inUids[i], partUid, "IN" + (i + 1).ToString(CultureInfo.InvariantCulture));
+                        }
+                        ConnectPinToIdent(partUid, "OUT", outUid);
                         chainExit = PinRef.Pin(partUid, "eno");
                         break;
                     }
@@ -710,26 +734,20 @@ namespace TiaGen.Core.Lad
 
                     case "limit":
                     {
-                        string srcType = string.IsNullOrWhiteSpace(node.DataType) ? (node.SrcType ?? "Real") : node.DataType;
-                        int minUid = EmitAccess(node.Min, srcType);
-                        int valUid = EmitAccess(node.Value, srcType);
-                        int maxUid = EmitAccess(node.Max, srcType);
-                        int outUid = EmitAccess(node.Out ?? node.To, srcType);
+                        string valueType = string.IsNullOrWhiteSpace(node.DataType) ? (node.SrcType ?? "Real") : node.DataType;
+                        int minUid = EmitAccess(node.Min, valueType);
+                        int valUid = EmitAccess(node.Value, valueType);
+                        int maxUid = EmitAccess(node.Max, valueType);
+                        int outUid = EmitAccess(node.Out ?? node.To, valueType);
                         int partUid = AllocUid();
 
-                        _parts.Add(new XElement(NsFlgNet + "Part",
-                            new XAttribute("Name", "Limit"),
-                            new XAttribute("UId", partUid),
-                            new XElement(NsFlgNet + "TemplateValue",
-                                new XAttribute("Name", "SrcType"),
-                                new XAttribute("Type", "Type"),
-                                srcType)));
+                        _parts.Add(BuildLibraryInstruction("LIMIT", partUid, valueType, null));
 
                         ConnectFlow(entry, partUid, "en");
-                        ConnectIdentToPin(minUid, partUid, "mn");
-                        ConnectIdentToPin(valUid, partUid, "in");
-                        ConnectIdentToPin(maxUid, partUid, "mx");
-                        ConnectPinToIdent(partUid, "out", outUid);
+                        ConnectIdentToPin(minUid, partUid, "MN");
+                        ConnectIdentToPin(valUid, partUid, "IN");
+                        ConnectIdentToPin(maxUid, partUid, "MX");
+                        ConnectPinToIdent(partUid, "OUT", outUid);
                         chainExit = PinRef.Pin(partUid, "eno");
                         break;
                     }
@@ -816,6 +834,29 @@ namespace TiaGen.Core.Lad
                 }
             }
 
+            private static XElement BuildLibraryInstruction(string name, int partUid, string valueType, int? cardinality)
+            {
+                var part = new XElement(NsFlgNet + "Part",
+                    new XAttribute("Name", name),
+                    new XAttribute("Version", "1.0"),
+                    new XAttribute("UId", partUid),
+                    new XAttribute("DisabledENO", "true"));
+
+                if (cardinality.HasValue)
+                {
+                    part.Add(new XElement(NsFlgNet + "TemplateValue",
+                        new XAttribute("Name", "card"),
+                        new XAttribute("Type", "Cardinality"),
+                        cardinality.Value.ToString(CultureInfo.InvariantCulture)));
+                }
+
+                part.Add(new XElement(NsFlgNet + "TemplateValue",
+                    new XAttribute("Name", "value_type"),
+                    new XAttribute("Type", "Type"),
+                    valueType));
+                return part;
+            }
+
             private void EmitCoilFromPin(PinRef sourcePin, string coilTag)
             {
                 int qAccUid = EmitAccess(coilTag);
@@ -862,7 +903,7 @@ namespace TiaGen.Core.Lad
                     if (rUid.HasValue)
                         ConnectIdentToPin(rUid.Value, partUid, "R");
                     else
-                        ConnectPinToOpenCon(partUid, "R");
+                        ConnectOpenConToPin(partUid, "R");
                 }
                 ConnectIdentToPin(ptUid, partUid, "PT");
                 if (etUid.HasValue)
@@ -909,23 +950,23 @@ namespace TiaGen.Core.Lad
                 {
                     ConnectFlow(entry, partUid, "CU");
                     if (rUid.HasValue) ConnectIdentToPin(rUid.Value, partUid, "R");
-                    else ConnectPinToOpenCon(partUid, "R");
+                    else ConnectOpenConToPin(partUid, "R");
                 }
                 else if (counterName == "CTD")
                 {
                     ConnectFlow(entry, partUid, "CD");
                     if (ldUid.HasValue) ConnectIdentToPin(ldUid.Value, partUid, "LD");
-                    else ConnectPinToOpenCon(partUid, "LD");
+                    else ConnectOpenConToPin(partUid, "LD");
                 }
                 else // CTUD
                 {
                     ConnectFlow(entry, partUid, "CU");
                     if (cdUid.HasValue) ConnectIdentToPin(cdUid.Value, partUid, "CD");
-                    else ConnectPinToOpenCon(partUid, "CD");
+                    else ConnectOpenConToPin(partUid, "CD");
                     if (rUid.HasValue) ConnectIdentToPin(rUid.Value, partUid, "R");
-                    else ConnectPinToOpenCon(partUid, "R");
+                    else ConnectOpenConToPin(partUid, "R");
                     if (ldUid.HasValue) ConnectIdentToPin(ldUid.Value, partUid, "LD");
-                    else ConnectPinToOpenCon(partUid, "LD");
+                    else ConnectOpenConToPin(partUid, "LD");
                 }
 
                 ConnectIdentToPin(pvUid, partUid, "PV");
@@ -1016,10 +1057,10 @@ namespace TiaGen.Core.Lad
                 {
                     int instUid = AllocUid();
                     var part = new XElement(NsFlgNet + "Part",
-                        new XAttribute("Name", node.Block),
-                        new XAttribute("UId", callUid));
+                        new XAttribute("Name", node.Block));
                     if (!string.IsNullOrWhiteSpace(node.Version))
                         part.Add(new XAttribute("Version", node.Version.Trim()));
+                    part.Add(new XAttribute("UId", callUid));
                     part.Add(BuildInstanceElement(node.Instance, instUid));
                     _parts.Add(part);
                 }
@@ -1062,9 +1103,13 @@ namespace TiaGen.Core.Lad
                         else
                             ConnectIdentToPin(valUid, callUid, p.Name);
                     }
-                    else
+                    else if (isOutput)
                     {
                         ConnectPinToOpenCon(callUid, p.Name);
+                    }
+                    else
+                    {
+                        ConnectOpenConToPin(callUid, p.Name);
                     }
                 }
 
@@ -1334,6 +1379,20 @@ namespace TiaGen.Core.Lad
                         new XAttribute("UId", partUid),
                         new XAttribute("Name", pinName)),
                     new XElement(NsFlgNet + "IdentCon", new XAttribute("UId", accessUid))));
+            }
+
+            // A wire lists its source first: OpenCon precedes an unconnected input pin
+            // and follows an unconnected output pin.
+            private void ConnectOpenConToPin(int partUid, string pinName)
+            {
+                int wireUid = AllocUid();
+                int openUid = AllocUid();
+                _standaloneWires.Add(new XElement(NsFlgNet + "Wire",
+                    new XAttribute("UId", wireUid),
+                    new XElement(NsFlgNet + "OpenCon", new XAttribute("UId", openUid)),
+                    new XElement(NsFlgNet + "NameCon",
+                        new XAttribute("UId", partUid),
+                        new XAttribute("Name", pinName))));
             }
 
             private void ConnectPinToOpenCon(int partUid, string pinName)

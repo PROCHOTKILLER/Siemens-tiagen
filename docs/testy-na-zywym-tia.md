@@ -51,6 +51,7 @@ Skrypt nie przerywa pracy po błędzie: zapisuje go i przechodzi do następnego 
 
 Przydatne opcje:
 
+- `-Only Zone` — bez kroków 8–14. Do powtórzenia próby po poprawce, gdy funkcje z 1.0.0 już przeszły; numery dalszych kroków są wtedy mniejsze o 7. Przed wydaniem uruchom całość.
 - `-OfflineOnly` — tylko kroki bez TIA Portal.
 - `-WorkRoot C:\t` — krótszy katalog wyników, gdy TIA Portal zgłasza zbyt długą ścieżkę.
 - `-IgnoreDoctor` — kroki z TIA Portal mimo błędu `doctor`.

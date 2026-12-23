@@ -24,7 +24,25 @@
           "parameters": [
             { "name": "Setpoint", "section": "Input", "dataType": "Real", "value": "DB_Plant.ActiveSP" },
             { "name": "Input", "section": "Input", "dataType": "Real", "value": "DB_Plant.TempMax" },
-            { "name": "Output", "section": "Output", "dataType": "Real", "value": "DB_Plant.ValveOut" }
+            { "name": "Input_PER", "section": "Input", "dataType": "Int" },
+            { "name": "Disturbance", "section": "Input", "dataType": "Real" },
+            { "name": "ManualEnable", "section": "Input", "dataType": "Bool" },
+            { "name": "ManualValue", "section": "Input", "dataType": "Real" },
+            { "name": "ErrorAck", "section": "Input", "dataType": "Bool" },
+            { "name": "Reset", "section": "Input", "dataType": "Bool" },
+            { "name": "ModeActivate", "section": "Input", "dataType": "Bool" },
+            { "name": "Mode", "section": "InOut", "dataType": "Int" },
+            { "name": "ScaledInput", "section": "Output", "dataType": "Real" },
+            { "name": "Output", "section": "Output", "dataType": "Real", "value": "DB_Plant.ValveOut" },
+            { "name": "Output_PER", "section": "Output", "dataType": "Int" },
+            { "name": "Output_PWM", "section": "Output", "dataType": "Bool" },
+            { "name": "SetpointLimit_H", "section": "Output", "dataType": "Bool" },
+            { "name": "SetpointLimit_L", "section": "Output", "dataType": "Bool" },
+            { "name": "InputWarning_H", "section": "Output", "dataType": "Bool" },
+            { "name": "InputWarning_L", "section": "Output", "dataType": "Bool" },
+            { "name": "State", "section": "Output", "dataType": "Int" },
+            { "name": "Error", "section": "Output", "dataType": "Bool" },
+            { "name": "ErrorBits", "section": "Output", "dataType": "DWord" }
           ]
         }
       ]

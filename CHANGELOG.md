@@ -3,7 +3,7 @@
 All notable changes to **TiaGen** are documented in this file.
 
 ## [1.1.0] - Unreleased
-Covered by offline tests only; not yet verified against a live TIA Portal (see `docs/testy-na-zywym-tia.md`).
+The 1.0.0 features pass the live test on TIA Portal V17. The new features are covered by offline tests only: their first live build stopped at `max`, which is corrected below but not yet confirmed (see `docs/testy-na-zywym-tia.md`).
 
 ### Added
 - **Interactive HMI items (WinCC Comfort/Advanced):** `Button`, `IOField`, `SymbolicIOField` and `Switch` with tag bindings, range-based `appearance` colors and `events` (`ActivateScreen`, `ShowPopupScreen`, `ClosePopup`, `SetBit`, `ResetBit`, `InvertBit`, `SetTag`, `IncreaseTag`, `DecreaseTag`).
@@ -16,10 +16,13 @@ Covered by offline tests only; not yet verified against a live TIA Portal (see `
 - **Tests** that plan or compile the shipped examples and keep all version constants in step with `Directory.Build.props`.
 
 ### Changed
-- **`scripts/e2e-smoke.ps1` rewritten:** records every step instead of stopping at the first failure, no longer depends on drive `D:`, refuses an outdated `tiagen.exe`, builds the 1.1.0 example in three variants and packs masked logs and exports into one ZIP.
+- **`scripts/e2e-smoke.ps1` rewritten:** records every step instead of stopping at the first failure, no longer depends on drive `D:`, refuses an outdated `tiagen.exe`, builds the 1.1.0 example in three variants and packs masked logs and exports into one ZIP. `-Only Zone` repeats just the 1.1.0 example.
 - **README** rewritten; guide for live tests added in `docs/testy-na-zywym-tia.md`.
 
 ### Fixed
+- **LAD `max`, `min`, `limit`** are written as the versioned library instructions `MAX`, `MIN` and `LIMIT`. TIA Portal V17 rejected the previous form ("ENO cannot be deactivated for the 'Max' instruction").
+- **LAD:** wires of unconnected input pins list `OpenCon` first, and `PhaseOffset` is written only when it is greater than zero, as in TIA Portal exports.
+- **HMI `SetTag`, `IncreaseTag`, `DecreaseTag`:** the first parameter is named `Tag` and numeric values use `System.Double`, as in WinCC exports.
 - **CI:** every run failed at checkout because the repository uses the SHA-256 object format; `actions/checkout` is now v7. JSON files and PowerShell syntax are checked as well.
 - `--version`, `--help` and `doctor` take the version from the assembly instead of a hard-coded `1.0.0`.
 - README commands contained control characters in place of `\b`, `\n` and `\t`.
@@ -27,6 +30,7 @@ Covered by offline tests only; not yet verified against a live TIA Portal (see `
 ### Known limitations
 - Declarative screens, templates, popups and text lists are skipped without a message on WinCC Unified.
 - The start screen of a panel is not set; choose it in TIA Portal before compiling the HMI.
+- `schemas/lad.schema.json` does not describe the current `.lad.json` format (it expects `type`/`operand` instead of `op`/`tag`). Use `tiagen compile-lad` to validate LAD files.
 
 ## [1.0.0] - 2026-12-22
 ### Added
