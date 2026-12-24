@@ -13,7 +13,10 @@
 *.db        text eol=lf
 *.awl       text eol=lf
 *.xml       text eol=lf
-*.gitignore text eol=lf
+*.ps1       text eol=lf
+.editorconfig  text eol=lf
+.gitattributes text eol=lf
+.gitignore     text eol=lf
 
 # Visual Studio solution files expect CRLF
 *.sln       text eol=crlf
@@ -21,8 +24,8 @@
 # Binary files
 *.dll       binary
 *.exe       binary
-*.ap17      binary
-*.zap17     binary
-*.al17      binary
-*.zal17     binary
+*.ap[0-9]*  binary
+*.zap[0-9]* binary
+*.al[0-9]*  binary
+*.zal[0-9]* binary
 *.zip       binary
