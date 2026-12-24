@@ -84,7 +84,7 @@ Openness nie importuje LAD przez `ExternalSources`, dlatego `tiagen` korzysta z 
 | Obliczenia | `move`, `add`, `sub`, `mul`, `div`, `mod`, `max`, `min`, `limit`, `convert`, `norm_x`, `scale_x` |
 | Wywołania | `call` dla `FB`, `FC` i `SystemFB` (np. `PID_Compact` z polem `version`) |
 
-Bloki można łączyć szeregowo przez `EN/ENO` (`then`). Operandy przyjmują indeks tablicy (`DB_Plant.Steps[DB_Plant.CurrentStep].TempSP`) i wycinek bitowy (`#sAlarmWord.%X0`). OB przerwania cyklicznego ma pola `cyclicTimeUs` i `phaseOffsetUs`.
+Bloki można łączyć szeregowo przez `EN/ENO` (`then`). Operandy przyjmują indeks tablicy (`DB_Plant.Steps[DB_Plant.CurrentStep].TempSP`) i wycinek bitowy (`#sAlarmWord.%X0`). OB przerwania cyklicznego ma pola `cyclicTimeUs` i `phaseOffsetUs`. Według dokumentacji V17 i V18 Openness tylko odczytuje te wartości, więc `build` i `apply` sprawdzają je po imporcie i ostrzegają, gdy różnią się od żądanych. Czas cyklu inny niż domyślne 100 ms trzeba wtedy ustawić we właściwościach OB w TIA Portal.
 
 ```powershell
 # Kompilacja pojedynczego bloku bez TIA Portal

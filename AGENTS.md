@@ -144,5 +144,5 @@ An import reports only its first error, so compare a new construct with a real T
 - **Built-in instructions** (`Add`, `Mul`, `Sub`, `Div`, `Move`, `Convert`, `Normalize`, `Scale_X`): no `Version`, template values `Card`/`SrcType`/`DestType`, lower-case pins.
 - **Library instructions** (`MIN`, `MAX`, `LIMIT`, timers, counters, system FBs): upper-case name, `Version`, template values `card`/`value_type`/`time_type`, upper-case pins (`IN1`, `MN`, `OUT`); `en`/`eno` stay lower-case. `MIN`, `MAX` and `LIMIT` carry `DisabledENO="true"`.
 - **Wires** list the source first: `OpenCon` before an unconnected input, after an unconnected output. Exports list every pin of a system FB, so declare unused parameters without `value`.
-- **Cyclic OBs:** `CyclicTime` can only be set through the imported XML; Openness exposes it read-only. Exports omit `PhaseOffset` when it is zero.
+- **Cyclic OBs:** never write `CyclicTime` or `PhaseOffset` to the XML. V17 rejects a plain `CyclicTime`, and attributes marked `ReadOnly="true"` are ignored. `CyclicInterruptTiming` handles both after the import. Openness returns the cycle in ms or µs depending on CPU and TIA version, so never assume the unit.
 - **HMI functions:** `SetTag`, `IncreaseTag` and `DecreaseTag` take `Tag` and `Value` (`System.Double`, whole numbers included).

@@ -50,6 +50,8 @@ Skrypt nie przerywa pracy po błędzie: zapisuje go i przechodzi do następnego 
 | 17–18 | 1.1.0, wariant `pid`: dodatkowo `PID_Compact` i OB30 |
 | 19–20 | 1.1.0, wariant `full`: dodatkowo panel z szablonem, popupem i zdarzeniami |
 
+Między krokami skrypt czeka do 60 s na zamknięcie procesu TIA Portal. Jeśli budowa skończy się błędem krytycznym `TIA_FATAL_001`, powtarza ją raz jako osobny krok z dopiskiem `retry`; pierwszy błąd zostaje w wynikach, a dalsze numery kroków przesuwają się o 1.
+
 Przydatne opcje:
 
 - `-Only Zone` — bez kroków 8–14. Do powtórzenia próby po poprawce, gdy funkcje z 1.0.0 już przeszły; numery dalszych kroków są wtedy mniejsze o 7. Przed wydaniem uruchom całość.
@@ -64,7 +66,7 @@ Skrypt kompiluje sterowniki, ale nie panel, bo Openness nie ustawia ekranu start
 1. Panel `HMI_Zone` ma ekrany `01_Overview` i `02_Settings`, szablon `Template_Zone` i popup `Popup_Setpoint`.
 2. Na ekranie `01_Overview` widać teksty, pola i przyciski, a w zdarzeniach przycisków przypisane funkcje.
 3. Po ustawieniu `01_Overview` jako ekranu startowego panel kompiluje się bez błędów.
-4. OB30 ma czas cyklu 100 ms.
+4. OB30 ma czas cyklu 100 ms (właściwości bloku, „Przerwanie cykliczne”). Odczyt z Openness jest w logu budowy, w `Data.cyclicTimings`.
 
 ## 5. Co odesłać
 

@@ -10,6 +10,7 @@ using System.Threading;
 using Siemens.Engineering.SW.Blocks;
 using Siemens.Engineering.SW.Types;
 using TiaGen.Core.Apply;
+using TiaGen.Core.Lad;
 using TiaGen.Core.Manifest;
 using TiaGen.Core.Planning;
 using TiaGen.Core.Reporting;
@@ -180,6 +181,17 @@ namespace TiaGen.Openness.Executors
                         }
                     }
 
+                    // Timing of cyclic OBs: the import cannot carry it (MUST stay outside Transaction)
+                    if (plan.HasPlcChanges && plcDevice != null)
+                    {
+                        var timings = new List<CyclicTimingReading>();
+                        Device timingDevice = HardwareExecutor.FindDeviceAnywhere(project, plcDevice.Name);
+                        PlcSoftware timingPlc = timingDevice == null ? null : plcExec.FindPlcSoftware(timingDevice);
+                        if (timingPlc != null)
+                            result.Diagnostics.AddRange(plcExec.ApplyCyclicTimings(timingPlc, plan.PlcPlan, timings));
+                        if (timings.Count > 0) result.Data["cyclicTimings"] = timings;
+                    }
+
                     // PHASE 3: Selective compilation & safe save (MUST stay outside Transaction)
                     if (request.Compile)
                     {
@@ -224,6 +236,7 @@ namespace TiaGen.Openness.Executors
                     while (ex is System.Reflection.TargetInvocationException tie && tie.InnerException != null)
                         ex = tie.InnerException;
                     result.Diagnostics.Add(OpennessExceptionMapper.Map(ex, "apply"));
+                    result.Data["notifications"] = session.Notifications;
                     result.Ok = false;
                     result.ExitCode = 1;
                 }

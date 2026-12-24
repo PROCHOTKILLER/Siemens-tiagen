@@ -15,7 +15,7 @@ namespace TiaGen.Core.Lad
         public int? Number { get; set; }
         /// <summary>For OB only: ProgramCycle (default), Startup, CyclicInterrupt, etc.</summary>
         public string SecondaryType { get; set; } = "ProgramCycle";
-        /// <summary>Optional cycle time in microseconds for CyclicInterrupt OBs (e.g. 100000 = 100 ms).</summary>
+        /// <summary>Optional cycle time in microseconds for CyclicInterrupt OBs (e.g. 100000 = 100 ms). See <see cref="CyclicInterruptTiming"/>.</summary>
         public int? CyclicTimeUs { get; set; }
         /// <summary>Optional phase offset in microseconds for CyclicInterrupt OBs (default 0).</summary>
         public int? PhaseOffsetUs { get; set; }

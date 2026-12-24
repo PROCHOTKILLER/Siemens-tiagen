@@ -76,15 +76,7 @@ namespace TiaGen.Core.Lad
             bool isOb = string.Equals(spec.BlockType, "OB", StringComparison.OrdinalIgnoreCase);
             string secType = string.IsNullOrWhiteSpace(spec.SecondaryType) ? "ProgramCycle" : spec.SecondaryType;
 
-            if (isOb && string.Equals(secType, "CyclicInterrupt", StringComparison.OrdinalIgnoreCase))
-            {
-                if (spec.CyclicTimeUs.HasValue && spec.CyclicTimeUs.Value > 0)
-                    attrList.Add(new XElement("CyclicTime", spec.CyclicTimeUs.Value.ToString(CultureInfo.InvariantCulture)));
-                // TIA Portal omits PhaseOffset from its own exports when it is zero.
-                if (spec.PhaseOffsetUs.HasValue && spec.PhaseOffsetUs.Value > 0)
-                    attrList.Add(new XElement("PhaseOffset", spec.PhaseOffsetUs.Value.ToString(CultureInfo.InvariantCulture)));
-            }
-
+            // CyclicTime and PhaseOffset are left out on purpose, see CyclicInterruptTiming.
             attrList.Add(new XElement("Interface", BuildInterfaceSections(spec, langs)));
             attrList.Add(new XElement("MemoryLayout", spec.OptimizedAccess ? "Optimized" : "Standard"));
             attrList.Add(new XElement("Name", spec.Name));

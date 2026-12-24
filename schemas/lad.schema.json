@@ -117,11 +117,12 @@
     "cyclicTimeUs": {
       "type": "integer",
       "minimum": 500,
-      "description": "Cycle time in microseconds for CyclicInterrupt OBs (e.g. 100000 = 100 ms)."
+      "description": "Cycle time in microseconds for CyclicInterrupt OBs (e.g. 100000 = 100 ms). Written after the import where TIA Portal allows it; otherwise build and apply report a warning."
     },
     "phaseOffsetUs": {
       "type": "integer",
-      "minimum": 0
+      "minimum": 0,
+      "description": "Phase offset in microseconds for CyclicInterrupt OBs. Handled like cyclicTimeUs."
     }
   },
   "definitions": {

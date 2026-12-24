@@ -2373,13 +2373,14 @@ namespace TiaGen.Core.Tests
             Assert.Empty(LadValidator.Validate(ob30));
             string xml30 = LadXmlGenerator.GenerateXml(ob30, 17);
             Assert.Contains("<SecondaryType>CyclicInterrupt</SecondaryType>", xml30);
-            Assert.Contains("<CyclicTime>100000</CyclicTime>", xml30);
             Assert.Contains("Name=\"Event_Count\"", xml30);
-            Assert.DoesNotContain("<PhaseOffset>", xml30);
             Assert.Contains("<Part Name=\"PID_Temp\" Version=\"1.1\" UId=", xml30);
 
+            // TIA Portal V17 rejects the import of an OB with a plain CyclicTime attribute.
             ob30.PhaseOffsetUs = 5000;
-            Assert.Contains("<PhaseOffset>5000</PhaseOffset>", LadXmlGenerator.GenerateXml(ob30, 17));
+            string xmlWithPhase = LadXmlGenerator.GenerateXml(ob30, 17);
+            Assert.DoesNotContain("CyclicTime", xmlWithPhase);
+            Assert.DoesNotContain("PhaseOffset", xmlWithPhase);
 
             var ob100 = new LadBlockSpec
             {

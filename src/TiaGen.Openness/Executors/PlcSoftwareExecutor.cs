@@ -19,6 +19,7 @@ using Siemens.Engineering.SW.Types;
 using TiaGen.Core.Lad;
 using TiaGen.Core.Manifest;
 using TiaGen.Core.Planning;
+using TiaGen.Core.Reporting;
 using TiaGen.Openness.Libraries;
 
 namespace TiaGen.Openness.Executors
@@ -467,6 +468,91 @@ namespace TiaGen.Openness.Executors
                    string.Equals(kind, "ladob", StringComparison.OrdinalIgnoreCase);
         }
 
+        /// <summary>
+        /// Checks the timing of imported cyclic interrupt OBs and writes it where TIA Portal allows that.
+        /// Call it outside the transaction: a failure here must not undo the import.
+        /// </summary>
+        public List<DiagnosticIssue> ApplyCyclicTimings(PlcSoftware plc, ResolvedPlcPlan plcPlan, List<CyclicTimingReading> readings)
+        {
+            var issues = new List<DiagnosticIssue>();
+            foreach (var item in plcPlan?.ResolvedSources ?? new List<ResolvedSourceItem>())
+            {
+                if (!IsXmlOrLadKind(item.Kind) || !IsLadSource(item)) continue;
+
+                LadBlockSpec spec = LadValidator.LoadFromFile(item.AbsolutePath);
+                if (!CyclicInterruptTiming.IsRequested(spec)) continue;
+
+                List<CyclicTimingReading> blockReadings = CyclicInterruptTiming.CreateReadings(spec);
+                string failure = null;
+                try
+                {
+                    PlcBlockGroup group = string.IsNullOrWhiteSpace(item.TargetGroup)
+                        ? (PlcBlockGroup)plc.BlockGroup
+                        : EnsureBlockGroup(plc.BlockGroup, item.TargetGroup);
+                    PlcBlock ob = group.Blocks.Find(spec.Name)
+                        ?? throw new InvalidOperationException($"OB '{spec.Name}' not found after the import.");
+                    ApplyCyclicTiming(ob, blockReadings);
+                }
+                catch (Exception ex) when (!(ex is NonRecoverableException))
+                {
+                    failure = ex.Message;
+                }
+
+                foreach (CyclicTimingReading reading in blockReadings)
+                {
+                    readings.Add(reading);
+                    DiagnosticIssue issue = CyclicInterruptTiming.Check(reading);
+                    if (issue == null) continue;
+                    if (failure != null) issue.Details.Add(failure);
+                    issues.Add(issue);
+                }
+            }
+            return issues;
+        }
+
+        private static void ApplyCyclicTiming(IEngineeringObject ob, List<CyclicTimingReading> readings)
+        {
+            var attributes = new Dictionary<string, EngineeringAttributeInfo>(StringComparer.Ordinal);
+            foreach (EngineeringAttributeInfo info in ob.GetAttributeInfos())
+                attributes[info.Name] = info;
+
+            if (!attributes.ContainsKey(CyclicInterruptTiming.CyclicTimeAttribute)) return;
+
+            // The phase offset uses the same unit, but its usual value of zero does not reveal it.
+            long? unitUs = CyclicInterruptTiming.DetectUnitUs(ReadInt64(ob, CyclicInterruptTiming.CyclicTimeAttribute));
+
+            foreach (CyclicTimingReading reading in readings)
+            {
+                if (!attributes.TryGetValue(reading.Attribute, out EngineeringAttributeInfo info)) continue;
+
+                reading.Writable = info.AccessMode != EngineeringAttributeAccessMode.Read;
+                reading.RawValue = ReadInt64(ob, reading.Attribute);
+                if (!unitUs.HasValue) continue;
+                reading.ActualUs = reading.RawValue * unitUs;
+
+                long? target = CyclicInterruptTiming.ToRaw(reading.RequestedUs, unitUs.Value);
+                if (reading.ActualUs == reading.RequestedUs || !reading.Writable || !target.HasValue) continue;
+
+                Type valueType = ob.GetAttribute(reading.Attribute).GetType();
+                ob.SetAttribute(reading.Attribute, Convert.ChangeType(target.Value, valueType, CultureInfo.InvariantCulture));
+                reading.Written = true;
+                reading.RawValue = ReadInt64(ob, reading.Attribute);
+                reading.ActualUs = reading.RawValue * unitUs;
+            }
+        }
+
+        private static long ReadInt64(IEngineeringObject obj, string attribute)
+        {
+            return Convert.ToInt64(obj.GetAttribute(attribute), CultureInfo.InvariantCulture);
+        }
+
+        private static bool IsLadSource(ResolvedSourceItem item)
+        {
+            return string.Equals(item.Kind, "lad", StringComparison.OrdinalIgnoreCase) ||
+                   string.Equals(item.Kind, "ladob", StringComparison.OrdinalIgnoreCase) ||
+                   item.AbsolutePath.EndsWith(".lad.json", StringComparison.OrdinalIgnoreCase);
+        }
+
         private static void ApplyXmlAndLadBlocks(PlcSoftware plc, List<ResolvedSourceItem> items, ExecutionPlan plan)
         {
             if (items == null || items.Count == 0) return;
@@ -484,11 +570,7 @@ namespace TiaGen.Openness.Executors
                         : EnsureBlockGroup(plc.BlockGroup, item.TargetGroup);
 
                     string xmlFileToImport = item.AbsolutePath;
-                    bool isLad = string.Equals(item.Kind, "lad", StringComparison.OrdinalIgnoreCase) ||
-                                 string.Equals(item.Kind, "ladob", StringComparison.OrdinalIgnoreCase) ||
-                                 item.AbsolutePath.EndsWith(".lad.json", StringComparison.OrdinalIgnoreCase);
-
-                    if (isLad)
+                    if (IsLadSource(item))
                     {
                         LadBlockSpec spec = LadValidator.LoadFromFile(item.AbsolutePath);
                         string xmlContent = LadXmlGenerator.GenerateXml(spec, plan.TiaMajorVersion, langs);

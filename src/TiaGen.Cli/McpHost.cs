@@ -116,6 +116,8 @@ namespace TiaGen.Cli
                         if (!string.IsNullOrWhiteSpace(outDir)) Directory.CreateDirectory(outDir);
                         File.WriteAllText(outFile, xml, new UTF8Encoding(false));
                         result.Artifacts.Add(outFile);
+                        DiagnosticIssue timingNotice = CyclicInterruptTiming.CheckXmlOnly(spec);
+                        if (timingNotice != null) result.Diagnostics.Add(timingNotice);
                         result.Data["outputXml"] = outFile;
                         result.Data["blockName"] = spec.Name;
                         result.Data["networkCount"] = spec.Networks.Count;

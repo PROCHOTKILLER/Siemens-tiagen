@@ -533,6 +533,8 @@ namespace TiaGen.Cli
 
             File.WriteAllText(outFile, xml, new UTF8Encoding(false));
             res.Artifacts.Add(outFile);
+            DiagnosticIssue timingNotice = CyclicInterruptTiming.CheckXmlOnly(spec);
+            if (timingNotice != null) res.Diagnostics.Add(timingNotice);
             res.Data["blockName"] = spec.Name;
             res.Data["blockType"] = spec.BlockType;
             res.Data["networkCount"] = spec.Networks.Count;

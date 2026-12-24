@@ -36,7 +36,8 @@ namespace TiaGen.Openness.Session
                     Code = "TIA_FATAL_001",
                     Severity = DiagnosticSeverity.Error,
                     Message = "TIA Portal non-recoverable error (session closed): " + fatalEx.Message,
-                    Path = contextPath
+                    Path = contextPath,
+                    Details = DescribeChain(fatalEx)
                 };
             }
 
@@ -48,6 +49,15 @@ namespace TiaGen.Openness.Session
                 Path = contextPath,
                 Details = new List<string> { ex.GetType().FullName }
             };
+        }
+
+        // The mapper reads DetailMessageData only from EngineeringException; here the exception chain is reported.
+        private static List<string> DescribeChain(Exception ex)
+        {
+            var details = new List<string> { $"{ex.GetType().FullName} (HRESULT 0x{ex.HResult:X8})" };
+            for (Exception inner = ex.InnerException; inner != null; inner = inner.InnerException)
+                details.Add($"{inner.GetType().FullName}: {inner.Message}");
+            return details;
         }
 
         private static DiagnosticIssue Build(string code, EngineeringException ex, string contextPath)

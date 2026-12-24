@@ -95,6 +95,23 @@ function Skip-Step {
     Add-StepResult -Name $Name -Status 'SKIP' -ExitCode $null -Seconds 0 -Log $null
 }
 
+function Get-PortalId {
+    @(Get-Process -Name 'Siemens.Automation.Portal' -ErrorAction SilentlyContinue | ForEach-Object { $_.Id })
+}
+
+# TIA Portal can outlive tiagen.exe. Waits only for instances started by the step and never stops one.
+function Wait-PortalExit {
+    param([int[]]$KnownIds, [int]$TimeoutSeconds = 60)
+    $deadline = (Get-Date).AddSeconds($TimeoutSeconds)
+    while (@(Get-PortalId | Where-Object { $KnownIds -notcontains $_ }).Count -gt 0) {
+        if ((Get-Date) -ge $deadline) {
+            Write-Host "    TIA Portal is still running after $TimeoutSeconds s." -ForegroundColor Yellow
+            return
+        }
+        Start-Sleep -Seconds 1
+    }
+}
+
 # Runs tiagen.exe once, logs it and returns Passed plus the parsed JSON result (if any).
 function Invoke-TiaGen {
     param([string]$Name, [string[]]$Arguments)
@@ -103,6 +120,7 @@ function Invoke-TiaGen {
     $logName = '{0:00}-{1}.log' -f ($steps.Count + 1), ($Name -replace '[^A-Za-z0-9]+', '-').Trim('-').ToLowerInvariant()
     $stdout = New-Object System.Collections.Generic.List[string]
     $stderr = New-Object System.Collections.Generic.List[string]
+    $portalIds = Get-PortalId
     $watch = [System.Diagnostics.Stopwatch]::StartNew()
 
     # Windows PowerShell turns redirected native stderr into a terminating error under 'Stop'.
@@ -135,7 +153,23 @@ function Invoke-TiaGen {
                 ForEach-Object { Write-Host "    $($_.Path): $($_.Description)" -ForegroundColor Red }
         }
     }
+    elseif ($json) {
+        @($json.Diagnostics) | Where-Object { $_ -and $_.Severity -eq 'Warning' } | Select-Object -First 5 |
+            ForEach-Object { Write-Host "    $($_.Code): $($_.Message)" -ForegroundColor Yellow }
+    }
+    Wait-PortalExit -KnownIds $portalIds
     [pscustomobject]@{ Passed = $passed; Json = $json }
+}
+
+# A fatal error closes TIA Portal, so only a new process can tell a one-off crash from a repeatable one.
+function Invoke-Build {
+    param([string]$Name, [string]$Manifest)
+    $arguments = @('build', $Manifest, '--tia', "$TiaVersion", '--json')
+    $result = Invoke-TiaGen $Name $arguments
+    if ($result.Json -and @($result.Json.Diagnostics | Where-Object { $_.Code -eq 'TIA_FATAL_001' }).Count -gt 0) {
+        $result = Invoke-TiaGen "$Name retry" $arguments
+    }
+    $result
 }
 
 function Read-Json {
@@ -237,7 +271,7 @@ try {
 
         if ($Only -eq 'All') {
             $project = $null
-            if ($live) { $project = Get-ProjectPath (Invoke-TiaGen 'Build base' @('build', $baseManifest, '--tia', $tia, '--json')) }
+            if ($live) { $project = Get-ProjectPath (Invoke-Build 'Build base' $baseManifest) }
             else { Skip-Step 'Build base' }
 
             $before = Join-Path $exportDir 'base-before'
@@ -259,7 +293,7 @@ try {
 
         foreach ($variant in $variants) {
             $zone = $null
-            if ($live) { $zone = Get-ProjectPath (Invoke-TiaGen "Build zone $($variant.Name)" @('build', $variant.Path, '--tia', $tia, '--json')) }
+            if ($live) { $zone = Get-ProjectPath (Invoke-Build "Build zone $($variant.Name)" $variant.Path) }
             else { Skip-Step "Build zone $($variant.Name)" }
 
             if ($zone) {

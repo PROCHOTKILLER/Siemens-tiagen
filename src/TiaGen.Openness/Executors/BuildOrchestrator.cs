@@ -5,6 +5,7 @@ using System.IO;
 using Siemens.Engineering;
 using Siemens.Engineering.HW;
 using Siemens.Engineering.SW;
+using TiaGen.Core.Lad;
 using TiaGen.Core.Planning;
 using TiaGen.Core.Reporting;
 using TiaGen.Openness.Cax;
@@ -115,6 +116,19 @@ namespace TiaGen.Openness.Executors
                         }
                     }
 
+                    // Timing of cyclic OBs: the import cannot carry it (MUST stay outside Transaction)
+                    var timings = new List<CyclicTimingReading>();
+                    var timingExec = new PlcSoftwareExecutor();
+                    foreach (var plcPlan in plan.ResolvedPlcs ?? new List<ResolvedPlcPlan>())
+                    {
+                        if (string.IsNullOrWhiteSpace(plcPlan.TargetDevice)) continue;
+                        Device timingDevice = HardwareExecutor.FindDeviceAnywhere(project, plcPlan.TargetDevice);
+                        PlcSoftware timingPlc = timingDevice == null ? null : timingExec.FindPlcSoftware(timingDevice);
+                        if (timingPlc != null)
+                            result.Diagnostics.AddRange(timingExec.ApplyCyclicTimings(timingPlc, plcPlan, timings));
+                    }
+                    if (timings.Count > 0) result.Data["cyclicTimings"] = timings;
+
                     // PHASE 3: Compile all targeted PLC & HMI devices, Save & Archive (MUST stay outside Transaction)
                     var perDeviceCompilers = new Dictionary<string, CompilerSummary>(StringComparer.OrdinalIgnoreCase);
                     foreach (string devName in compileTargetNames)
@@ -168,6 +182,7 @@ namespace TiaGen.Openness.Executors
                     while (ex is System.Reflection.TargetInvocationException tie && tie.InnerException != null)
                         ex = tie.InnerException;
                     result.Diagnostics.Add(OpennessExceptionMapper.Map(ex, "build"));
+                    result.Data["notifications"] = session.Notifications;
                     result.Ok = false;
                     result.ExitCode = 1;
                 }
