@@ -3,7 +3,7 @@
 All notable changes to **TiaGen** are documented in this file.
 
 ## [1.1.0] - Unreleased
-The 1.0.0 features pass the live test on TIA Portal V17. Of the new features, `max`, `limit`, array indexes, bit slices, the startup OB, signal boards and the cyclic OB with `PID_Compact` build and compile there without errors. All interactive HMI items are covered by offline tests and a comparison with V17 exports only (see `docs/testy-na-zywym-tia.md`).
+The 1.0.0 features pass the live test on TIA Portal V17. Of the new features, `max`, `limit`, array indexes, bit slices, the startup OB, signal boards and the cyclic OB with `PID_Compact` build and compile there without errors. The generated WinCC Comfort panel (tags, text list, template, popup, two screens with buttons, I/O fields, switch, events and appearance) imports there, and an export of the result contains everything the manifest declares. Not tested on TIA Portal yet: compiling the panel, `SetTag`, `InvertBit`, output-only symbolic I/O fields and a cycle time other than the default 100 ms (see `docs/testy-na-zywym-tia.md`).
 
 ### Added
 - **Interactive HMI items (WinCC Comfort/Advanced):** `Button`, `IOField`, `SymbolicIOField` and `Switch` with tag bindings, range-based `appearance` colors and `events` (`ActivateScreen`, `ShowPopupScreen`, `ClosePopup`, `SetBit`, `ResetBit`, `InvertBit`, `SetTag`, `IncreaseTag`, `DecreaseTag`).
