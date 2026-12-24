@@ -3,9 +3,11 @@ using System.Collections.Generic;
 using System.Linq;
 using Siemens.Engineering;
 using Siemens.Engineering.Settings;
+using TiaGen.Core.Runtime;
 
 namespace TiaGen.Openness.Session
 {
+    /// <summary>One connection to TIA Portal: an instance started here, or a running one that was attached to.</summary>
     public sealed class TiaSession : IDisposable
     {
         private readonly object _eventLock = new object();
@@ -14,11 +16,13 @@ namespace TiaGen.Openness.Session
         private bool _disposed;
 
         public TiaPortal Portal { get; }
+        public bool IsAttached { get; }
         public List<string> Notifications { get; } = new List<string>();
 
-        private TiaSession(TiaPortal portal, bool disableGlobalSearch)
+        private TiaSession(TiaPortal portal, bool isAttached, bool disableGlobalSearch)
         {
             Portal = portal ?? throw new ArgumentNullException(nameof(portal));
+            IsAttached = isAttached;
             Portal.Confirmation += OnConfirmation;
             Portal.Notification += OnNotification;
             Portal.Disposed += OnPortalDisposed;
@@ -29,19 +33,25 @@ namespace TiaGen.Openness.Session
             }
         }
 
-        public static TiaSession StartNew(bool withUi, bool disableGlobalSearch = true)
+        /// <param name="attach">Use a running instance instead of starting one.</param>
+        /// <param name="requestedFile">Project or library of the command; selects the instance when several are running.</param>
+        public static TiaSession Open(bool attach, string requestedFile, bool withUi = false, bool disableGlobalSearch = true)
         {
+            if (attach)
+                return new TiaSession(FindRunning(requestedFile).Attach(), isAttached: true, disableGlobalSearch: disableGlobalSearch);
+
             var mode = withUi ? TiaPortalMode.WithUserInterface : TiaPortalMode.WithoutUserInterface;
-            return new TiaSession(new TiaPortal(mode), disableGlobalSearch);
+            return new TiaSession(new TiaPortal(mode), isAttached: false, disableGlobalSearch: disableGlobalSearch);
         }
 
-        public static TiaSession AttachFirstRunning(bool disableGlobalSearch = true)
+        private static TiaPortalProcess FindRunning(string requestedFile)
         {
-            var processes = TiaPortal.GetProcesses();
-            if (processes == null || processes.Count == 0)
-                throw new InvalidOperationException("No running TIA Portal instance found to attach.");
+            var processes = new List<TiaPortalProcess>();
+            foreach (TiaPortalProcess process in TiaPortal.GetProcesses())
+                processes.Add(process);
 
-            return new TiaSession(processes[0].Attach(), disableGlobalSearch);
+            List<string> openProjects = processes.Select(p => p.ProjectPath?.FullName).ToList();
+            return processes[AttachTargetSelector.Select(openProjects, requestedFile)];
         }
 
         private void TrySetSearchInProject(bool value)
@@ -61,45 +71,46 @@ namespace TiaGen.Openness.Session
                         setting.Value = value;
                 }
             }
-            catch
+            catch (Exception ex)
             {
-                // Non-critical optimization
+                // Only speed depends on this setting, so the command goes on.
+                AddNotification($"[Setting] SearchInProject could not be set to {value}: {ex.Message}");
             }
         }
 
         private void OnNotification(object sender, NotificationEventArgs e)
         {
-            lock (_eventLock)
-            {
-                Notifications.Add($"[Notification] {e.Caption}: {e.Text}");
-                e.IsHandled = true;
-            }
+            AddNotification($"[Notification] {e.Caption}: {e.Text}");
+            e.IsHandled = true;
         }
 
+        /// <summary>
+        /// Answers a TIA Portal question without a user. Nobody confirmed it, so the answer that changes least is chosen
+        /// and recorded: No, then Cancel. Ok and Yes are used only when the question offers no way to decline.
+        /// </summary>
         private void OnConfirmation(object sender, ConfirmationEventArgs e)
         {
-            lock (_eventLock)
-            {
-                Notifications.Add($"[Confirmation] {e.Caption}: {e.Text}");
-                // Pick a safe non-blocking choice permitted by e.Choices
-                if ((e.Choices & ConfirmationChoices.Yes) == ConfirmationChoices.Yes)
-                    e.Result = ConfirmationResult.Yes;
-                else if ((e.Choices & ConfirmationChoices.Ok) == ConfirmationChoices.Ok)
-                    e.Result = ConfirmationResult.Ok;
-                else if ((e.Choices & ConfirmationChoices.No) == ConfirmationChoices.No)
-                    e.Result = ConfirmationResult.No;
-                else
-                    e.Result = ConfirmationResult.Cancel;
+            ConfirmationResult answer;
+            if (Offers(e, ConfirmationChoices.No)) answer = ConfirmationResult.No;
+            else if (Offers(e, ConfirmationChoices.Cancel)) answer = ConfirmationResult.Cancel;
+            else if (Offers(e, ConfirmationChoices.Ok)) answer = ConfirmationResult.Ok;
+            else if (Offers(e, ConfirmationChoices.Yes)) answer = ConfirmationResult.Yes;
+            else answer = ConfirmationResult.Cancel;
 
-                e.IsHandled = true;
-            }
+            AddNotification($"[Confirmation] {e.Caption}: {e.Text} -> answered '{answer}' (offered: {e.Choices})");
+            e.Result = answer;
+            e.IsHandled = true;
         }
 
-        private void OnPortalDisposed(object sender, EventArgs e)
+        private static bool Offers(ConfirmationEventArgs e, ConfirmationChoices choice) => (e.Choices & choice) == choice;
+
+        private void OnPortalDisposed(object sender, EventArgs e) => AddNotification("[Disposed] TIA Portal instance closed.");
+
+        private void AddNotification(string text)
         {
             lock (_eventLock)
             {
-                Notifications.Add("[Disposed] TIA Portal instance closed.");
+                Notifications.Add(text);
             }
         }
 
@@ -108,12 +119,13 @@ namespace TiaGen.Openness.Session
             if (_disposed) return;
             _disposed = true;
 
+            // The result of the command is already known here, and TIA Portal may be gone after a fatal error.
             try
             {
                 if (_searchSettingTouched)
                     TrySetSearchInProject(_previousSearchInProject);
             }
-            catch { }
+            catch (Exception) { }
 
             try
             {
@@ -122,7 +134,7 @@ namespace TiaGen.Openness.Session
                 Portal.Disposed -= OnPortalDisposed;
                 Portal.Dispose();
             }
-            catch { }
+            catch (Exception) { }
         }
     }
 }

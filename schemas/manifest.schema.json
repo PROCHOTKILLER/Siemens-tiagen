@@ -224,9 +224,6 @@
                   },
                   "mask": {
                     "type": "string"
-                  },
-                  "router": {
-                    "type": "string"
                   }
                 }
               },

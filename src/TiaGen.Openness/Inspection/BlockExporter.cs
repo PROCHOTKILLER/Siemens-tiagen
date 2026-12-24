@@ -1,102 +1,66 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using Siemens.Engineering;
-using Siemens.Engineering.HW;
 using Siemens.Engineering.SW;
 using Siemens.Engineering.SW.Blocks;
 using TiaGen.Core.Reporting;
 using TiaGen.Openness.Executors;
+using TiaGen.Openness.Export;
 using TiaGen.Openness.Session;
 
 namespace TiaGen.Openness.Inspection
 {
     /// <summary>
-    /// Exports PLC blocks (LAD, FBD, SCL, DB, OB) from an existing .ap17 project
-    /// into SimaticML XML files preserving the PLC folder structure.
+    /// Exports the PLC blocks (LAD, FBD, SCL, DB, OB) of a project into SimaticML files that keep the PLC folder structure.
     /// </summary>
     public sealed class BlockExporter
     {
         public ToolResult ExportBlocks(string projectPath, string outputDir, bool attachRunning)
         {
-            var result = new ToolResult { Command = "export-blocks", Ok = false };
-            string absProject = Path.GetFullPath(projectPath);
-            if (!File.Exists(absProject))
+            return ProjectOperation.Run("export-blocks", projectPath, attachRunning, (session, handle, result) =>
             {
-                result.Diagnostics.Add(new DiagnosticIssue
+                string root = Path.GetFullPath(outputDir);
+                var exported = new List<string>();
+                var skipped = new List<Dictionary<string, string>>();
+                var plcExecutor = new PlcSoftwareExecutor();
+
+                foreach (DiscoveredDevice found in ProjectTopologyService.EnumerateAllDevices(handle.Project))
                 {
-                    Code = "FILE_NOT_FOUND",
-                    Severity = DiagnosticSeverity.Error,
-                    Message = $"TIA project file not found: '{absProject}'. (If the path contains spaces, wrap it in quotes.)",
-                    Path = absProject
-                });
-                result.ExitCode = 1;
-                return result;
-            }
+                    PlcSoftware plc = plcExecutor.FindPlcSoftware(found.Device);
+                    if (plc != null)
+                        ExportGroup(plc.BlockGroup, Path.Combine(root, ExportHelpers.SanitizeSegment(found.Device.Name)), exported, skipped);
+                }
 
-            string absOut = Path.GetFullPath(outputDir);
-            Directory.CreateDirectory(absOut);
-
-            using (var session = attachRunning ? TiaSession.AttachFirstRunning() : TiaSession.StartNew(false))
-            {
-                Project project = null;
-                try
+                result.Artifacts.AddRange(exported);
+                result.Data["projectName"] = handle.Project.Name;
+                result.Data["outputDirectory"] = root;
+                result.Data["exportedCount"] = exported.Count;
+                result.Data["skipped"] = skipped;
+                if (skipped.Count > 0)
                 {
-                    project = session.Portal.Projects.OpenWithUpgrade(new FileInfo(absProject));
-                    var exported = new List<string>();
-                    var skipped = new List<Dictionary<string, string>>();
-                    var plcExec = new PlcSoftwareExecutor();
-
-                    foreach (Device device in project.Devices)
+                    result.Diagnostics.Add(new DiagnosticIssue
                     {
-                        PlcSoftware plc = plcExec.FindPlcSoftware(device);
-                        if (plc == null) continue;
-
-                        string devDir = Path.Combine(absOut, SanitizePathSegment(device.Name));
-                        ExportGroupRecursive(plc.BlockGroup, devDir, exported, skipped);
-                    }
-
-                    result.Artifacts.AddRange(exported);
-                    result.Data["projectName"] = project.Name;
-                    result.Data["outputDirectory"] = absOut;
-                    result.Data["exportedCount"] = exported.Count;
-                    result.Data["skipped"] = skipped;
-                    result.Ok = true;
-                    result.ExitCode = 0;
+                        Code = "EXPORT_BLOCKS_SKIPPED",
+                        Severity = DiagnosticSeverity.Warning,
+                        Message = $"{skipped.Count} block(s) could not be exported; existing files of these blocks were left unchanged.",
+                        Details = skipped.Select(s => $"{s["block"]}: {s["reason"]}").ToList()
+                    });
                 }
-                catch (Exception ex)
-                {
-                    result.Diagnostics.Add(OpennessExceptionMapper.Map(ex, absProject));
-                    result.Ok = false;
-                    result.ExitCode = 1;
-                }
-                finally
-                {
-                    if (project != null) { try { project.Close(); } catch { } }
-                }
-            }
-
-            return result;
+            });
         }
 
-        private static void ExportGroupRecursive(
-            PlcBlockGroup group,
-            string targetDir,
-            List<string> exported,
-            List<Dictionary<string, string>> skipped)
+        private static void ExportGroup(PlcBlockGroup group, string directory, List<string> exported, List<Dictionary<string, string>> skipped)
         {
-            Directory.CreateDirectory(targetDir);
-
+            Directory.CreateDirectory(directory);
             foreach (PlcBlock block in group.Blocks)
             {
-                string filePath = Path.Combine(targetDir, SanitizePathSegment(block.Name) + ".xml");
+                string file = Path.Combine(directory, ExportHelpers.SanitizeSegment(block.Name) + ".xml");
                 try
                 {
-                    if (File.Exists(filePath))
-                        File.Delete(filePath);
-
-                    block.Export(new FileInfo(filePath), ExportOptions.WithDefaults);
-                    exported.Add(filePath);
+                    ExportHelpers.ExportReplacing(file, target => block.Export(target, ExportOptions.WithDefaults));
+                    exported.Add(file);
                 }
                 catch (Exception ex)
                 {
@@ -110,22 +74,7 @@ namespace TiaGen.Openness.Inspection
             }
 
             foreach (PlcBlockUserGroup sub in group.Groups)
-            {
-                ExportGroupRecursive(sub, Path.Combine(targetDir, SanitizePathSegment(sub.Name)), exported, skipped);
-            }
-        }
-
-        private static string SanitizePathSegment(string name)
-        {
-            if (string.IsNullOrWhiteSpace(name)) return "Unnamed";
-            var invalid = Path.GetInvalidFileNameChars();
-            var chars = name.ToCharArray();
-            for (int i = 0; i < chars.Length; i++)
-            {
-                if (Array.IndexOf(invalid, chars[i]) >= 0)
-                    chars[i] = '_';
-            }
-            return new string(chars);
+                ExportGroup(sub, Path.Combine(directory, ExportHelpers.SanitizeSegment(sub.Name)), exported, skipped);
         }
     }
 }

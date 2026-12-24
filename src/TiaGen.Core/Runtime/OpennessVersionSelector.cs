@@ -6,27 +6,6 @@ using System.Text.RegularExpressions;
 
 namespace TiaGen.Core.Runtime
 {
-    public sealed class OpennessApiCandidate
-    {
-        public string PortalVersionKey { get; set; }
-        public string PublicApiVersion { get; set; }
-        public string PublicApiDirectory { get; set; }
-        public string EngineeringDllPath { get; set; }
-    }
-
-    public sealed class OpennessResolutionResult
-    {
-        public int TargetPortalMajor { get; set; }
-        public int CompiledApiMajor { get; set; }
-        public string ResolvedPortalVersionKey { get; set; }
-        public string ResolvedPublicApiVersion { get; set; }
-        public string PublicApiDirectory { get; set; }
-        public bool IsExactAbiMatch { get; set; }
-        public bool IsLtsCompatibilityBinding =>
-            IsExactAbiMatch && TargetPortalMajor > CompiledApiMajor;
-        public string ResolutionSource { get; set; }
-    }
-
     /// <summary>
     /// Pure, cross-platform helper for selecting the ABI-compatible Siemens Openness PublicAPI folder
     /// across TIA Portal V17, V18, V19, and V20 (leveraging Siemens LTS PublicAPI\V17 inside V18-V20).

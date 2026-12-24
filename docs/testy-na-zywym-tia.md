@@ -10,7 +10,7 @@ Skrypt `scripts/e2e-smoke.ps1` uruchamia `tiagen.exe` na prawdziwym TIA Portal i
    Add-LocalGroupMember -Group "Siemens TIA Openness" -Member "$env:USERDOMAIN\$env:USERNAME"
    ```
    Jeśli PowerShell administratora działa na innym koncie, wpisz nazwę właściwego użytkownika ręcznie.
-3. **.NET 8 SDK** i **.NET Framework 4.8 Developer Pack**.
+3. **.NET 10 SDK** i **.NET Framework 4.8 Developer Pack**.
 4. Repozytorium w krótkiej ścieżce, np. `C:\tiagen`, bo TIA Portal ogranicza długość ścieżek:
    ```powershell
    git clone -b test https://github.com/PROCHOTKILLER/Siemens-tiagen.git C:\tiagen

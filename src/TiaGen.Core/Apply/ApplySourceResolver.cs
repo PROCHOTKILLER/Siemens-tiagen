@@ -1,0 +1,162 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using TiaGen.Core.Lad;
+using TiaGen.Core.Manifest;
+using TiaGen.Core.Planning;
+
+namespace TiaGen.Core.Apply
+{
+    /// <summary>
+    /// Validates and resolves the source and Technology Object files of a patch and collects the block and type names they change.
+    /// </summary>
+    internal static class ApplySourceResolver
+    {
+        private const string LadExtension = ".lad.json";
+
+        private static readonly HashSet<string> AllowedSourceExts = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+        {
+            ".scl", ".udt", ".db", ".awl", ".xml", ".json"
+        };
+
+        internal static List<ResolvedSourceItem> ResolveSources(
+            List<ExternalSourceSpec> sources,
+            string baseDir,
+            ApplyPlanOutcome outcome,
+            ISet<string> affectedBlocks,
+            ISet<string> affectedTypes)
+        {
+            const string jsonPath = "$.plc.sources";
+            var resolved = new List<ResolvedSourceItem>();
+            foreach (ExternalSourceSpec source in sources)
+            {
+                if (string.IsNullOrWhiteSpace(source.File))
+                {
+                    outcome.AddError("APPLY_SRC_EMPTY", "Source file path is empty.", jsonPath);
+                    continue;
+                }
+
+                string file = Resolve(baseDir, source.File);
+                string ext = Path.GetExtension(file);
+                bool isLad = file.EndsWith(LadExtension, StringComparison.OrdinalIgnoreCase);
+                if (!AllowedSourceExts.Contains(ext) || (string.Equals(ext, ".json", StringComparison.OrdinalIgnoreCase) && !isLad))
+                {
+                    outcome.AddError("APPLY_SRC_EXT",
+                        $"Unsupported source extension '{ext}' for '{source.File}'. Allowed: .scl, .udt, .db, .awl, .xml, .lad.json.",
+                        jsonPath);
+                    continue;
+                }
+
+                if (!File.Exists(file))
+                {
+                    outcome.AddError("APPLY_SRC_MISSING", $"Source file not found: {file}", jsonPath);
+                    continue;
+                }
+
+                string kind;
+                try
+                {
+                    kind = isLad
+                        ? InspectLadSource(file, outcome, affectedBlocks)
+                        : InspectSource(file, affectedBlocks, affectedTypes);
+                }
+                catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException || ex is InvalidDataException)
+                {
+                    // Without the block names the protection guards cannot check anything.
+                    outcome.AddError(isLad ? "APPLY_LAD_PARSE" : "APPLY_SRC_UNREADABLE",
+                        $"Cannot determine which blocks '{file}' changes: {ex.Message}", jsonPath);
+                    continue;
+                }
+
+                resolved.Add(new ResolvedSourceItem
+                {
+                    Kind = string.IsNullOrWhiteSpace(source.Kind) ? kind : source.Kind,
+                    SourceName = Path.GetFileName(file),
+                    AbsolutePath = file,
+                    TargetGroup = source.TargetGroup,
+                    KeepOnError = source.KeepOnError
+                });
+            }
+            return resolved.OrderBy(s => SourceOrderRank(s.Kind)).ToList();
+        }
+
+        internal static List<ResolvedTechnologyObjectSpec> ResolveTechnologyObjects(
+            List<TechnologyObjectSpec> specs,
+            string baseDir,
+            ApplyPlanOutcome outcome,
+            ISet<string> affectedBlocks)
+        {
+            const string jsonPath = "$.plc.technologyObjects";
+            var resolved = new List<ResolvedTechnologyObjectSpec>();
+            foreach (TechnologyObjectSpec spec in specs)
+            {
+                bool keepsExisting = string.Equals(spec.IfExists, "Skip", StringComparison.OrdinalIgnoreCase);
+                if (!keepsExisting && !string.IsNullOrWhiteSpace(spec.Name))
+                    affectedBlocks.Add(spec.Name.Trim());
+
+                string xml = null;
+                if (!string.IsNullOrWhiteSpace(spec.ImportXml))
+                {
+                    xml = Resolve(baseDir, spec.ImportXml);
+                    if (!File.Exists(xml))
+                    {
+                        outcome.AddError("APPLY_TO_XML_MISSING", $"Technology Object XML not found: {xml}", jsonPath);
+                    }
+                    else
+                    {
+                        try
+                        {
+                            SourceNames names = SourceNameScanner.Scan(xml);
+                            if (!keepsExisting) affectedBlocks.UnionWith(names.Blocks);
+                        }
+                        catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException || ex is InvalidDataException)
+                        {
+                            outcome.AddError("APPLY_TO_XML_UNREADABLE",
+                                $"Cannot determine which Technology Object '{xml}' changes: {ex.Message}", jsonPath);
+                        }
+                    }
+                }
+                resolved.Add(new ResolvedTechnologyObjectSpec { Spec = spec, ImportXmlAbsolute = xml });
+            }
+            return resolved;
+        }
+
+        /// <summary>Returns the absolute path, treating a relative path as relative to the base directory.</summary>
+        internal static string Resolve(string baseDir, string path) =>
+            Path.GetFullPath(Path.IsPathRooted(path) ? path : Path.Combine(baseDir, path));
+
+        private static string InspectLadSource(string file, ApplyPlanOutcome outcome, ISet<string> affectedBlocks)
+        {
+            LadBlockSpec block = LadValidator.LoadFromFile(file);
+            outcome.Diagnostics.AddRange(LadValidator.Validate(block, Path.GetFileName(file)));
+            if (string.IsNullOrWhiteSpace(block.Name))
+                throw new InvalidDataException("the block has no name.");
+
+            affectedBlocks.Add(block.Name.Trim());
+            return string.Equals(block.BlockType, "OB", StringComparison.OrdinalIgnoreCase) ? "LadOb" : "Lad";
+        }
+
+        private static string InspectSource(string file, ISet<string> affectedBlocks, ISet<string> affectedTypes)
+        {
+            SourceNames names = SourceNameScanner.Scan(file);
+            affectedBlocks.UnionWith(names.Blocks);
+            affectedTypes.UnionWith(names.Types);
+            string ext = Path.GetExtension(file);
+            return string.Equals(ext, ".xml", StringComparison.OrdinalIgnoreCase) ? "Xml" : ext.TrimStart('.');
+        }
+
+        private static int SourceOrderRank(string kind)
+        {
+            switch ((kind ?? string.Empty).ToLowerInvariant())
+            {
+                case "udt": return 0;
+                case "db": return 1;
+                case "ob":
+                case "xmlob":
+                case "ladob": return 3;
+                default: return 2;
+            }
+        }
+    }
+}

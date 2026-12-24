@@ -9,6 +9,16 @@ namespace TiaGen.Openness.Session
     {
         public static DiagnosticIssue Map(Exception ex, string contextPath = null)
         {
+            if (ex is ToolException toolEx)
+            {
+                return new DiagnosticIssue
+                {
+                    Code = toolEx.Code,
+                    Severity = DiagnosticSeverity.Error,
+                    Message = toolEx.Message,
+                    Path = toolEx.Path ?? contextPath
+                };
+            }
             if (ex is EngineeringSecurityException secEx)
             {
                 return Build("TIA_AUTH_001", secEx, contextPath);

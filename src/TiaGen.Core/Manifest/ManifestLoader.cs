@@ -1,16 +1,11 @@
 using System;
 using System.IO;
-using Newtonsoft.Json;
+using TiaGen.Core.Json;
 
 namespace TiaGen.Core.Manifest
 {
     public static class ManifestLoader
     {
-        private static readonly JsonSerializerSettings SerializerSettings = new JsonSerializerSettings
-        {
-            ObjectCreationHandling = ObjectCreationHandling.Replace
-        };
-
         public static ProjectManifest LoadFromFile(string manifestPath, out string manifestDirectory)
         {
             if (string.IsNullOrWhiteSpace(manifestPath))
@@ -21,12 +16,7 @@ namespace TiaGen.Core.Manifest
                 throw new FileNotFoundException("Manifest file not found.", fullPath);
 
             manifestDirectory = Path.GetDirectoryName(fullPath);
-            string json = File.ReadAllText(fullPath);
-            var manifest = JsonConvert.DeserializeObject<ProjectManifest>(json, SerializerSettings);
-            if (manifest == null)
-                throw new InvalidDataException("Manifest deserialized to null.");
-
-            return manifest;
+            return StrictJson.Deserialize<ProjectManifest>(File.ReadAllText(fullPath), Path.GetFileName(fullPath));
         }
     }
 }

@@ -7,8 +7,8 @@ using TiaGen.Core.Export;
 using TiaGen.Core.Hmi;
 using TiaGen.Core.Lad;
 using TiaGen.Core.Manifest;
-using TiaGen.Core.Mcp;
 using TiaGen.Core.Planning;
+using TiaGen.Core.Runtime;
 using TiaGen.Core.Schema;
 using Xunit;
 
@@ -19,7 +19,7 @@ namespace TiaGen.Core.Tests
     /// </summary>
     public class ExamplesAndVersionTests
     {
-        private static readonly string RepoRoot = FindRepoRoot();
+        private static readonly string RepoRoot = RepositoryFiles.Root;
 
         // demo-libraries needs a real .al17 library on disk, so it cannot be planned offline.
         public static IEnumerable<object[]> PlannableManifests() =>
@@ -78,7 +78,7 @@ namespace TiaGen.Core.Tests
             string expected = XDocument.Load(Path.Combine(RepoRoot, "Directory.Build.props"))
                 .Descendants("Version").Single().Value.Trim();
 
-            Assert.Equal(McpServer.ServerVersion, expected);
+            Assert.Equal(expected, ToolVersion.Current);
             Assert.Equal(expected, new ExportIndexReport().ToolVersion);
             Assert.Equal(expected, CapabilitiesProvider.GetCapabilities()["version"]);
         }
@@ -87,15 +87,5 @@ namespace TiaGen.Core.Tests
             ManifestLoader.LoadFromFile(Path.Combine(RepoRoot, relativePath), out manifestDir);
 
         private static string Relative(string absolutePath) => Path.GetRelativePath(RepoRoot, absolutePath);
-
-        private static string FindRepoRoot()
-        {
-            for (var dir = new DirectoryInfo(AppContext.BaseDirectory); dir != null; dir = dir.Parent)
-            {
-                if (File.Exists(Path.Combine(dir.FullName, "TiaGen.sln")))
-                    return dir.FullName;
-            }
-            throw new DirectoryNotFoundException("TiaGen.sln not found above " + AppContext.BaseDirectory);
-        }
     }
 }

@@ -102,7 +102,7 @@
     "sources": [
       { "kind": "Udt", "file": "src/UDT_Pump.udt", "targetGroup": "00_Types" },
       { "kind": "Scl", "file": "src/FB_PumpControl.scl", "targetGroup": "01_Equipment" },
-      { "kind": "Ob", "file": "src/Main.scl", "targetGroup": null }
+      { "kind": "Ob", "file": "src/Main.scl" }
     ],
     "instanceDbs": [
       {

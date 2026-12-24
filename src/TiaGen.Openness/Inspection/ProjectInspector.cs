@@ -1,7 +1,5 @@
-using System;
 using System.Collections.Generic;
-using System.IO;
-using Siemens.Engineering;
+using System.Linq;
 using Siemens.Engineering.HW;
 using Siemens.Engineering.HW.Features;
 using Siemens.Engineering.SW;
@@ -19,118 +17,35 @@ namespace TiaGen.Openness.Inspection
     {
         public ToolResult Inspect(string projectPath, bool attachRunning)
         {
-            var result = new ToolResult { Command = "inspect", Ok = false };
-            string absPath = Path.GetFullPath(projectPath);
-            if (!File.Exists(absPath))
+            return ProjectOperation.Run("inspect", projectPath, attachRunning, (session, handle, result) =>
             {
-                result.Diagnostics.Add(new DiagnosticIssue
-                {
-                    Code = "FILE_NOT_FOUND",
-                    Severity = DiagnosticSeverity.Error,
-                    Message = $"TIA project file not found: '{absPath}'. (If the path contains spaces, wrap it in quotes.)",
-                    Path = absPath
-                });
-                result.ExitCode = 1;
-                return result;
-            }
+                TopologySnapshot snapshot = ProjectTopologyService.AnalyzeProject(handle.Project, TopologyDepth.Summary);
 
-            using (var session = attachRunning ? TiaSession.AttachFirstRunning() : TiaSession.StartNew(false))
-            {
-                Project project = null;
-                try
+                result.Data["projectName"] = handle.Project.Name;
+                result.Data["path"] = handle.Project.Path.FullName;
+                result.Data["devices"] = snapshot.Devices.Select(found => new Dictionary<string, object>
                 {
-                    project = session.Portal.Projects.OpenWithUpgrade(new FileInfo(absPath));
-                    TopologySnapshot snap = ProjectTopologyService.AnalyzeProject(project, TopologyDepth.Summary);
-                    var devicesList = new List<Dictionary<string, object>>();
-
-                    foreach (var disc in snap.Devices)
-                    {
-                        var devObj = new Dictionary<string, object>
-                        {
-                            ["name"] = disc.Device.Name,
-                            ["group"] = disc.GroupPath,
-                            ["role"] = disc.Info.Role,
-                            ["ip"] = disc.Info.Ip,
-                            ["typeIdentifier"] = disc.Device.TypeIdentifier,
-                            ["items"] = InspectItems(disc.Device)
-                        };
-                        devicesList.Add(devObj);
-                    }
-
-                    result.Data["projectName"] = project.Name;
-                    result.Data["path"] = project.Path.FullName;
-                    result.Data["devices"] = devicesList;
-                    result.Ok = true;
-                    result.ExitCode = 0;
-                }
-                catch (Exception ex)
-                {
-                    result.Diagnostics.Add(OpennessExceptionMapper.Map(ex, absPath));
-                    result.Ok = false;
-                    result.ExitCode = 1;
-                }
-                finally
-                {
-                    if (project != null) { try { project.Close(); } catch { } }
-                }
-            }
-
-            return result;
+                    ["name"] = found.Device.Name,
+                    ["group"] = found.GroupPath,
+                    ["role"] = found.Info.Role,
+                    ["ip"] = found.Info.Ip,
+                    ["typeIdentifier"] = found.Device.TypeIdentifier,
+                    ["items"] = InspectItems(found.Device)
+                }).ToList();
+            });
         }
 
         public ToolResult Verify(string projectPath, bool attachRunning)
         {
-            var result = new ToolResult { Command = "verify", Ok = false };
-            string absPath = Path.GetFullPath(projectPath);
-            if (!File.Exists(absPath))
+            return ProjectOperation.Run("verify", projectPath, attachRunning, (session, handle, result) =>
             {
-                result.Diagnostics.Add(new DiagnosticIssue
-                {
-                    Code = "FILE_NOT_FOUND",
-                    Severity = DiagnosticSeverity.Error,
-                    Message = $"TIA project file not found: '{absPath}'. (If the path contains spaces, wrap it in quotes.)",
-                    Path = absPath
-                });
-                result.ExitCode = 1;
-                return result;
-            }
+                result.Compiler = new CompilerSummary { State = "Success" };
+                foreach (DiscoveredDevice found in ProjectTopologyService.EnumerateAllDevices(handle.Project))
+                    result.Compiler = CompilerSummaryMerger.Merge(result.Compiler, ProjectCompiler.Compile(found.Device), found.Device.Name);
 
-            using (var session = attachRunning ? TiaSession.AttachFirstRunning() : TiaSession.StartNew(false))
-            {
-                Project project = null;
-                try
-                {
-                    project = session.Portal.Projects.OpenWithUpgrade(new FileInfo(absPath));
-                    var merged = new CompilerSummary { State = "Success" };
-
-                    foreach (var disc in ProjectTopologyService.EnumerateAllDevices(project))
-                    {
-                        CompilerSummary part = ProjectCompiler.Compile(disc.Device);
-                        if (part == null) continue;
-                        merged.ErrorCount += part.ErrorCount;
-                        merged.WarningCount += part.WarningCount;
-                        merged.Messages.AddRange(part.Messages);
-                        if (part.ErrorCount > 0) merged.State = "Error";
-                        else if (part.WarningCount > 0 && merged.State != "Error") merged.State = "Warning";
-                    }
-
-                    result.Compiler = merged;
-                    result.Ok = merged.ErrorCount == 0;
-                    result.ExitCode = result.Ok ? 0 : 2;
-                }
-                catch (Exception ex)
-                {
-                    result.Diagnostics.Add(OpennessExceptionMapper.Map(ex, absPath));
-                    result.Ok = false;
-                    result.ExitCode = 1;
-                }
-                finally
-                {
-                    if (project != null) { try { project.Close(); } catch { } }
-                }
-            }
-
-            return result;
+                result.Ok = result.Compiler.ErrorCount == 0;
+                result.ExitCode = result.Ok ? 0 : 2;
+            });
         }
 
         private static List<Dictionary<string, object>> InspectItems(Device device)

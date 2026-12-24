@@ -1,0 +1,27 @@
+root = true
+
+[*]
+charset = utf-8
+insert_final_newline = true
+trim_trailing_whitespace = true
+indent_style = space
+
+[*.{cs,ps1}]
+indent_size = 4
+
+[*.{csproj,props,json,yml,xml}]
+indent_size = 2
+
+[*.md]
+trim_trailing_whitespace = false
+
+# Code analysis runs in TiaGen.Core, where warnings are errors. Every rule switched off here states its reason.
+[src/TiaGen.Core/**.cs]
+# CA1805: "= false" on manifest and request models documents the default next to the ones that are true.
+dotnet_diagnostic.CA1805.severity = none
+# CA1861: short constant arrays in code that runs once per document, not on a hot path.
+dotnet_diagnostic.CA1861.severity = none
+# CA1068: ThrowIfExpired checks the token, so the token is its subject and comes first.
+dotnet_diagnostic.CA1068.severity = none
+# CA1822: public instance methods such as ProjectPlanner.CreatePlan stay as they are for their callers.
+dotnet_code_quality.CA1822.api_surface = private, internal

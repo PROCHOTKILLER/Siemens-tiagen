@@ -1,45 +1,8 @@
-using System;
 using System.Collections.Generic;
-using Newtonsoft.Json;
-using Newtonsoft.Json.Converters;
+using TiaGen.Core.Json;
 
 namespace TiaGen.Core.Reporting
 {
-    [JsonConverter(typeof(StringEnumConverter))]
-    public enum DiagnosticSeverity
-    {
-        Info,
-        Warning,
-        Error
-    }
-
-    public sealed class DiagnosticIssue
-    {
-        public string Code { get; set; }
-        public DiagnosticSeverity Severity { get; set; }
-        public string Message { get; set; }
-        public string Path { get; set; }
-        public List<string> Details { get; set; } = new List<string>();
-    }
-
-    public sealed class CompilerMessageItem
-    {
-        public string Path { get; set; }
-        public string State { get; set; }
-        public string Description { get; set; }
-        public DateTime TimestampLocal { get; set; }
-        public int ErrorCount { get; set; }
-        public int WarningCount { get; set; }
-    }
-
-    public sealed class CompilerSummary
-    {
-        public string State { get; set; }
-        public int ErrorCount { get; set; }
-        public int WarningCount { get; set; }
-        public List<CompilerMessageItem> Messages { get; set; } = new List<CompilerMessageItem>();
-    }
-
     public sealed class ToolResult
     {
         public bool Ok { get; set; }
@@ -51,12 +14,7 @@ namespace TiaGen.Core.Reporting
         public List<DiagnosticIssue> Diagnostics { get; set; } = new List<DiagnosticIssue>();
         public CompilerSummary Compiler { get; set; }
 
-        public string ToJson(bool indented = true)
-        {
-            return JsonConvert.SerializeObject(
-                this,
-                indented ? Formatting.Indented : Formatting.None,
-                new JsonSerializerSettings { NullValueHandling = NullValueHandling.Ignore });
-        }
+        /// <summary>JSON envelope for the console and MCP answers; passwords from the manifest are masked.</summary>
+        public string ToJson(bool indented = true) => ReportJson.Serialize(this, indented);
     }
 }

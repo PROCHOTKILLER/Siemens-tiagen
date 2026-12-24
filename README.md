@@ -9,13 +9,13 @@ Historia wersji: [CHANGELOG.md](CHANGELOG.md). Zasady pracy w repozytorium i prz
 - **`src/TiaGen.Core` (`netstandard2.0`)** — bez zależności od `Siemens.Engineering.dll`. Modele manifestu, walidacja offline (nazwy, kolizje slotów i adresów I/O, zabezpieczenia CPU, biblioteki, brakujące źródła), planista `ProjectPlanner`, kompilator LAD i generator XML HMI, porównywanie eksportów, serwer MCP.
 - **`src/TiaGen.Openness` (`net48`)** — host Openness: wykrywanie DLL z rejestru, whitelist, sesja TIA Portal, budowanie projektu w jednej transakcji, kompilacja, eksport i inspekcja.
 - **`src/TiaGen.Cli` (`net48`)** — aplikacja konsolowa `tiagen.exe`.
-- **`tests/TiaGen.Core.Tests` (`net8.0`)** — testy warstwy `Core`; działają bez TIA Portal, także w GitHub Actions (Windows i Linux).
+- **`tests/TiaGen.Core.Tests` (`net10.0`)** — testy warstwy `Core`; działają bez TIA Portal, także w GitHub Actions (Windows i Linux).
 
 ## Wymagania na stacji inżynierskiej
 
 1. Windows 64-bit z **TIA Portal V17, V18, V19 lub V20** oraz opcją **TIA Portal Openness**.
 2. Użytkownik Windows w lokalnej grupie **`Siemens TIA Openness`** (po dodaniu trzeba się ponownie zalogować).
-3. Do kompilacji: **.NET 8 SDK** i **.NET Framework 4.8 Developer Pack** (Visual Studio nie jest wymagane).
+3. Do kompilacji: **.NET 10 SDK** i **.NET Framework 4.8 Developer Pack** (Visual Studio nie jest wymagane).
 
 Jeden plik `tiagen.exe` obsługuje wszystkie cztery wersje, bo używa biblioteki `PublicAPI\V17` dostarczanej z każdą z nich. Wersję określa `--tia`, rozszerzenie projektu (`.ap17`–`.ap20`) albo pole `tia.majorVersion` w manifeście.
 
@@ -51,7 +51,11 @@ Start-Process -FilePath $tiagen -ArgumentList "setup", "whitelist", "--tia", "17
 & $tiagen inspect-library "D:\Biblioteki\CompanyStd.al17" --json
 ```
 
-Kody wyjścia: `0` — sukces, `1` — błąd walidacji, Openness, blokada bezpieczeństwa lub przekroczony czas, `2` — błąd kompilatora TIA, `3` — znaleziono różnice (`diff --exit-code`).
+Kody wyjścia: `0` — sukces, `1` — błąd poleceń, walidacji lub Openness, blokada bezpieczeństwa, przekroczony czas albo niepełne porównanie, `2` — błąd kompilatora TIA, `3` — znaleziono różnice (`diff --exit-code`).
+
+Nieznana opcja, nieznane pole w JSON i `null` na liście są błędem, więc literówka nie zmieni po cichu działania polecenia.
+
+`build` w trybie `CreateOrOverwrite` nie kasuje od razu istniejącego projektu: odkłada jego folder jako `<folder>.previous-<data>` i usuwa go dopiero po zapisaniu nowego. Folderu, który nie jest projektem TIA, nie rusza.
 
 ## Przykłady
 
@@ -60,6 +64,7 @@ Kody wyjścia: `0` — sukces, `1` — błąd walidacji, Openness, blokada bezpi
 | `examples/demo-heating-zone/` | S7-1200 z Signal Board, instrukcje LAD z 1.1.0, `PID_Compact` w OB30, panel Comfort z szablonem, popupem i zdarzeniami |
 | `examples/demo-zbiornik/` | Program SCL z UDT |
 | `examples/demo-conveyor-lad/` | Program LAD z plików `.lad.json` |
+| `examples/lad-v07-extended.lad.json` | Pojedynczy blok: przerzutniki, liczniki, obliczenia i łączenie przez `EN/ENO` |
 | `examples/demo-libraries/` | Import z biblioteki globalnej (wymaga własnego pliku `.al17`) |
 | `examples/multi-plc-hmi-manifest.json` | Dwa sterowniki i panel HMI w grupach urządzeń |
 | `examples/profinet-iosystem-manifest.json` | PROFINET IO-System |
@@ -116,7 +121,7 @@ Bloki można łączyć szeregowo przez `EN/ENO` (`then`). Operandy przyjmują in
 
 **Ograniczenia:**
 
-- Deklaratywne ekrany, szablony, popupy i listy tekstowe działają tylko na WinCC Comfort/Advanced. Na **WinCC Unified** `tiagen` pomija je bez komunikatu; tworzy tam tylko połączenia i tagi.
+- Deklaratywne ekrany, szablony, popupy i listy tekstowe działają tylko na WinCC Comfort/Advanced. Na **WinCC Unified** `tiagen` tworzy tylko połączenia i tagi, a pominięte sekcje zgłasza ostrzeżeniem `HMI_UNIFIED_SECTION_SKIPPED`.
 - `tiagen` nie ustawia ekranu startowego. Wybierz go w TIA Portal przed kompilacją panelu.
 
 ### Biblioteki globalne (`.al17`–`.al20`)
@@ -163,19 +168,27 @@ Zacznij od `topology`, a potem wyeksportuj tylko potrzebny fragment. `--format a
 ```
 
 - `apply` przyjmuje `.scl`, `.udt`, `.db`, `.xml` i `.lad.json`, tagi, wartości startowe DB i parametry obiektów technologicznych.
-- Przed zmianą powstaje archiwum projektu (`--no-backup` je wyłącza).
+- Przed zmianą powstaje archiwum projektu; tak samo działają `cax import` i `build` na istniejącym projekcie. `--no-backup` je wyłącza, a `--backup <plik>` nie nadpisze istniejącego pliku.
+- `--timeout` zatrzymuje pracę w najbliższym bezpiecznym miejscu i nie zapisuje projektu.
+- `--attach` łączy się z otwartym TIA Portal. Odmawia, gdy projekt ma niezapisane zmiany albo nie wiadomo, którą instancję wybrać.
+- Na pytania TIA Portal `tiagen` odpowiada odmownie i zapisuje je w wyniku.
 - Bloki chronione hasłem i bloki Safety (`F_*`) są blokowane, dopóki nie podasz `--allow-protected` lub `--allow-safety`.
 - Przy błędzie kompilacji projekt nie jest zapisywany, chyba że podasz `--save-on-error`.
 
 ## Serwer MCP i schematy JSON
 
 - `tiagen mcp` uruchamia serwer Model Context Protocol po `stdio` z 10 narzędziami (`tiagen_doctor`, `tiagen_plan`, `tiagen_build`, `tiagen_export` i inne).
+- Klient MCP nie może sam wyłączyć zabezpieczeń. Zmianę bloków Safety, bloków chronionych i pracę bez kopii dopuszczają dopiero opcje podane przy starcie serwera: `--allow-safety`, `--allow-protected`, `--allow-no-backup`.
 - `schemas/` zawiera schematy JSON Draft-07 manifestu, bloku LAD i pliku `patch`. Te same schematy wypisuje `tiagen schema --kind manifest|lad|patch|all`.
 
 ## Testy na żywym TIA Portal
 
 Testy automatyczne nie obejmują Openness, bo GitHub Actions nie ma TIA Portal. Pełny przebieg na stacji inżynierskiej wykonuje `scripts/e2e-smoke.ps1`; instrukcja: [docs/testy-na-zywym-tia.md](docs/testy-na-zywym-tia.md).
 
+## Współpraca i bezpieczeństwo
+
+Zasady zmian: [CONTRIBUTING.md](CONTRIBUTING.md). Zgłaszanie podatności i zakres ochrony: [SECURITY.md](SECURITY.md).
+
 ## Licencja
 
-[MIT](LICENSE). Biblioteki `Siemens.Engineering*.dll` są własnością firmy Siemens i nie wchodzą w skład repozytorium ani paczek.
+[MIT](LICENSE). Licencja wbudowanej biblioteki Newtonsoft.Json: [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md). Biblioteki `Siemens.Engineering*.dll` są własnością firmy Siemens i nie wchodzą w skład repozytorium ani paczek.

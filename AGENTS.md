@@ -8,8 +8,10 @@ This repository contains **TiaGen**, a single-file portable CLI (`tiagen.exe`) f
 - `src/TiaGen.Core/` — TIA-independent models, manifest validation/planning, LAD compiler, SimaticML & HMI XML-to-AI summarizers (`netstandard2.0`).
 - `src/TiaGen.Openness/` — TIA Portal Openness runtime loader, whitelist manager, hardware/SW builders, topology discovery, selective PLC/HMI/VFD exporters (`net48`).
 - `src/TiaGen.Cli/` — single-file portable CLI host (`net48`); embeds non-Siemens managed DLLs via MSBuild `EmbedManagedDependencies` and resolves `Siemens.Engineering*.dll` dynamically from the local TIA Portal installation.
-- `tests/TiaGen.Core.Tests/` — fast offline unit tests (`net8.0`) that run in CI without TIA Portal installed.
-- `scripts/release.ps1` — version-agnostic build, test, portable ZIP packaging, and GitHub Release publication script (reads `<Version>` from `Directory.Build.props`).
+- `tests/TiaGen.Core.Tests/` — fast offline unit tests (`net10.0`) that run in CI without TIA Portal installed.
+- `scripts/release.ps1` — builds, tests, packages and publishes a GitHub Release (reads `<Version>` from `Directory.Build.props`).
+
+One type per file; group files by topic in subfolders. The namespace of `TiaGen.Core` follows the folder.
 
 ## 2. Hard Rules for Agents & Contributors
 
@@ -25,6 +27,9 @@ This repository contains **TiaGen**, a single-file portable CLI (`tiagen.exe`) f
    ```powershell
    Start-Process -FilePath ".\src\TiaGen.Cli\bin\Release\net48\tiagen.exe" -ArgumentList "setup", "whitelist", "--tia", "17" -Verb RunAs -Wait
    ```
+7. **Never hide a failure:** a setting that could not be applied goes into `Diagnostics` as a warning, an unreadable protection state counts as protected, and an unknown option or JSON field is an error. An empty `catch` is acceptable only for cleanup and for optional attributes read during an export.
+8. **Every JSON result goes through `ReportJson`,** which masks passwords from the manifest.
+9. **Warnings are errors in `TiaGen.Core`.** Switch an analyzer rule off only in `.editorconfig`, with a reason.
 
 ## 3. Standard Two-Phase AI Workflow for Analyzing TIA Projects
 
@@ -72,19 +77,21 @@ Start from `<output>/index.json`, then inspect only the targeted files:
 .\tiagen.exe verify "D:\Path\Project.ap17" --json   # takes a project, not a manifest
 ```
 
-`build` returns the created project path in `Data.projectPath`.
+`build` returns the created project path in `Data.projectPath`. With `CreateOrOverwrite` it moves an existing project aside as `<folder>.previous-<stamp>`, removes it only after the new one is saved, and refuses a folder that is not a TIA project. With `OpenExisting` it archives the project first (`--no-backup` turns that off).
 
 ## 5. Releasing a New Version
 
 Development happens on branch `test`; `main` holds released code only. CI runs on both.
 
-1. Bump `<Version>` in `Directory.Build.props`, `McpServer.ServerVersion`, `ExportIndexReport.ToolVersion` and `CapabilitiesProvider.cs`. `ExamplesAndVersionTests` fails if they differ.
+1. Bump `<Version>` in `Directory.Build.props`. Everything else reads it from the assembly (`ToolVersion`).
 2. Push to `test`, wait for green CI, then run the live test on a machine with TIA Portal (`docs/testy-na-zywym-tia.md`).
-3. After the maintainer approves, merge `test` into `main`.
-4. Run the release script on `main` (it pushes, tags and publishes; no version argument needed):
+3. After the maintainer approves, merge `test` into `main`, push it and wait for green CI.
+4. Run the release script on `main`:
    ```powershell
-   .\scripts\release.ps1 -Prerelease
+   .\scripts\release.ps1 -DryRun        # build and package only
+   .\scripts\release.ps1 -Prerelease    # tag and publish
    ```
+   It refuses another branch, a dirty tree, a commit that is not on GitHub, a commit without green CI, and a package with a Siemens assembly or a local path. It pushes only the tag.
 
 ## 6. CAx / AutomationML (.aml) & PROFINET IoSystem (v0.6.0+)
 
@@ -113,7 +120,8 @@ Development happens on branch `test`; `main` holds released code only. CI runs o
   1. `tiagen export <project.ap17> -o .tiagen/before --all --format ai`
   2. Edit or generate a single `.scl` / `.lad.json` / `.xml` file or a lightweight `patch.json`.
   3. `tiagen apply <project.ap17> --device <PLC> --file <block.lad.json> --target-group <group> --json`
-     - Automatically archives a `.zap17` backup before modifying the project.
+     - Automatically archives a `.zap17` backup before modifying the project, as `cax import` does. An existing `--backup` file is never overwritten.
+     - `--timeout` stops at the next safe point without saving; `--attach` refuses a project with unsaved changes. Questions from TIA Portal are declined and recorded in the result.
      - Refuses to overwrite or delete Know-How Protected or Safety (`F_*`) blocks unless `--allow-protected` / `--allow-safety` is explicitly passed.
      - Compiles the modified device and skips `project.Save()` if compiler errors occur (unless `--save-on-error` is passed).
   4. `tiagen export <project.ap17> -o .tiagen/after --all --format ai`
@@ -121,10 +129,10 @@ Development happens on branch `test`; `main` holds released code only. CI runs o
 
 ## 10. MCP Server, JSON Schemas & TIA V17–V20 (v1.0.0+)
 
-- **MCP Mode:** run `tiagen mcp [--tia 17..20]` as a stdio MCP server (see `examples/mcp/`). Stdout is strictly reserved for JSON-RPC 2.0 frames.
+- **MCP Mode:** run `tiagen mcp [--tia 17..20]` as a stdio MCP server (see `examples/mcp/`). Stdout is strictly reserved for JSON-RPC 2.0 frames. `allowSafety`, `allowProtected` and `backup: false` are refused unless the server was started with `--allow-safety`, `--allow-protected` or `--allow-no-backup`.
 - **Schemas:** use `schemas/manifest.schema.json`, `schemas/lad.schema.json`, and `schemas/apply-patch.schema.json` (or `tiagen schema --kind all -o schemas`) to validate files before running Openness.
 - **Dry-Run & In-Place TO Update:** prefer `tiagen apply <proj> --patch <file> --dry-run --json` before live edits, and use `ifExists: "Update"` on `technologyObjects` to tune existing PID/Motion parameters without recreating the object.
-- **Exit Codes:** `0` = success, `1` = validation/Openness/guard/timeout error, `2` = TIA compiler error, `3` = differences detected (`diff --exit-code`).
+- **Exit Codes:** `0` = success, `1` = command line/validation/Openness/guard/timeout error or incomplete `diff`, `2` = TIA compiler error, `3` = differences detected (`diff --exit-code`).
 
 ## 11. Interactive HMI, System FBs & Signal Boards (v1.1.0+)
 
@@ -134,7 +142,7 @@ Reference example: `examples/demo-heating-zone/`.
 - **System FB calls:** `"op": "call"` with `blockType: "SystemFB"`, `version` and `instance` naming the Technology Object. The version must match the TO and the CPU (e.g. `PID_Compact` `2.3` on S7-1200, `2.4` on S7-1500).
 - **OBs:** `secondaryType: "CyclicInterrupt"` with `number`, `cyclicTimeUs`, `phaseOffsetUs`; `secondaryType: "Startup"` with `number: 100`. Use `kind: "LadOb"` in `sources`.
 - **Signal boards:** set `"parent": "Cpu"` on the module. Slot numbers are unique per parent.
-- **HMI (Comfort/Advanced only):** `templates`, `popups` and `screens[].template`; items `Button`, `IOField`, `SymbolicIOField`, `Switch`; `appearance` and `events`. `ClosePopup` accepts `target: "self"`. On WinCC Unified these sections are skipped without a message.
+- **HMI (Comfort/Advanced only):** `templates`, `popups` and `screens[].template`; items `Button`, `IOField`, `SymbolicIOField`, `Switch`; `appearance` and `events`. `ClosePopup` accepts `target: "self"`. On WinCC Unified these sections are skipped with the warning `HMI_UNIFIED_SECTION_SKIPPED`.
 - **Start screen:** not settable by TiaGen, so use `compile: false` for a generated panel until it has been chosen in TIA Portal.
 
 ### SimaticML rules for the generators

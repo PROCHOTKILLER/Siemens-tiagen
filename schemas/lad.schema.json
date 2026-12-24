@@ -1,55 +1,104 @@
 {
   "$schema": "http://json-schema.org/draft-07/schema#",
   "$id": "https://github.com/PROCHOTKILLER/Siemens-tiagen/schemas/lad.schema.json",
-  "title": "TiaGen Declarative LAD Block Specification (v1.0)",
+  "title": "TiaGen Declarative LAD Block Specification (v1.1)",
   "type": "object",
   "required": [
     "blockType",
     "name",
     "networks"
   ],
+  "additionalProperties": false,
+  "patternProperties": {
+    "^\\$": {}
+  },
   "properties": {
-    "$schema": {
-      "type": "string"
-    },
     "blockType": {
       "type": "string",
       "enum": [
+        "OB",
         "FC",
-        "FB",
-        "OB"
+        "FB"
       ]
     },
     "name": {
       "type": "string",
-      "minLength": 1
-    },
-    "number": {
-      "type": "integer",
-      "minimum": 1
+      "minLength": 1,
+      "maxLength": 128
     },
     "autoNumber": {
       "type": "boolean",
       "default": true
     },
+    "number": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "Required when autoNumber is false."
+    },
+    "secondaryType": {
+      "type": "string",
+      "enum": [
+        "ProgramCycle",
+        "Startup",
+        "CyclicInterrupt"
+      ],
+      "default": "ProgramCycle",
+      "description": "OB only."
+    },
+    "cyclicTimeUs": {
+      "type": "integer",
+      "minimum": 500,
+      "description": "Cycle time in microseconds for CyclicInterrupt OBs (e.g. 100000 = 100 ms). Written after the import where TIA Portal allows it; otherwise build and apply report a warning."
+    },
+    "phaseOffsetUs": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "Phase offset in microseconds for CyclicInterrupt OBs. Handled like cyclicTimeUs."
+    },
     "optimizedAccess": {
       "type": "boolean",
       "default": true
     },
+    "returnType": {
+      "type": "string",
+      "default": "Void",
+      "description": "FC only."
+    },
     "title": {
+      "$ref": "#/definitions/multilingualText"
+    },
+    "comment": {
+      "$ref": "#/definitions/multilingualText"
+    },
+    "interface": {
+      "$ref": "#/definitions/interface"
+    },
+    "networks": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "$ref": "#/definitions/network"
+      }
+    }
+  },
+  "definitions": {
+    "multilingualText": {
       "type": "object",
+      "description": "Text per culture, e.g. { \"en-US\": \"Motor control\" }.",
       "additionalProperties": {
         "type": "string"
       }
     },
-    "comment": {
-      "type": "object",
-      "additionalProperties": {
-        "type": "string"
-      }
+    "operand": {
+      "type": [
+        "string",
+        "number"
+      ],
+      "description": "Global tag, DB path (with [index] and .%X0 bit slice), #local variable or literal (e.g. 10, 2.5, T#5s)."
     },
     "interface": {
       "type": "object",
+      "additionalProperties": false,
       "properties": {
         "input": {
           "$ref": "#/definitions/memberList"
@@ -68,206 +117,371 @@
         },
         "constant": {
           "$ref": "#/definitions/memberList"
-        },
-        "returnType": {
-          "type": "string"
         }
       }
     },
-    "networks": {
-      "type": "array",
-      "minItems": 1,
-      "items": {
-        "type": "object",
-        "required": [
-          "elements"
-        ],
-        "properties": {
-          "title": {
-            "type": "object",
-            "additionalProperties": {
-              "type": "string"
-            }
-          },
-          "comment": {
-            "type": "object",
-            "additionalProperties": {
-              "type": "string"
-            }
-          },
-          "elements": {
-            "type": "array",
-            "minItems": 1,
-            "items": {
-              "$ref": "#/definitions/ladElement"
-            }
-          }
-        }
-      }
-    },
-    "secondaryType": {
-      "type": "string",
-      "enum": [
-        "ProgramCycle",
-        "Startup",
-        "CyclicInterrupt"
-      ],
-      "default": "ProgramCycle"
-    },
-    "cyclicTimeUs": {
-      "type": "integer",
-      "minimum": 500,
-      "description": "Cycle time in microseconds for CyclicInterrupt OBs (e.g. 100000 = 100 ms). Written after the import where TIA Portal allows it; otherwise build and apply report a warning."
-    },
-    "phaseOffsetUs": {
-      "type": "integer",
-      "minimum": 0,
-      "description": "Phase offset in microseconds for CyclicInterrupt OBs. Handled like cyclicTimeUs."
-    }
-  },
-  "definitions": {
     "memberList": {
       "type": "array",
       "items": {
-        "type": "object",
-        "required": [
-          "name",
-          "dataType"
-        ],
-        "properties": {
-          "name": {
-            "type": "string"
-          },
-          "dataType": {
-            "type": "string"
-          },
-          "startValue": {
-            "type": "string"
-          },
-          "comment": {
-            "type": "object",
-            "additionalProperties": {
-              "type": "string"
-            }
+        "$ref": "#/definitions/member"
+      }
+    },
+    "member": {
+      "type": "object",
+      "required": [
+        "name",
+        "dataType"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "dataType": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Elementary type, system type (e.g. TON_TIME, CTU_INT) or PLC data type."
+        },
+        "version": {
+          "type": "string"
+        },
+        "startValue": {
+          "$ref": "#/definitions/operand"
+        },
+        "comment": {
+          "$ref": "#/definitions/multilingualText"
+        }
+      }
+    },
+    "network": {
+      "type": "object",
+      "required": [
+        "outputs"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "title": {
+          "$ref": "#/definitions/multilingualText"
+        },
+        "comment": {
+          "$ref": "#/definitions/multilingualText"
+        },
+        "logic": {
+          "$ref": "#/definitions/logicNode",
+          "description": "Input logic. Leave it out for an unconditional rung."
+        },
+        "outputs": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/definitions/outputNode"
           }
         }
       }
     },
-    "ladElement": {
+    "logicNode": {
       "type": "object",
       "required": [
-        "type"
+        "op"
       ],
+      "additionalProperties": false,
       "properties": {
-        "type": {
+        "op": {
           "type": "string",
           "enum": [
-            "NO",
-            "NC",
-            "Coil",
-            "Set",
-            "Reset",
-            "PContact",
-            "NContact",
-            "PTrig",
-            "NTrig",
-            "Or",
-            "SR",
-            "RS",
-            "TON",
-            "TOF",
-            "TP",
-            "CTU",
-            "CTD",
-            "CTUD",
-            "Move",
-            "Eq",
-            "Ne",
-            "Gt",
-            "Ge",
-            "Lt",
-            "Le",
-            "InRange",
-            "OutRange",
-            "Add",
-            "Sub",
-            "Mul",
-            "Div",
-            "NormX",
-            "ScaleX",
-            "Call",
-            "Max",
-            "Min",
-            "Limit"
+            "no",
+            "nc",
+            "not",
+            "and",
+            "or",
+            "p_trig",
+            "n_trig",
+            "cmp",
+            "in_range",
+            "out_range",
+            "ton",
+            "tof",
+            "tp",
+            "tonr",
+            "ctu",
+            "ctd",
+            "ctud",
+            "sr",
+            "rs"
           ]
         },
-        "operand": {
-          "type": "string"
+        "tag": {
+          "$ref": "#/definitions/operand",
+          "description": "Required for no, nc, sr and rs."
+        },
+        "mem": {
+          "$ref": "#/definitions/operand",
+          "description": "Edge memory bit, required for p_trig and n_trig."
+        },
+        "items": {
+          "type": "array",
+          "description": "Child nodes; and/or need at least two.",
+          "items": {
+            "$ref": "#/definitions/logicNode"
+          }
+        },
+        "cmp": {
+          "type": "string",
+          "enum": [
+            "==",
+            "!=",
+            ">",
+            ">=",
+            "<",
+            "<="
+          ]
+        },
+        "dataType": {
+          "type": "string",
+          "description": "Data type for cmp, in_range, out_range and counters."
+        },
+        "left": {
+          "$ref": "#/definitions/operand"
+        },
+        "right": {
+          "$ref": "#/definitions/operand"
+        },
+        "min": {
+          "$ref": "#/definitions/operand"
+        },
+        "value": {
+          "$ref": "#/definitions/operand"
+        },
+        "max": {
+          "$ref": "#/definitions/operand"
         },
         "instance": {
-          "type": "string"
+          "$ref": "#/definitions/operand",
+          "description": "Instance DB or #multi-instance, required for timers and counters."
+        },
+        "pt": {
+          "$ref": "#/definitions/operand"
+        },
+        "et": {
+          "$ref": "#/definitions/operand"
+        },
+        "pv": {
+          "$ref": "#/definitions/operand"
+        },
+        "cv": {
+          "$ref": "#/definitions/operand"
+        },
+        "reset": {
+          "$ref": "#/definitions/operand"
+        },
+        "load": {
+          "$ref": "#/definitions/operand"
+        },
+        "cd": {
+          "$ref": "#/definitions/operand"
+        },
+        "set": {
+          "$ref": "#/definitions/operand"
+        },
+        "resetLogic": {
+          "$ref": "#/definitions/logicNode"
+        },
+        "setLogic": {
+          "$ref": "#/definitions/logicNode"
+        }
+      }
+    },
+    "outputNode": {
+      "type": "object",
+      "required": [
+        "op"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "op": {
+          "type": "string",
+          "enum": [
+            "coil",
+            "ncoil",
+            "set",
+            "reset",
+            "sr",
+            "rs",
+            "move",
+            "ton",
+            "tof",
+            "tp",
+            "tonr",
+            "ctu",
+            "ctd",
+            "ctud",
+            "add",
+            "sub",
+            "mul",
+            "div",
+            "mod",
+            "max",
+            "min",
+            "limit",
+            "convert",
+            "norm_x",
+            "scale_x",
+            "call"
+          ]
+        },
+        "tag": {
+          "$ref": "#/definitions/operand",
+          "description": "Required for coil, ncoil, set, reset, sr and rs."
+        },
+        "from": {
+          "$ref": "#/definitions/operand",
+          "description": "Source of move and convert."
+        },
+        "to": {
+          "$ref": "#/definitions/operand",
+          "description": "Destination of move and convert."
+        },
+        "instance": {
+          "$ref": "#/definitions/operand",
+          "description": "Instance DB, #multi-instance or technology object; required for timers, counters and FB/SystemFB calls."
+        },
+        "pt": {
+          "$ref": "#/definitions/operand"
+        },
+        "et": {
+          "$ref": "#/definitions/operand"
+        },
+        "q": {
+          "$ref": "#/definitions/operand",
+          "description": "Coil wired to the Q (CTUD: QU) output."
+        },
+        "pv": {
+          "$ref": "#/definitions/operand"
+        },
+        "cv": {
+          "$ref": "#/definitions/operand"
+        },
+        "qd": {
+          "$ref": "#/definitions/operand",
+          "description": "Coil wired to the CTUD QD output."
+        },
+        "reset": {
+          "$ref": "#/definitions/operand"
+        },
+        "load": {
+          "$ref": "#/definitions/operand"
+        },
+        "cd": {
+          "$ref": "#/definitions/operand"
+        },
+        "set": {
+          "$ref": "#/definitions/operand"
+        },
+        "resetLogic": {
+          "$ref": "#/definitions/logicNode"
+        },
+        "setLogic": {
+          "$ref": "#/definitions/logicNode"
         },
         "dataType": {
           "type": "string"
         },
-        "in": {
+        "srcType": {
+          "type": "string"
+        },
+        "destType": {
           "type": "string"
         },
         "in1": {
-          "type": "string"
+          "$ref": "#/definitions/operand"
         },
         "in2": {
-          "type": "string"
+          "$ref": "#/definitions/operand"
         },
-        "out": {
-          "type": "string"
-        },
-        "pt": {
-          "type": "string"
-        },
-        "et": {
-          "type": "string"
-        },
-        "pv": {
-          "type": "string"
-        },
-        "cv": {
-          "type": "string"
+        "inputs": {
+          "type": "array",
+          "description": "Two or more inputs for add, mul, max and min.",
+          "items": {
+            "$ref": "#/definitions/operand"
+          }
         },
         "min": {
-          "type": "string"
+          "$ref": "#/definitions/operand"
+        },
+        "value": {
+          "$ref": "#/definitions/operand"
         },
         "max": {
-          "type": "string"
+          "$ref": "#/definitions/operand"
         },
-        "val": {
-          "type": "string"
+        "out": {
+          "$ref": "#/definitions/operand"
         },
-        "branches": {
-          "type": "array",
-          "items": {
-            "type": "array",
-            "items": {
-              "$ref": "#/definitions/ladElement"
-            }
-          }
+        "block": {
+          "type": "string",
+          "description": "Name of the called block."
         },
-        "blockName": {
-          "type": "string"
-        },
-        "callKind": {
+        "blockType": {
           "type": "string",
           "enum": [
-            "FC",
             "FB",
+            "FC",
             "SystemFB"
-          ]
+          ],
+          "default": "FB"
+        },
+        "version": {
+          "type": "string",
+          "description": "Instruction version for SystemFB calls; must match the technology object and the CPU."
         },
         "parameters": {
-          "type": "object",
-          "additionalProperties": {
-            "type": "string"
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/callParameter"
           }
+        },
+        "then": {
+          "type": "array",
+          "description": "Outputs wired in series from ENO (or Q for timers, counters and flip-flops).",
+          "items": {
+            "$ref": "#/definitions/outputNode"
+          }
+        }
+      }
+    },
+    "callParameter": {
+      "type": "object",
+      "required": [
+        "name"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "section": {
+          "type": "string",
+          "enum": [
+            "Input",
+            "Output",
+            "InOut",
+            "Return"
+          ],
+          "default": "Input"
+        },
+        "dataType": {
+          "type": "string",
+          "default": "Bool"
+        },
+        "value": {
+          "type": [
+            "string",
+            "number",
+            "null"
+          ],
+          "description": "Operand as in the other fields. Null or left out: the parameter is not connected."
         }
       }
     }

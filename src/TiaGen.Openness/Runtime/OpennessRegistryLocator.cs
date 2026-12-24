@@ -8,14 +8,6 @@ using TiaGen.Core.Runtime;
 
 namespace TiaGen.Openness.Runtime
 {
-    public sealed class OpennessInstallationInfo
-    {
-        public string PortalVersionKey { get; set; }
-        public string PublicApiVersion { get; set; }
-        public string EngineeringDllPath { get; set; }
-        public string PublicApiDirectory { get; set; }
-    }
-
     public static class OpennessRegistryLocator
     {
         private const string BaseRegistryPath = @"SOFTWARE\Siemens\Automation\Openness";

@@ -7,19 +7,6 @@ using Microsoft.Win32;
 
 namespace TiaGen.Openness.Runtime
 {
-    public sealed class WhitelistStatus
-    {
-        public int TiaMajorVersion { get; set; }
-        public string ExecutablePath { get; set; }
-        public string ExpectedHash { get; set; }
-        public string ExpectedDateModifiedUtc { get; set; }
-        public string RegisteredHash { get; set; }
-        public string RegisteredDateModifiedUtc { get; set; }
-        public bool IsValid =>
-            string.Equals(ExpectedHash, RegisteredHash, StringComparison.Ordinal) &&
-            string.Equals(ExpectedDateModifiedUtc, RegisteredDateModifiedUtc, StringComparison.Ordinal);
-    }
-
     public static class WhitelistManager
     {
         public static (string hashBase64, string dateUtc) ComputeFingerprint(string exePath)

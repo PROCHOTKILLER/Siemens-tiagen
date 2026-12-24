@@ -8,6 +8,7 @@ using Siemens.Engineering.Library;
 using Siemens.Engineering.Library.MasterCopies;
 using Siemens.Engineering.Library.Types;
 using TiaGen.Core.Planning;
+using TiaGen.Core.Reporting;
 
 namespace TiaGen.Openness.Libraries
 {
@@ -19,10 +20,13 @@ namespace TiaGen.Openness.Libraries
     {
         private readonly Dictionary<string, ILibrary> _libraries = new Dictionary<string, ILibrary>(StringComparer.OrdinalIgnoreCase);
         private readonly List<UserGlobalLibrary> _openedGlobalLibraries = new List<UserGlobalLibrary>();
+        private readonly List<DiagnosticIssue> _warnings;
         private bool _disposed;
 
-        public GlobalLibraryRegistry(Project project)
+        /// <param name="warnings">Receives problems with closing a library.</param>
+        public GlobalLibraryRegistry(Project project, List<DiagnosticIssue> warnings)
         {
+            _warnings = warnings ?? throw new ArgumentNullException(nameof(warnings));
             if (project == null) throw new ArgumentNullException(nameof(project));
             _libraries[ProjectPlanner.ProjectLibraryAlias] = project.ProjectLibrary;
         }
@@ -201,7 +205,19 @@ namespace TiaGen.Openness.Libraries
 
             for (int i = _openedGlobalLibraries.Count - 1; i >= 0; i--)
             {
-                try { _openedGlobalLibraries[i].Close(); } catch { }
+                try
+                {
+                    _openedGlobalLibraries[i].Close();
+                }
+                catch (Exception ex)
+                {
+                    _warnings.Add(new DiagnosticIssue
+                    {
+                        Code = "LIBRARY_CLOSE_FAILED",
+                        Severity = DiagnosticSeverity.Warning,
+                        Message = "A global library could not be closed: " + ex.Message
+                    });
+                }
             }
             _openedGlobalLibraries.Clear();
             _libraries.Clear();

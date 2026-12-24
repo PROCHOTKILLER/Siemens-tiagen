@@ -132,7 +132,8 @@ namespace TiaGen.Cli
             for (int i = 0; i < args.Length - 1; i++)
             {
                 if (string.Equals(args[i], "--tia", StringComparison.OrdinalIgnoreCase) &&
-                    int.TryParse(args[i + 1], out int parsed))
+                    int.TryParse(args[i + 1], out int parsed) &&
+                    parsed >= 17 && parsed <= 20)
                 {
                     return parsed;
                 }
@@ -161,7 +162,10 @@ namespace TiaGen.Cli
                         if (m.Success && int.TryParse(m.Groups[1].Value, out int ver))
                             return ver;
                     }
-                    catch { }
+                    catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
+                    {
+                        // The command itself reads the file again and reports the problem.
+                    }
                 }
             }
 

@@ -3,8 +3,15 @@
     <TargetFramework>netstandard2.0</TargetFramework>
     <RootNamespace>TiaGen.Core</RootNamespace>
     <AssemblyName>TiaGen.Core</AssemblyName>
+    <EnableNETAnalyzers>true</EnableNETAnalyzers>
+    <!-- A fixed level: the rules of a newer SDK must not break the build. -->
+    <AnalysisLevel>10.0-recommended</AnalysisLevel>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="Newtonsoft.Json" />
+  </ItemGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="..\..\schemas\*.schema.json" LogicalName="TiaGen.Core.Schema.%(Filename)%(Extension)" />
   </ItemGroup>
 </Project>

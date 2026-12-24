@@ -3,7 +3,7 @@
 All notable changes to **TiaGen** are documented in this file.
 
 ## [1.1.0] - Unreleased
-The 1.0.0 features pass the live test on TIA Portal V17. Of the new features, `max`, `limit`, array indexes, bit slices, the startup OB, signal boards and the cyclic OB with `PID_Compact` build and compile there without errors. The generated WinCC Comfort panel (tags, text list, template, popup, two screens with buttons, I/O fields, switch, events and appearance) imports there, and an export of the result contains everything the manifest declares. Not tested on TIA Portal yet: compiling the panel, `SetTag`, `InvertBit`, output-only symbolic I/O fields and a cycle time other than the default 100 ms (see `docs/testy-na-zywym-tia.md`).
+The 1.0.0 features pass the live test on TIA Portal V17. Of the new features, `max`, `limit`, array indexes, bit slices, the startup OB, signal boards and the cyclic OB with `PID_Compact` build and compile there without errors. The generated WinCC Comfort panel (tags, text list, template, popup, two screens with buttons, I/O fields, switch, events and appearance) imports there, and an export of the result contains everything the manifest declares. Those runs used commit `61cce1e`; the safety, structure and tooling changes made after it have not been compiled or run on a TIA Portal machine yet. Also not tested on TIA Portal: compiling the panel, `SetTag`, `InvertBit`, output-only symbolic I/O fields and a cycle time other than the default 100 ms (see `docs/testy-na-zywym-tia.md`).
 
 ### Added
 - **Interactive HMI items (WinCC Comfort/Advanced):** `Button`, `IOField`, `SymbolicIOField` and `Switch` with tag bindings, range-based `appearance` colors and `events` (`ActivateScreen`, `ShowPopupScreen`, `ClosePopup`, `SetBit`, `ResetBit`, `InvertBit`, `SetTag`, `IncreaseTag`, `DecreaseTag`).
@@ -13,14 +13,36 @@ The 1.0.0 features pass the live test on TIA Portal V17. Of the new features, `m
 - **Cyclic interrupt and startup OBs** from `.lad.json`, with `cyclicTimeUs` and `phaseOffsetUs`.
 - **S7-1200 signal boards:** `modules[].parent: "Cpu"`.
 - **Example `examples/demo-heating-zone`** covering the features above.
-- **Tests** that plan or compile the shipped examples and keep all version constants in step with `Directory.Build.props`.
+- **Tests** that plan or compile the shipped examples, check them against the JSON schemas and compare the reported version with `Directory.Build.props`.
+- **Backup** before `cax import` and before `build` on an existing project (`--backup <path>` for `cax import`, `--no-backup` for both).
+- `SECURITY.md`, `CONTRIBUTING.md`, `CODE_OF_CONDUCT.md`, `THIRD-PARTY-NOTICES.md` and `.editorconfig`.
 
 ### Changed
+- **Strict input (breaking):** unknown command line options, options without a value, unknown JSON fields, `null` in a list, and unknown `accessLevel` or `masterSecretMode` values are errors. They used to be ignored, so `apply --dry-rn` changed the project.
+- **MCP permissions (breaking):** `allowSafety`, `allowProtected` and `backup: false` need a server started with `--allow-safety`, `--allow-protected` or `--allow-no-backup`.
+- **`build` with `CreateOrOverwrite`** moves the existing project aside as `<folder>.previous-<stamp>` and removes it only after the new project is saved. A folder that is not a TIA project is refused.
+- **`apply --timeout`** stops at the next safe point without saving, instead of reporting an error while the work went on.
+- **`--attach`** refuses a project with unsaved changes and an ambiguous choice of TIA Portal instances. Questions from TIA Portal are declined and recorded in the result.
+- **AI export:** a counter whose output is not used in the rung lists its `CU`, `CD`, `R` and `LD` conditions.
+- **`verify`** message paths start with the device name.
+- **`ip.router`** is gone from the manifest schema, because it never had any effect.
+- **Release script:** publishes only from a clean, pushed `main` with green CI, no longer pushes the branch, packs the licences and writes ZIP entries with `/`. `PathMap` keeps local paths out of `tiagen.exe`.
+- **Tests and CI run on .NET 10,** because support for .NET 8 has ended. Building the solution needs the .NET 10 SDK. Newtonsoft.Json is 13.0.4.
+- **Code structure:** one type per file, smaller classes, shared command handling for the CLI and MCP. Analyzer and compiler warnings are errors in `TiaGen.Core`.
 - **`scripts/e2e-smoke.ps1` rewritten:** records every step instead of stopping at the first failure, no longer depends on drive `D:`, refuses an outdated `tiagen.exe`, builds the 1.1.0 example in three variants and packs masked logs and exports into one ZIP. `-Only Zone` repeats just the 1.1.0 example. Between steps it waits for the TIA Portal process to exit, and it repeats a build once after a TIA Portal crash, but not after a rejected import; the first failure stays in the results. The log of a failed build also lists leftover Siemens processes and related Windows application errors.
 - **Fatal TIA Portal errors** list the exception type and inner exceptions, and failed `build` and `apply` results include the TIA Portal notifications.
 - **README** rewritten; guide for live tests added in `docs/testy-na-zywym-tia.md`.
 
+### Security
+- Passwords from a manifest are masked in plans, logs and MCP answers.
+- A block whose Safety or Know-How state cannot be read counts as protected.
+
 ### Fixed
+- **`diff`** reports a file it cannot read as an incomplete comparison (exit code 1) instead of "no differences", and it now compares `hardware.json`.
+- **Settings that could not be applied** give a warning instead of disappearing.
+- **`schemas/lad.schema.json`** describes the real `.lad.json` format.
+- **MCP server:** `Content-Length` counts bytes, and a malformed request no longer ends the server.
+- An existing `--backup` file is no longer deleted. Output files are written completely or not at all.
 - **LAD `max`, `min`, `limit`** are written as the versioned library instructions `MAX`, `MIN` and `LIMIT`. TIA Portal V17 rejected the previous form ("ENO cannot be deactivated for the 'Max' instruction").
 - **Cyclic OBs:** `CyclicTime` and `PhaseOffset` are no longer written to the XML, because TIA Portal V17 rejects the import ("Missing 'ReadOnly' XML attribute for the 'CyclicTime' attribute"). `build` and `apply` read the values after the import, set them where TIA Portal allows it and warn when they differ from the request (`Data.cyclicTimings`).
 - **LAD:** wires of unconnected input pins list `OpenCon` first, as in TIA Portal exports.
@@ -33,9 +55,8 @@ The 1.0.0 features pass the live test on TIA Portal V17. Of the new features, `m
 
 ### Known limitations
 - The Siemens manuals for V17 and V18 list `CyclicTime` and `PhaseOffset` as read-only, although V17 reports both as writable. Setting a cycle other than the TIA Portal default (100 ms) is untested; if TIA Portal refuses, TiaGen warns and the cycle has to be set in the OB properties.
-- Declarative screens, templates, popups and text lists are skipped without a message on WinCC Unified.
+- Declarative screens, templates, popups and text lists are skipped on WinCC Unified, with the warning `HMI_UNIFIED_SECTION_SKIPPED`.
 - The start screen of a panel is not set; choose it in TIA Portal before compiling the HMI.
-- `schemas/lad.schema.json` does not describe the current `.lad.json` format (it expects `type`/`operand` instead of `op`/`tag`). Use `tiagen compile-lad` to validate LAD files.
 
 ## [1.0.0] - 2026-12-22
 ### Added

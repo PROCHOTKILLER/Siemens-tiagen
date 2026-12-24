@@ -1,4 +1,3 @@
-using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -15,28 +14,12 @@ namespace TiaGen.Openness.Inspection
     {
         public ToolResult InspectLibrary(string libraryPath, bool attachRunning)
         {
-            var result = new ToolResult { Command = "inspect-library", Ok = false };
-            string absPath = Path.GetFullPath(libraryPath);
-            if (!File.Exists(absPath))
+            string file = Path.GetFullPath(libraryPath);
+            return ProjectOperation.RunInSession("inspect-library", file, "TIA global library file", attachRunning, (session, result) =>
             {
-                result.Diagnostics.Add(new DiagnosticIssue
-                {
-                    Code = "FILE_NOT_FOUND",
-                    Severity = DiagnosticSeverity.Error,
-                    Message = $"TIA global library file not found: '{absPath}'. (If the path contains spaces, wrap it in quotes.)",
-                    Path = absPath
-                });
-                result.ExitCode = 1;
-                return result;
-            }
-
-            using (var session = attachRunning ? TiaSession.AttachFirstRunning() : TiaSession.StartNew(false))
-            {
-                UserGlobalLibrary library = null;
+                UserGlobalLibrary library = session.Portal.GlobalLibraries.Open(new FileInfo(file), OpenMode.ReadOnly);
                 try
                 {
-                    library = session.Portal.GlobalLibraries.Open(new FileInfo(absPath), OpenMode.ReadOnly);
-
                     var masterCopies = new List<string>();
                     CollectMasterCopies(library.MasterCopyFolder, string.Empty, masterCopies);
 
@@ -44,25 +27,15 @@ namespace TiaGen.Openness.Inspection
                     CollectTypes(library.TypeFolder, string.Empty, types);
 
                     result.Data["libraryName"] = library.Name;
-                    result.Data["path"] = absPath;
+                    result.Data["path"] = file;
                     result.Data["masterCopies"] = masterCopies;
                     result.Data["types"] = types;
-                    result.Ok = true;
-                    result.ExitCode = 0;
-                }
-                catch (Exception ex)
-                {
-                    result.Diagnostics.Add(OpennessExceptionMapper.Map(ex, absPath));
-                    result.Ok = false;
-                    result.ExitCode = 1;
                 }
                 finally
                 {
-                    if (library != null) { try { library.Close(); } catch { } }
+                    library.Close();
                 }
-            }
-
-            return result;
+            });
         }
 
         private static void CollectMasterCopies(MasterCopyFolder folder, string prefix, List<string> target)

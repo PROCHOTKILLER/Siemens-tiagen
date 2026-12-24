@@ -3,8 +3,13 @@
     <LangVersion>10.0</LangVersion>
     <Nullable>disable</Nullable>
     <ImplicitUsings>disable</ImplicitUsings>
+    <!-- Warnings are errors in TiaGen.Core and its tests, which CI builds. The other two projects compile only
+         against a local TIA Portal, so a warning from a newer SDK must not block the build there. -->
     <TreatWarningsAsErrors>false</TreatWarningsAsErrors>
+    <WarningsNotAsErrors>$(WarningsNotAsErrors);NU1901;NU1902;NU1903;NU1904</WarningsNotAsErrors>
     <Deterministic>true</Deterministic>
+    <!-- Keeps the local folder and user name out of the published tiagen.exe. -->
+    <PathMap Condition="'$(Configuration)' == 'Release'">$(MSBuildThisFileDirectory)=/_/</PathMap>
     <Authors>TiaGen</Authors>
     <Version>1.1.0</Version>
     <EnableSourceControlManagerQueries>false</EnableSourceControlManagerQueries>

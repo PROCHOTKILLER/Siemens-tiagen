@@ -1,10 +1,10 @@
 using System;
 using System.Collections.Generic;
-using System.Globalization;
 using System.IO;
 using Siemens.Engineering;
 using Siemens.Engineering.HW;
 using Siemens.Engineering.SW;
+using TiaGen.Core.IO;
 using TiaGen.Core.Lad;
 using TiaGen.Core.Planning;
 using TiaGen.Core.Reporting;
@@ -14,276 +14,224 @@ using TiaGen.Openness.Session;
 
 namespace TiaGen.Openness.Executors
 {
+    /// <summary>
+    /// Builds a project from a manifest. Everything except the changes themselves (project, libraries, CAx, cyclic
+    /// OB timing, compilation, save, archive) must run outside ExclusiveAccess / Transaction.
+    /// </summary>
     public sealed class BuildOrchestrator
     {
-        public ToolResult ExecuteBuild(ExecutionPlan plan, bool forceUi, bool attachRunning)
-        {
-            var result = new ToolResult { Command = "build", Ok = false };
-            var manifest = plan.Manifest;
-            bool withUi = forceUi || string.Equals(manifest.Tia.Mode, "WithUserInterface", StringComparison.OrdinalIgnoreCase);
+        private readonly PlcSoftwareExecutor _plcExecutor = new PlcSoftwareExecutor();
+        private readonly HmiSoftwareExecutor _hmiExecutor = new HmiSoftwareExecutor();
 
-            // PHASE 1: Session, Project, GlobalLibraries & optional CAx/AML import (MUST stay outside Transaction)
-            using (var session = attachRunning
-                ? TiaSession.AttachFirstRunning(manifest.Tia.DisableGlobalSearch)
-                : TiaSession.StartNew(withUi, manifest.Tia.DisableGlobalSearch))
+        /// <param name="backup">Archive an existing project before changing it; used only by mode 'OpenExisting'.</param>
+        public ToolResult ExecuteBuild(ExecutionPlan plan, bool forceUi, bool attachRunning, bool backup)
+        {
+            var tia = plan.Manifest.Tia;
+            bool withUi = forceUi || string.Equals(tia.Mode, "WithUserInterface", StringComparison.OrdinalIgnoreCase);
+
+            // An existing project selects the instance to attach to; a new one is not open anywhere yet.
+            string attachTarget = ProjectPreparer.IsOpenExisting(plan) ? plan.ExpectedProjectFileAbsolute : null;
+
+            return ProjectOperation.RunInSession("build", null, null, attachRunning,
+                (session, result) => Build(session, plan, backup, result), withUi, tia.DisableGlobalSearch, attachTarget);
+        }
+
+        private void Build(TiaSession session, ExecutionPlan plan, bool backup, ToolResult result)
+        {
+            result.Data["saved"] = false;
+            ExistingProjectFolder replaced = null;
+            ProjectHandle handle = null;
+            try
             {
-                Project project = null;
-                GlobalLibraryRegistry libraries = null;
+                handle = ProjectPreparer.OpenOrCreate(session, plan, out replaced);
+                if (ProjectPreparer.IsOpenExisting(plan))
+                {
+                    handle.EnsureNoUnsavedChanges();
+                    if (backup) ProjectBackup.Create(handle.Project, null, result);
+                }
+                BuildProject(session, handle.Project, plan, result);
+            }
+            finally
+            {
+                handle?.CloseIfOpenedHere(result);
+                SettleReplacedProject(replaced, result);
+            }
+        }
+
+        private void BuildProject(TiaSession session, Project project, ExecutionPlan plan, ToolResult result)
+        {
+            ProjectPreparer.ApplyOptions(project, plan, result.Diagnostics);
+            ImportCax(project, plan, result);
+
+            List<string> compileTargets;
+            using (var libraries = new GlobalLibraryRegistry(project, result.Diagnostics))
+            {
+                libraries.OpenGlobalLibraries(session.Portal, plan.ResolvedLibraries);
+                compileTargets = ApplyManifest(session, project, plan, libraries, result.Diagnostics);
+            }
+
+            ApplyCyclicTimings(project, plan, result);
+            Compile(project, compileTargets, result);
+
+            project.Save();
+            result.Data["saved"] = true;
+            result.Data["projectPath"] = project.Path.FullName;
+            result.Artifacts.Add(project.Path.FullName);
+
+            Archive(project, plan, result);
+
+            bool compileOk = result.Compiler == null || result.Compiler.ErrorCount == 0;
+            result.Ok = compileOk;
+            result.ExitCode = compileOk ? 0 : 2;
+        }
+
+        private static void ImportCax(Project project, ExecutionPlan plan, ToolResult result)
+        {
+            if (string.IsNullOrWhiteSpace(plan.AmlImportFileAbsolute)) return;
+
+            string logPath = Path.Combine(plan.TargetDirectoryAbsolute, $"{plan.ProjectName}.cax-import.log");
+            CaxOperationSummary summary = CaxService.ImportIntoProject(
+                project, plan.AmlImportFileAbsolute, plan.Manifest.Hardware?.AmlImportOptions, logPath);
+
+            result.Data["caxImport"] = summary;
+            if (File.Exists(summary.LogFile)) result.Artifacts.Add(summary.LogFile);
+            if (!summary.Succeeded)
+            {
+                throw new ToolException("CAX_IMPORT_FAILED",
+                    $"CAx/AML import of '{plan.AmlImportFileAbsolute}' failed. See log: '{summary.LogFile}'.", summary.LogFile);
+            }
+        }
+
+        /// <summary>All mutations in one transaction: an exception rolls back every change.</summary>
+        /// <returns>Names of the devices to compile.</returns>
+        private List<string> ApplyManifest(
+            TiaSession session, Project project, ExecutionPlan plan, GlobalLibraryRegistry libraries, List<DiagnosticIssue> warnings)
+        {
+            var compileTargets = new List<string>();
+            using (ExclusiveAccess access = session.Portal.ExclusiveAccess("TiaGen Build: " + plan.ProjectName))
+            using (Transaction tx = access.Transaction(project, "TiaGen Apply Manifest"))
+            {
+                Dictionary<string, Device> devices = new HardwareExecutor().Apply(project, plan.Manifest.Hardware, libraries, warnings);
+
+                foreach (ResolvedPlcPlan plcPlan in PlcPlans(plan))
+                {
+                    Device device = FindTarget(project, devices, plcPlan.TargetDevice, "PLC");
+                    PlcSoftware plc = _plcExecutor.FindPlcSoftware(device)
+                        ?? throw new ToolException("TARGET_DEVICE_NO_SOFTWARE", $"Device '{device.Name}' has no PlcSoftware container.");
+
+                    _plcExecutor.Apply(project, plc, plcPlan, plan, libraries, warnings);
+                    AddCompileTarget(compileTargets, device, plcPlan.Options == null || plcPlan.Options.Compile);
+                }
+
+                foreach (ResolvedHmiPlan hmiPlan in plan.ResolvedHmis ?? new List<ResolvedHmiPlan>())
+                {
+                    if (string.IsNullOrWhiteSpace(hmiPlan.TargetDevice)) continue;
+
+                    Device device = FindTarget(project, devices, hmiPlan.TargetDevice, "HMI");
+                    object hmi = _hmiExecutor.FindHmiSoftware(device)
+                        ?? throw new ToolException("TARGET_DEVICE_NO_SOFTWARE",
+                            $"Device '{device.Name}' has no HMI software container (HmiTarget / HmiSoftware).");
+
+                    _hmiExecutor.Apply(project, hmi, hmiPlan, plan, libraries, warnings);
+                    AddCompileTarget(compileTargets, device, hmiPlan.Options == null || hmiPlan.Options.Compile);
+                }
+
+                tx.CommitOnDispose();
+            }
+            return compileTargets;
+        }
+
+        private static Device FindTarget(Project project, Dictionary<string, Device> created, string name, string kind)
+        {
+            return created.TryGetValue(name, out Device device)
+                ? device
+                : DeviceFinder.ResolveTarget(project, name, kind, null);
+        }
+
+        private static void AddCompileTarget(List<string> targets, Device device, bool compile)
+        {
+            if (compile && !targets.Exists(name => string.Equals(name, device.Name, StringComparison.OrdinalIgnoreCase)))
+                targets.Add(device.Name);
+        }
+
+        // The import cannot carry the timing of cyclic OBs, and setting it must stay outside the transaction.
+        private void ApplyCyclicTimings(Project project, ExecutionPlan plan, ToolResult result)
+        {
+            var timings = new List<CyclicTimingReading>();
+            foreach (ResolvedPlcPlan plcPlan in PlcPlans(plan))
+            {
+                Device device = DeviceFinder.Find(project, plcPlan.TargetDevice);
+                PlcSoftware plc = device == null ? null : _plcExecutor.FindPlcSoftware(device);
+                if (plc != null) result.Diagnostics.AddRange(_plcExecutor.ApplyCyclicTimings(plc, plcPlan, timings));
+            }
+            if (timings.Count > 0) result.Data["cyclicTimings"] = timings;
+        }
+
+        private static void Compile(Project project, List<string> deviceNames, ToolResult result)
+        {
+            var perDevice = new Dictionary<string, CompilerSummary>(StringComparer.OrdinalIgnoreCase);
+            foreach (string name in deviceNames)
+            {
+                Device device = DeviceFinder.Find(project, name);
+                CompilerSummary summary = device == null ? null : ProjectCompiler.Compile(device);
+                if (summary == null) continue;
+
+                perDevice[name] = summary;
+                result.Compiler = CompilerSummaryMerger.Merge(result.Compiler, summary, name);
+            }
+
+            result.Data["compiledDevices"] = deviceNames;
+            if (perDevice.Count > 1) result.Data["compilers"] = perDevice;
+        }
+
+        private static void Archive(Project project, ExecutionPlan plan, ToolResult result)
+        {
+            var archive = plan.Manifest.Project.Archive;
+            if (archive == null || !archive.Enabled) return;
+
+            string fileName = string.IsNullOrWhiteSpace(archive.FileName)
+                ? $"{plan.ProjectName}.zap{plan.TiaMajorVersion}"
+                : archive.FileName;
+            ProjectArchivationMode mode = string.Equals(archive.Mode, "Compressed", StringComparison.OrdinalIgnoreCase)
+                ? ProjectArchivationMode.Compressed
+                : ProjectArchivationMode.DiscardRestorableDataAndCompressed;
+
+            ProjectBackup.ArchiveReplacing(project, new DirectoryInfo(plan.TargetDirectoryAbsolute), fileName, mode);
+            result.Artifacts.Add(Path.Combine(plan.TargetDirectoryAbsolute, fileName));
+        }
+
+        /// <summary>The previous project is removed only when the new one is saved; otherwise the user is told where it is.</summary>
+        private static void SettleReplacedProject(ExistingProjectFolder replaced, ToolResult result)
+        {
+            if (replaced == null) return;
+
+            string reason = "The build did not finish";
+            if (Equals(result.Data["saved"], true))
+            {
                 try
                 {
-                    project = OpenOrCreateProject(session.Portal, plan);
-                    ConfigureLanguagesAndProjectOptions(project, plan);
-
-                    // Optional CAx / AutomationML (.aml) hardware import (runs outside ExclusiveAccess/Transaction)
-                    if (!string.IsNullOrWhiteSpace(plan.AmlImportFileAbsolute))
-                    {
-                        string amlLogPath = Path.Combine(plan.TargetDirectoryAbsolute, $"{plan.ProjectName}.cax-import.log");
-                        CaxOperationSummary caxSum = CaxService.ImportIntoProject(
-                            project,
-                            plan.AmlImportFileAbsolute,
-                            manifest.Hardware?.AmlImportOptions,
-                            amlLogPath);
-
-                        result.Data["caxImport"] = caxSum;
-                        if (File.Exists(caxSum.LogFile))
-                            result.Artifacts.Add(caxSum.LogFile);
-
-                        if (!caxSum.Succeeded)
-                        {
-                            throw new InvalidOperationException(
-                                $"CAx/AML import of '{plan.AmlImportFileAbsolute}' failed. See log: '{caxSum.LogFile}'.");
-                        }
-                    }
-
-                    libraries = new GlobalLibraryRegistry(project);
-                    libraries.OpenGlobalLibraries(session.Portal, plan.ResolvedLibraries);
-
-                    var compileTargetNames = new List<string>();
-                    var seenCompileTargets = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-
-                    // PHASE 2: Atomic project mutations inside ExclusiveAccess + Transaction
-                    Dictionary<string, Device> devices;
-                    using (ExclusiveAccess access = session.Portal.ExclusiveAccess("TiaGen Build: " + plan.ProjectName))
-                    {
-                        using (Transaction tx = access.Transaction(project, "TiaGen Apply Manifest"))
-                        {
-                            var hwExec = new HardwareExecutor();
-                            devices = hwExec.Apply(project, manifest.Hardware, libraries);
-
-                            // 2a. Apply all PLC configurations (supports legacy $.plc and multi-PLC $.plcs[])
-                            var plcExec = new PlcSoftwareExecutor();
-                            foreach (var plcPlan in plan.ResolvedPlcs ?? new List<ResolvedPlcPlan>())
-                            {
-                                if (string.IsNullOrWhiteSpace(plcPlan.TargetDevice)) continue;
-
-                                if (!devices.TryGetValue(plcPlan.TargetDevice, out Device targetDev))
-                                    targetDev = HardwareExecutor.FindDeviceAnywhere(project, plcPlan.TargetDevice);
-
-                                if (targetDev == null)
-                                    throw new InvalidOperationException($"Target PLC device '{plcPlan.TargetDevice}' not found.");
-
-                                PlcSoftware plcSoftware = plcExec.FindPlcSoftware(targetDev)
-                                    ?? throw new InvalidOperationException($"Device '{targetDev.Name}' has no PlcSoftware container.");
-
-                                plcExec.Apply(project, plcSoftware, plcPlan, plan, libraries);
-
-                                if ((plcPlan.Options == null || plcPlan.Options.Compile) && seenCompileTargets.Add(targetDev.Name))
-                                    compileTargetNames.Add(targetDev.Name);
-                            }
-
-                            // 2b. Apply all HMI configurations ($.hmis[])
-                            var hmiExec = new HmiSoftwareExecutor();
-                            foreach (var hmiPlan in plan.ResolvedHmis ?? new List<ResolvedHmiPlan>())
-                            {
-                                if (string.IsNullOrWhiteSpace(hmiPlan.TargetDevice)) continue;
-
-                                if (!devices.TryGetValue(hmiPlan.TargetDevice, out Device targetDev))
-                                    targetDev = HardwareExecutor.FindDeviceAnywhere(project, hmiPlan.TargetDevice);
-
-                                if (targetDev == null)
-                                    throw new InvalidOperationException($"Target HMI device '{hmiPlan.TargetDevice}' not found.");
-
-                                object hmiSoftware = hmiExec.FindHmiSoftware(targetDev)
-                                    ?? throw new InvalidOperationException($"Device '{targetDev.Name}' has no HMI software container (HmiTarget / HmiSoftware).");
-
-                                hmiExec.Apply(project, hmiSoftware, hmiPlan, plan, libraries);
-
-                                if ((hmiPlan.Options == null || hmiPlan.Options.Compile) && seenCompileTargets.Add(targetDev.Name))
-                                    compileTargetNames.Add(targetDev.Name);
-                            }
-
-                            tx.CommitOnDispose();
-                        }
-                    }
-
-                    // Timing of cyclic OBs: the import cannot carry it (MUST stay outside Transaction)
-                    var timings = new List<CyclicTimingReading>();
-                    var timingExec = new PlcSoftwareExecutor();
-                    foreach (var plcPlan in plan.ResolvedPlcs ?? new List<ResolvedPlcPlan>())
-                    {
-                        if (string.IsNullOrWhiteSpace(plcPlan.TargetDevice)) continue;
-                        Device timingDevice = HardwareExecutor.FindDeviceAnywhere(project, plcPlan.TargetDevice);
-                        PlcSoftware timingPlc = timingDevice == null ? null : timingExec.FindPlcSoftware(timingDevice);
-                        if (timingPlc != null)
-                            result.Diagnostics.AddRange(timingExec.ApplyCyclicTimings(timingPlc, plcPlan, timings));
-                    }
-                    if (timings.Count > 0) result.Data["cyclicTimings"] = timings;
-
-                    // PHASE 3: Compile all targeted PLC & HMI devices, Save & Archive (MUST stay outside Transaction)
-                    var perDeviceCompilers = new Dictionary<string, CompilerSummary>(StringComparer.OrdinalIgnoreCase);
-                    foreach (string devName in compileTargetNames)
-                    {
-                        Device compileDevice = HardwareExecutor.FindDeviceAnywhere(project, devName);
-                        if (compileDevice == null) continue;
-
-                        CompilerSummary comp = ProjectCompiler.Compile(compileDevice);
-                        if (comp != null)
-                        {
-                            perDeviceCompilers[devName] = comp;
-                            result.Compiler = MergeCompilerSummary(result.Compiler, comp, devName);
-                        }
-                    }
-
-                    if (perDeviceCompilers.Count > 1)
-                    {
-                        result.Data["compilers"] = perDeviceCompilers;
-                    }
-
-                    project.Save();
-                    result.Artifacts.Add(project.Path.FullName);
-
-                    if (manifest.Project.Archive != null && manifest.Project.Archive.Enabled)
-                    {
-                        string archiveName = string.IsNullOrWhiteSpace(manifest.Project.Archive.FileName)
-                            ? $"{plan.ProjectName}.zap{plan.TiaMajorVersion}"
-                            : manifest.Project.Archive.FileName;
-
-                        var archMode = string.Equals(manifest.Project.Archive.Mode, "Compressed", StringComparison.OrdinalIgnoreCase)
-                            ? ProjectArchivationMode.Compressed
-                            : ProjectArchivationMode.DiscardRestorableDataAndCompressed;
-
-                        var archDir = new DirectoryInfo(plan.TargetDirectoryAbsolute);
-                        string archFile = Path.Combine(archDir.FullName, archiveName);
-                        if (File.Exists(archFile))
-                            File.Delete(archFile);
-                        project.Archive(archDir, archiveName, archMode);
-                        result.Artifacts.Add(archFile);
-                    }
-
-                    bool compileOk = result.Compiler == null || result.Compiler.ErrorCount == 0;
-                    result.Ok = compileOk;
-                    result.ExitCode = compileOk ? 0 : 2;
-                    result.Data["projectPath"] = project.Path.FullName;
-                    result.Data["compiledDevices"] = compileTargetNames;
-                    result.Data["notifications"] = session.Notifications;
+                    replaced.Discard();
+                    return;
                 }
-                catch (Exception ex)
+                catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
                 {
-                    while (ex is System.Reflection.TargetInvocationException tie && tie.InnerException != null)
-                        ex = tie.InnerException;
-                    result.Diagnostics.Add(OpennessExceptionMapper.Map(ex, "build"));
-                    result.Data["notifications"] = session.Notifications;
-                    result.Ok = false;
-                    result.ExitCode = 1;
-                }
-                finally
-                {
-                    // PHASE 4: Close GlobalLibraries & Project (MUST stay outside Transaction)
-                    if (libraries != null)
-                    {
-                        try { libraries.Dispose(); } catch { }
-                    }
-                    if (project != null)
-                    {
-                        try { project.Close(); } catch { }
-                    }
+                    reason = $"It could not be removed ({ex.Message})";
                 }
             }
 
-            return result;
+            result.Data["previousProject"] = replaced.MovedTo;
+            result.Diagnostics.Add(new DiagnosticIssue
+            {
+                Code = "PREVIOUS_PROJECT_KEPT",
+                Severity = DiagnosticSeverity.Warning,
+                Message = $"The previous project is kept in '{replaced.MovedTo}'. {reason}.",
+                Path = replaced.MovedTo
+            });
         }
 
-        private static CompilerSummary MergeCompilerSummary(CompilerSummary target, CompilerSummary part, string deviceName)
+        private static IEnumerable<ResolvedPlcPlan> PlcPlans(ExecutionPlan plan)
         {
-            if (part == null) return target;
-            if (target == null)
-            {
-                target = new CompilerSummary { State = "Success" };
-            }
-
-            target.ErrorCount += part.ErrorCount;
-            target.WarningCount += part.WarningCount;
-
-            foreach (var msg in part.Messages)
-            {
-                string prefix = string.IsNullOrWhiteSpace(msg.Path) ? deviceName : $"{deviceName}/{msg.Path}";
-                msg.Path = prefix;
-                target.Messages.Add(msg);
-            }
-
-            if (part.ErrorCount > 0)
-                target.State = "Error";
-            else if (part.WarningCount > 0 && target.State != "Error")
-                target.State = "Warning";
-
-            return target;
-        }
-
-        private static Project OpenOrCreateProject(TiaPortal portal, ExecutionPlan plan)
-        {
-            string mode = plan.Manifest.Project.Mode ?? "CreateOrOverwrite";
-            var targetDir = new DirectoryInfo(plan.TargetDirectoryAbsolute);
-            if (!targetDir.Exists) targetDir.Create();
-
-            if (string.Equals(mode, "OpenExisting", StringComparison.OrdinalIgnoreCase))
-            {
-                return portal.Projects.OpenWithUpgrade(new FileInfo(plan.ExpectedProjectFileAbsolute));
-            }
-
-            if (string.Equals(mode, "RetrieveTemplate", StringComparison.OrdinalIgnoreCase))
-            {
-                return portal.Projects.RetrieveWithUpgrade(new FileInfo(plan.TemplateArchiveAbsolute), targetDir);
-            }
-
-            string projectFolder = Path.Combine(targetDir.FullName, plan.ProjectName);
-            if (Directory.Exists(projectFolder))
-            {
-                if (string.Equals(mode, "CreateOrOverwrite", StringComparison.OrdinalIgnoreCase))
-                    Directory.Delete(projectFolder, true);
-                else
-                    throw new IOException($"Project directory already exists: {projectFolder}");
-            }
-
-            return portal.Projects.Create(targetDir, plan.ProjectName);
-        }
-
-        private static void ConfigureLanguagesAndProjectOptions(Project project, ExecutionPlan plan)
-        {
-            var langSpec = plan.Manifest.Project.Languages;
-            if (langSpec != null)
-            {
-                var ls = project.LanguageSettings;
-                foreach (string code in langSpec.Active ?? new List<string>())
-                {
-                    Language lang = ls.Languages.Find(CultureInfo.GetCultureInfo(code));
-                    if (lang != null && !ls.ActiveLanguages.Contains(lang))
-                        ls.ActiveLanguages.Add(lang);
-                }
-
-                if (!string.IsNullOrWhiteSpace(langSpec.Editing))
-                {
-                    Language ed = ls.Languages.Find(CultureInfo.GetCultureInfo(langSpec.Editing));
-                    if (ed != null) ls.EditingLanguage = ed;
-                }
-
-                if (!string.IsNullOrWhiteSpace(langSpec.Reference))
-                {
-                    Language rf = ls.Languages.Find(CultureInfo.GetCultureInfo(langSpec.Reference));
-                    if (rf != null) ls.ReferenceLanguage = rf;
-                }
-            }
-
-            project.IsSimulationDuringBlockCompilationEnabled = plan.Manifest.Project.SimulationSupport;
+            return (plan.ResolvedPlcs ?? new List<ResolvedPlcPlan>()).FindAll(p => !string.IsNullOrWhiteSpace(p.TargetDevice));
         }
     }
 }

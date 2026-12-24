@@ -203,8 +203,7 @@
       },
       {
         "kind": "LadOb",
-        "file": "src/Main.lad.json",
-        "targetGroup": null
+        "file": "src/Main.lad.json"
       }
     ],
     "instanceDbs": [

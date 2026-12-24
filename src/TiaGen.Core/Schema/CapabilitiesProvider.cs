@@ -1,4 +1,7 @@
 using System.Collections.Generic;
+using System.Linq;
+using TiaGen.Core.CommandLine;
+using TiaGen.Core.Runtime;
 
 namespace TiaGen.Core.Schema
 {
@@ -9,7 +12,7 @@ namespace TiaGen.Core.Schema
             return new Dictionary<string, object>
             {
                 ["tool"] = "tiagen",
-                ["version"] = "1.1.0",
+                ["version"] = ToolVersion.Current,
                 ["supportedTiaMajorVersions"] = new[] { 17, 18, 19, 20 },
                 ["exitCodes"] = new Dictionary<string, string>
                 {
@@ -18,13 +21,7 @@ namespace TiaGen.Core.Schema
                     ["2"] = "TIA Portal compiler reported errors",
                     ["3"] = "Differences detected by 'tiagen diff --exit-code'"
                 },
-                ["supportedCommands"] = new[]
-                {
-                    "doctor", "setup whitelist", "capabilities", "schema",
-                    "plan", "build", "apply", "diff", "mcp",
-                    "verify", "inspect", "inspect-library", "topology",
-                    "export", "cax export", "cax import", "compile-lad", "export-blocks"
-                },
+                ["supportedCommands"] = CommandCatalog.Commands.Select(c => c.Name).ToArray(),
                 ["implementedFeatures"] = new[]
                 {
                     "TIA Portal Openness V17-V20 discovery, auto-detection & dynamic PublicAPI assembly resolution",
@@ -52,7 +49,7 @@ namespace TiaGen.Core.Schema
 
         public static string GetManifestSchemaSummaryJson()
         {
-            return SchemaLibrary.ManifestSchemaJson;
+            return SchemaLibrary.GetSchemaJson("manifest");
         }
     }
 }
