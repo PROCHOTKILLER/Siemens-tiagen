@@ -1240,6 +1240,62 @@ namespace TiaGen.Core.Tests
             Assert.Equal("DB_Process.MotorRun", summary.Tags[1].PlcTag);
         }
 
+        [Theory]
+        [InlineData("Bool", "Bool", "Binary", "1")]
+        [InlineData("Int", "Int", "Binary", "2")]
+        [InlineData("DInt", "DInt", "Binary", "4")]
+        [InlineData("Real", "Real", "IEEE754Float", "4")]
+        [InlineData("Byte", "USInt", "Binary", "1")]
+        [InlineData("Word", "UInt", "Binary", "2")]
+        [InlineData("Time", "DInt", "Binary", "4")]
+        [InlineData("String", "WString", "Binary", "254")]
+        [InlineData("Date_And_Time", "DateTime", "Binary", "8")]
+        public void HmiXmlGenerator_Writes_Tag_Coding_Length_And_HmiDataType_Like_TiaPortal(
+            string plcType, string hmiType, string coding, string length)
+        {
+            var table = new HmiTagTableSpec
+            {
+                Name = "Types",
+                Tags = new List<HmiTagSpec>
+                {
+                    new HmiTagSpec { Name = "Internal", DataType = plcType },
+                    new HmiTagSpec { Name = "External", DataType = plcType, Connection = "HMI_Connection_1", PlcTag = "DB_Plant.Value" }
+                }
+            };
+
+            var tags = System.Xml.Linq.XDocument.Parse(HmiXmlGenerator.GenerateTagTableXml(table))
+                .Descendants("Hmi.Tag.Tag").ToList();
+
+            Assert.Equal(2, tags.Count);
+            foreach (var tag in tags)
+            {
+                Assert.Equal(coding, tag.Element("AttributeList").Element("Coding").Value);
+                Assert.Equal(length, tag.Element("AttributeList").Element("Length").Value);
+                Assert.Equal(hmiType, tag.Element("LinkList").Element("HmiDataType").Element("Name").Value);
+            }
+            Assert.Equal(hmiType, tags[0].Element("LinkList").Element("DataType").Element("Name").Value);
+            Assert.Equal(plcType, tags[1].Element("LinkList").Element("DataType").Element("Name").Value);
+        }
+
+        [Fact]
+        public void HmiXmlGenerator_Writes_Absolute_Address_After_Length()
+        {
+            var table = new HmiTagTableSpec
+            {
+                Name = "Absolute",
+                Tags = new List<HmiTagSpec>
+                {
+                    new HmiTagSpec { Name = "Level", DataType = "Real", Connection = "HMI_Connection_1", Address = "%MD100" }
+                }
+            };
+
+            var attributes = System.Xml.Linq.XDocument.Parse(HmiXmlGenerator.GenerateTagTableXml(table))
+                .Descendants("Hmi.Tag.Tag").Single().Element("AttributeList").Elements().Select(e => e.Name.LocalName);
+
+            Assert.Equal(
+                new[] { "AcquisitionTriggerMode", "AddressAccessMode", "Coding", "Length", "LogicalAddress", "Name" },
+                attributes);
+        }
 
         [Fact]
         public void HmiXmlGenerator_Generates_Valid_TextList_Xml_With_Xhtml_Entries()
@@ -1997,6 +2053,15 @@ namespace TiaGen.Core.Tests
             Assert.Contains("<Name>SwitchOn</Name>", xml);
             Assert.Contains("<Name>SwitchOff</Name>", xml);
             Assert.Contains("<Name>ResetBit</Name>", xml);
+
+            // Only symbolic fields and switches have FlashingOnLimitViolation in TIA Portal exports.
+            var doc = System.Xml.Linq.XDocument.Parse(xml);
+            Assert.Empty(doc.Descendants("Hmi.Screen.IOField").Descendants("FlashingOnLimitViolation"));
+            Assert.Single(doc.Descendants("Hmi.Screen.SymbolicIOField").Descendants("FlashingOnLimitViolation"));
+
+            var symbolicTexts = doc.Descendants("Hmi.Screen.SymbolicIOField").Single().Element("ObjectList")
+                .Elements("MultilingualText").Select(e => (string)e.Attribute("CompositionName"));
+            Assert.Equal(new[] { "HelpText", "TextOff", "TextOn" }, symbolicTexts);
         }
 
         [Fact]

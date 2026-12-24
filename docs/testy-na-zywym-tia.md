@@ -50,7 +50,7 @@ Skrypt nie przerywa pracy po błędzie: zapisuje go i przechodzi do następnego 
 | 17–18 | 1.1.0, wariant `pid`: dodatkowo `PID_Compact` i OB30 |
 | 19–20 | 1.1.0, wariant `full`: dodatkowo panel z szablonem, popupem i zdarzeniami |
 
-Między krokami skrypt czeka do 60 s na zamknięcie procesu TIA Portal. Jeśli budowa skończy się błędem krytycznym `TIA_FATAL_001`, powtarza ją raz jako osobny krok z dopiskiem `retry`; pierwszy błąd zostaje w wynikach, a dalsze numery kroków przesuwają się o 1.
+Między krokami skrypt czeka do 60 s na zamknięcie procesu TIA Portal. Jeśli TIA Portal zamknie się podczas budowy (`TIA_FATAL_001` lub `TIA_OBJ_DISPOSED`), powtarza ją raz jako osobny krok z dopiskiem `retry`; pierwszy błąd zostaje w wynikach, a dalsze numery kroków przesuwają się o 1. Odrzuconego importu nie powtarza, bo ten sam plik XML zawsze da ten sam błąd. Do logu nieudanej budowy dopisuje procesy Siemens, które po niej zostały, i związane z nią błędy z dziennika Windows; może wtedy czekać dodatkowe 60 s.
 
 Przydatne opcje:
 

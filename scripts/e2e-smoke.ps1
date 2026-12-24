@@ -95,21 +95,47 @@ function Skip-Step {
     Add-StepResult -Name $Name -Status 'SKIP' -ExitCode $null -Seconds 0 -Log $null
 }
 
-function Get-PortalId {
-    @(Get-Process -Name 'Siemens.Automation.Portal' -ErrorAction SilentlyContinue | ForEach-Object { $_.Id })
+function Get-SiemensProcess {
+    param([string]$Name)
+    @(Get-Process -Name $Name -ErrorAction SilentlyContinue)
 }
 
-# TIA Portal can outlive tiagen.exe. Waits only for instances started by the step and never stops one.
-function Wait-PortalExit {
-    param([int[]]$KnownIds, [int]$TimeoutSeconds = 60)
+# TIA Portal can outlive tiagen.exe. Waits only for processes started by the step, never stops one
+# and returns those that are still running.
+function Wait-SiemensExit {
+    param([string]$Name, [int[]]$KnownIds, [int]$TimeoutSeconds = 60)
     $deadline = (Get-Date).AddSeconds($TimeoutSeconds)
-    while (@(Get-PortalId | Where-Object { $KnownIds -notcontains $_ }).Count -gt 0) {
+    while ($true) {
+        $running = @(Get-SiemensProcess $Name | Where-Object { $KnownIds -notcontains $_.Id })
+        if ($running.Count -eq 0) { return }
         if ((Get-Date) -ge $deadline) {
-            Write-Host "    TIA Portal is still running after $TimeoutSeconds s." -ForegroundColor Yellow
-            return
+            Write-Host "    Still running after $TimeoutSeconds s: $(@($running | ForEach-Object { $_.ProcessName } | Sort-Object -Unique) -join ', ')" -ForegroundColor Yellow
+            return $running
         }
         Start-Sleep -Seconds 1
     }
+}
+
+# After a failed import the next build has crashed while creating its project. The cause is unknown,
+# so the log records what the failed step left behind and what Windows reported.
+function Add-CrashContext {
+    param([string]$LogPath, [datetime]$Since, [int[]]$KnownIds)
+    $lines = @('', '--- Siemens processes started by this step and still running ---')
+    $lines += @(Get-SiemensProcess 'Siemens.Automation*' | Where-Object { $KnownIds -notcontains $_.Id } |
+        ForEach-Object { "$($_.ProcessName) ($($_.Id))" })
+
+    $left = @(Wait-SiemensExit -Name 'Siemens.Automation*' -KnownIds $KnownIds)
+    $lines += @('', '--- the same after waiting ---')
+    $lines += @($left | ForEach-Object { "$($_.ProcessName) ($($_.Id))" })
+
+    $lines += @('', '--- Windows application errors ---')
+    try {
+        $lines += @(Get-WinEvent -FilterHashtable @{ LogName = 'Application'; Level = 1, 2; StartTime = $Since } -MaxEvents 50 -ErrorAction Stop |
+            Where-Object { "$($_.ProviderName) $($_.Message)" -match 'Siemens|tiagen' } | Select-Object -First 10 |
+            ForEach-Object { "[$($_.TimeCreated.ToString('HH:mm:ss'))] $($_.ProviderName) $($_.Id): $($_.Message)" })
+    }
+    catch { $lines += "$($_.Exception.Message)" }
+    [System.IO.File]::AppendAllText($LogPath, [Environment]::NewLine + ($lines -join [Environment]::NewLine), $utf8)
 }
 
 # Runs tiagen.exe once, logs it and returns Passed plus the parsed JSON result (if any).
@@ -120,7 +146,8 @@ function Invoke-TiaGen {
     $logName = '{0:00}-{1}.log' -f ($steps.Count + 1), ($Name -replace '[^A-Za-z0-9]+', '-').Trim('-').ToLowerInvariant()
     $stdout = New-Object System.Collections.Generic.List[string]
     $stderr = New-Object System.Collections.Generic.List[string]
-    $portalIds = Get-PortalId
+    $knownIds = @(Get-SiemensProcess 'Siemens.Automation*' | ForEach-Object { $_.Id })
+    $started = Get-Date
     $watch = [System.Diagnostics.Stopwatch]::StartNew()
 
     # Windows PowerShell turns redirected native stderr into a terminating error under 'Stop'.
@@ -157,16 +184,26 @@ function Invoke-TiaGen {
         @($json.Diagnostics) | Where-Object { $_ -and $_.Severity -eq 'Warning' } | Select-Object -First 5 |
             ForEach-Object { Write-Host "    $($_.Code): $($_.Message)" -ForegroundColor Yellow }
     }
-    Wait-PortalExit -KnownIds $portalIds
+    $null = Wait-SiemensExit -Name 'Siemens.Automation.Portal' -KnownIds $knownIds
+    if (-not $passed -and $Arguments[0] -eq 'build') {
+        Add-CrashContext -LogPath (Join-Path $logDir $logName) -Since $started -KnownIds $knownIds
+    }
     [pscustomobject]@{ Passed = $passed; Json = $json }
 }
 
 # A fatal error closes TIA Portal, so only a new process can tell a one-off crash from a repeatable one.
+# A rejected import is not a crash: the same XML fails again.
 function Invoke-Build {
     param([string]$Name, [string]$Manifest)
     $arguments = @('build', $Manifest, '--tia', "$TiaVersion", '--json')
     $result = Invoke-TiaGen $Name $arguments
-    if ($result.Json -and @($result.Json.Diagnostics | Where-Object { $_.Code -eq 'TIA_FATAL_001' }).Count -gt 0) {
+    $crashes = @()
+    if ($result.Json) {
+        $crashes = @($result.Json.Diagnostics | Where-Object {
+            $_ -and 'TIA_FATAL_001', 'TIA_OBJ_DISPOSED' -contains $_.Code -and $_.Message -notmatch "method 'Import'"
+        })
+    }
+    if ($crashes.Count -gt 0) {
         $result = Invoke-TiaGen "$Name retry" $arguments
     }
     $result

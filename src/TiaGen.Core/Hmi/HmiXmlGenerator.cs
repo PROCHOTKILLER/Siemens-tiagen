@@ -46,20 +46,24 @@ namespace TiaGen.Core.Hmi
                 var attrList = new XElement("AttributeList");
                 attrList.Add(new XElement("AcquisitionTriggerMode", triggerMode));
 
+                bool hasAbsolute = isExternal && string.IsNullOrWhiteSpace(tag.PlcTag) && !string.IsNullOrWhiteSpace(tag.Address);
                 if (isExternal)
                 {
-                    bool hasAbsolute = string.IsNullOrWhiteSpace(tag.PlcTag) && !string.IsNullOrWhiteSpace(tag.Address);
                     attrList.Add(new XElement("AddressAccessMode", hasAbsolute ? "Absolute" : "Symbolic"));
-                    if (hasAbsolute)
-                    {
-                        attrList.Add(new XElement("LogicalAddress", tag.Address.Trim()));
-                    }
                 }
+
+                // TIA Portal assumes Binary when Coding is missing and then rejects floating-point tags.
+                attrList.Add(new XElement("Coding", ResolveTagCoding(dataType)));
 
                 int? length = ResolveTagByteLength(dataType, tag.Length);
                 if (length.HasValue)
                 {
                     attrList.Add(new XElement("Length", length.Value.ToString(CultureInfo.InvariantCulture)));
+                }
+
+                if (hasAbsolute)
+                {
+                    attrList.Add(new XElement("LogicalAddress", tag.Address.Trim()));
                 }
 
                 attrList.Add(new XElement("Name", tag.Name));
@@ -89,13 +93,15 @@ namespace TiaGen.Core.Hmi
                     }
                 }
 
+                // DataType is the PLC type; an internal tag has no PLC side, so both links name the HMI type.
+                string hmiDataType = MapHmiDataType(dataType);
                 linkList.Add(new XElement("DataType",
                     new XAttribute("TargetID", "@OpenLink"),
-                    new XElement("Name", dataType)));
+                    new XElement("Name", isExternal ? dataType : hmiDataType)));
 
                 linkList.Add(new XElement("HmiDataType",
                     new XAttribute("TargetID", "@OpenLink"),
-                    new XElement("Name", dataType)));
+                    new XElement("Name", hmiDataType)));
 
                 var tagEl = new XElement("Hmi.Tag.Tag",
                     new XAttribute("ID", tagId),
@@ -528,12 +534,11 @@ namespace TiaGen.Core.Hmi
                 new XElement("BottomMargin", "2"),
                 new XElement("CornerRadius", radius.ToString(CultureInfo.InvariantCulture)),
                 new XElement("DataFormat", dataFormat),
-                new XElement("EdgeStyle", "Solid"),
+                new XElement("EdgeStyle", "Double"),
                 new XElement("Enabled", "true"),
                 new XElement("FieldLength", fieldLen.ToString(CultureInfo.InvariantCulture)),
                 new XElement("FitToLargest", "false"),
                 new XElement("Flashing", "None"),
-                new XElement("FlashingOnLimitViolation", "false"),
                 new XElement("ForeColor", fore),
                 new XElement("FormatPattern", pattern),
                 new XElement("Height", itemH.ToString(CultureInfo.InvariantCulture)),
@@ -648,6 +653,9 @@ namespace TiaGen.Core.Hmi
             objs.Add(BuildMultiLingualFont("Font", item.FontFamily, item.FontSize ?? 16, item.FontStyle ?? "Bold", langs, allocId));
             objs.Add(BuildMultilingualText("HelpText", null, langs, allocId, wrapXhtmlParagraph: false));
             AddProcessValueTagBinding(objs, item.Tag, allocId);
+            // Exports always list both texts with these defaults, also when a text list is used.
+            objs.Add(BuildMultilingualText("TextOff", langs.ToDictionary(l => l, l => "0"), langs, allocId, wrapXhtmlParagraph: true));
+            objs.Add(BuildMultilingualText("TextOn", langs.ToDictionary(l => l, l => "1"), langs, allocId, wrapXhtmlParagraph: true));
             el.Add(objs);
             return el;
         }
@@ -1121,12 +1129,44 @@ namespace TiaGen.Core.Hmi
                 case "ulint":
                 case "lword":
                 case "lreal":
+                case "date_and_time":
+                case "datetime":
                     return 8;
                 case "string":
                 case "wstring":
-                    return 10;
+                    return 254;
                 default:
                     return null;
+            }
+        }
+
+        private static string ResolveTagCoding(string dataType)
+        {
+            switch (dataType.ToLowerInvariant())
+            {
+                case "real":
+                case "lreal":
+                    return "IEEE754Float";
+                default:
+                    return "Binary";
+            }
+        }
+
+        // WinCC Comfort/Advanced has no bit-string, Time or String types of its own.
+        // DWord, Char and WChar follow the pattern of the other types; no export confirms them yet.
+        private static string MapHmiDataType(string dataType)
+        {
+            switch (dataType.ToLowerInvariant())
+            {
+                case "byte": return "USInt";
+                case "word": return "UInt";
+                case "dword": return "UDInt";
+                case "time": return "DInt";
+                case "char":
+                case "wchar":
+                case "string": return "WString";
+                case "date_and_time": return "DateTime";
+                default: return dataType;
             }
         }
 

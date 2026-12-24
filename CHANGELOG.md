@@ -3,7 +3,7 @@
 All notable changes to **TiaGen** are documented in this file.
 
 ## [1.1.0] - Unreleased
-The 1.0.0 features pass the live test on TIA Portal V17. Of the new features, `max`, `limit`, array indexes, bit slices, the startup OB and signal boards build and compile there without errors. The cyclic OB with `PID_Compact` and all interactive HMI items are covered by offline tests only (see `docs/testy-na-zywym-tia.md`).
+The 1.0.0 features pass the live test on TIA Portal V17. Of the new features, `max`, `limit`, array indexes, bit slices, the startup OB, signal boards and the cyclic OB with `PID_Compact` build and compile there without errors. All interactive HMI items are covered by offline tests and a comparison with V17 exports only (see `docs/testy-na-zywym-tia.md`).
 
 ### Added
 - **Interactive HMI items (WinCC Comfort/Advanced):** `Button`, `IOField`, `SymbolicIOField` and `Switch` with tag bindings, range-based `appearance` colors and `events` (`ActivateScreen`, `ShowPopupScreen`, `ClosePopup`, `SetBit`, `ResetBit`, `InvertBit`, `SetTag`, `IncreaseTag`, `DecreaseTag`).
@@ -16,7 +16,7 @@ The 1.0.0 features pass the live test on TIA Portal V17. Of the new features, `m
 - **Tests** that plan or compile the shipped examples and keep all version constants in step with `Directory.Build.props`.
 
 ### Changed
-- **`scripts/e2e-smoke.ps1` rewritten:** records every step instead of stopping at the first failure, no longer depends on drive `D:`, refuses an outdated `tiagen.exe`, builds the 1.1.0 example in three variants and packs masked logs and exports into one ZIP. `-Only Zone` repeats just the 1.1.0 example. Between steps it waits for the TIA Portal process to exit, and it repeats a build once after a fatal TIA Portal error; the first failure stays in the results.
+- **`scripts/e2e-smoke.ps1` rewritten:** records every step instead of stopping at the first failure, no longer depends on drive `D:`, refuses an outdated `tiagen.exe`, builds the 1.1.0 example in three variants and packs masked logs and exports into one ZIP. `-Only Zone` repeats just the 1.1.0 example. Between steps it waits for the TIA Portal process to exit, and it repeats a build once after a TIA Portal crash, but not after a rejected import; the first failure stays in the results. The log of a failed build also lists leftover Siemens processes and related Windows application errors.
 - **Fatal TIA Portal errors** list the exception type and inner exceptions, and failed `build` and `apply` results include the TIA Portal notifications.
 - **README** rewritten; guide for live tests added in `docs/testy-na-zywym-tia.md`.
 
@@ -24,13 +24,15 @@ The 1.0.0 features pass the live test on TIA Portal V17. Of the new features, `m
 - **LAD `max`, `min`, `limit`** are written as the versioned library instructions `MAX`, `MIN` and `LIMIT`. TIA Portal V17 rejected the previous form ("ENO cannot be deactivated for the 'Max' instruction").
 - **Cyclic OBs:** `CyclicTime` and `PhaseOffset` are no longer written to the XML, because TIA Portal V17 rejects the import ("Missing 'ReadOnly' XML attribute for the 'CyclicTime' attribute"). `build` and `apply` read the values after the import, set them where TIA Portal allows it and warn when they differ from the request (`Data.cyclicTimings`).
 - **LAD:** wires of unconnected input pins list `OpenCon` first, as in TIA Portal exports.
+- **HMI tags:** `Coding` is written (`IEEE754Float` for `Real` and `LReal`, otherwise `Binary`). Without it TIA Portal V17 rejects every `Real` tag ("Coding is not possible for used data type"). `HmiDataType` now names the WinCC type, e.g. `UInt` for `Word`, `DInt` for `Time` and `WString` for `String`, and strings default to a length of 254 instead of 10.
+- **HMI `IOField`:** `FlashingOnLimitViolation` is no longer written, because TIA Portal has it only on symbolic I/O fields and switches. `SymbolicIOField` includes `TextOff` and `TextOn`, as in exports.
 - **HMI `SetTag`, `IncreaseTag`, `DecreaseTag`:** the first parameter is named `Tag` and numeric values use `System.Double`, as in WinCC exports.
 - **CI:** every run failed at checkout because the repository uses the SHA-256 object format; `actions/checkout` is now v7. JSON files and PowerShell syntax are checked as well.
 - `--version`, `--help` and `doctor` take the version from the assembly instead of a hard-coded `1.0.0`.
 - README commands contained control characters in place of `\b`, `\n` and `\t`.
 
 ### Known limitations
-- The Siemens manuals for V17 and V18 list `CyclicTime` and `PhaseOffset` as read-only. A cycle other than the TIA Portal default (100 ms) then has to be set in the OB properties; TiaGen reports this as a warning.
+- The Siemens manuals for V17 and V18 list `CyclicTime` and `PhaseOffset` as read-only, although V17 reports both as writable. Setting a cycle other than the TIA Portal default (100 ms) is untested; if TIA Portal refuses, TiaGen warns and the cycle has to be set in the OB properties.
 - Declarative screens, templates, popups and text lists are skipped without a message on WinCC Unified.
 - The start screen of a panel is not set; choose it in TIA Portal before compiling the HMI.
 - `schemas/lad.schema.json` does not describe the current `.lad.json` format (it expects `type`/`operand` instead of `op`/`tag`). Use `tiagen compile-lad` to validate LAD files.
