@@ -22,7 +22,10 @@ namespace TiaGen.Openness.Executors
             if (IsOpenExisting(plan))
                 return ProjectHandle.Open(session, plan.ExpectedProjectFileAbsolute);
 
-            DirectoryInfo targetDir = Directory.CreateDirectory(plan.TargetDirectoryAbsolute);
+            // Do not pass on the object that CreateDirectory returns: on .NET Framework its ToString() is only
+            // the folder name, and TIA Portal rejects that as a relative path.
+            Directory.CreateDirectory(plan.TargetDirectoryAbsolute);
+            var targetDir = new DirectoryInfo(plan.TargetDirectoryAbsolute);
             if (string.Equals(mode, "RetrieveTemplate", StringComparison.OrdinalIgnoreCase))
             {
                 return ProjectHandle.Created(

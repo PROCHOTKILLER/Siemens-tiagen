@@ -30,6 +30,7 @@ One type per file; group files by topic in subfolders. The namespace of `TiaGen.
 7. **Never hide a failure:** a setting that could not be applied goes into `Diagnostics` as a warning, an unreadable protection state counts as protected, and an unknown option or JSON field is an error. An empty `catch` is acceptable only for cleanup and for optional attributes read during an export.
 8. **Every JSON result goes through `ReportJson`,** which masks passwords from the manifest.
 9. **Warnings are errors in `TiaGen.Core`.** Switch an analyzer rule off only in `.editorconfig`, with a reason.
+10. **Give Openness only `new DirectoryInfo(<full path>)` or `new FileInfo(<full path>)`.** TIA Portal checks the text of the object. On .NET Framework the objects returned by `Directory.CreateDirectory`, `GetFiles`, `GetDirectories` and `Parent` give only the last path segment there, and TIA Portal rejects it as a relative path. The .NET 10 tests cannot detect this.
 
 ## 3. Standard Two-Phase AI Workflow for Analyzing TIA Projects
 

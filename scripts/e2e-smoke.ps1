@@ -174,7 +174,12 @@ function Invoke-TiaGen {
     Add-StepResult -Name $Name -Status $status -ExitCode $exitCode -Seconds $watch.Elapsed.TotalSeconds -Log $logName
     if (-not $passed -and $json) {
         @($json.Diagnostics) | Where-Object { $_ } | Select-Object -First 5 |
-            ForEach-Object { Write-Host "    $($_.Code): $($_.Message)" -ForegroundColor Red }
+            ForEach-Object {
+                Write-Host "    $($_.Code): $($_.Message)" -ForegroundColor Red
+                # The message often names only the failed call; the reason is in the details.
+                @($_.Details) | Where-Object { $_ } | Select-Object -First 3 |
+                    ForEach-Object { Write-Host "        $_" -ForegroundColor Red }
+            }
         if ($json.Compiler) {
             @($json.Compiler.Messages) | Where-Object { $_ -and $_.State -eq 'Error' -and $_.Description } | Select-Object -First 5 |
                 ForEach-Object { Write-Host "    $($_.Path): $($_.Description)" -ForegroundColor Red }
