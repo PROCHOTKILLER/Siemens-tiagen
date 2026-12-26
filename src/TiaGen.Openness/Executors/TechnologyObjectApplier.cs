@@ -7,8 +7,10 @@ using Siemens.Engineering;
 using Siemens.Engineering.SW;
 using Siemens.Engineering.SW.Blocks.Interface;
 using Siemens.Engineering.SW.TechnologicalObjects;
+using TiaGen.Core.IO;
 using TiaGen.Core.Manifest;
 using TiaGen.Core.Planning;
+using TiaGen.Core.Reporting;
 using TiaGen.Openness.Libraries;
 
 namespace TiaGen.Openness.Executors
@@ -16,8 +18,9 @@ namespace TiaGen.Openness.Executors
     /// <summary>Creates or updates technology objects such as PID_Compact and TO_SpeedAxis.</summary>
     internal static class TechnologyObjectApplier
     {
-        public static void Apply(PlcSoftware plc, List<ResolvedTechnologyObjectSpec> items, GlobalLibraryRegistry libraries)
+        public static void Apply(PlcSoftware plc, ResolvedPlcPlan plan, GlobalLibraryRegistry libraries, List<DiagnosticIssue> warnings)
         {
+            List<ResolvedTechnologyObjectSpec> items = plan.ResolvedTechnologyObjects;
             if (items == null || items.Count == 0) return;
 
             TechnologicalInstanceDBComposition composition = plc.TechnologicalObjectGroup?.TechnologicalObjects
@@ -38,10 +41,25 @@ namespace TiaGen.Openness.Executors
                     existing = null;
                 }
 
-                TechnologicalInstanceDB target = existing ?? Create(composition, item, libraries, update);
+                TechnologicalInstanceDB target = existing
+                    ?? (string.IsNullOrWhiteSpace(item.ImportXmlAbsolute)
+                        ? Create(composition, item, libraries, update)
+                        : Import(plc, composition, item, plan, warnings));
                 ApplyNumber(target, spec);
                 foreach (KeyValuePair<string, object> parameter in spec.Parameters ?? new Dictionary<string, object>())
                     ApplyParameter(target, parameter.Key, parameter.Value);
+            }
+        }
+
+        // The numbers are read again for every import, because technology objects may just have been deleted or created.
+        private static TechnologicalInstanceDB Import(
+            PlcSoftware plc, TechnologicalInstanceDBComposition composition, ResolvedTechnologyObjectSpec item, ResolvedPlcPlan plan, List<DiagnosticIssue> warnings)
+        {
+            using (var temp = new TempDirectory("to"))
+            {
+                string file = PlcObjectFinder.CollectNumbers(plc, plan).PrepareImport(item.ImportXmlAbsolute, temp, warnings);
+                IList<TechnologicalInstanceDB> imported = composition.Import(new FileInfo(file), ImportOptions.Override);
+                return Rename(imported.FirstOrDefault() ?? composition.Find(item.Spec.Name), item.Spec);
             }
         }
 
@@ -49,12 +67,6 @@ namespace TiaGen.Openness.Executors
             TechnologicalInstanceDBComposition composition, ResolvedTechnologyObjectSpec item, GlobalLibraryRegistry libraries, bool update)
         {
             TechnologyObjectSpec spec = item.Spec;
-            if (!string.IsNullOrWhiteSpace(item.ImportXmlAbsolute))
-            {
-                IList<TechnologicalInstanceDB> imported = composition.Import(new FileInfo(item.ImportXmlAbsolute), ImportOptions.Override);
-                return Rename(imported.FirstOrDefault() ?? composition.Find(spec.Name), spec);
-            }
-
             if (spec.FromMasterCopy != null)
             {
                 if (libraries == null)

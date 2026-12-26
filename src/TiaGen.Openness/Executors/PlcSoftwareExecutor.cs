@@ -51,13 +51,13 @@ namespace TiaGen.Openness.Executors
             ImportTagTables(plc, plcPlan.ResolvedTagTableImports);
             PlcTagTableApplier.Apply(project, plc, options.TagTables, warnings);
 
-            ApplySources(plc, byStage[false], options, rootPlan, warnings);
+            ApplySources(plc, byStage[false], plcPlan, rootPlan, warnings);
 
             // The second stage calls instance DBs and technology objects, so these have to exist first.
             ApplyInstanceDbs(plc, options.InstanceDbs);
-            TechnologyObjectApplier.Apply(plc, plcPlan.ResolvedTechnologyObjects, libraries);
-            ApplySources(plc, byStage[true].Where(s => !SourceKinds.IsOrganizationBlock(s.Kind)), options, rootPlan, warnings);
-            ApplySources(plc, byStage[true].Where(s => SourceKinds.IsOrganizationBlock(s.Kind)), options, rootPlan, warnings);
+            TechnologyObjectApplier.Apply(plc, plcPlan, libraries, warnings);
+            ApplySources(plc, byStage[true].Where(s => !SourceKinds.IsOrganizationBlock(s.Kind)), plcPlan, rootPlan, warnings);
+            ApplySources(plc, byStage[true].Where(s => SourceKinds.IsOrganizationBlock(s.Kind)), plcPlan, rootPlan, warnings);
 
             ApplyStartValueOverrides(plc, options.StartValueOverrides);
         }
@@ -80,17 +80,18 @@ namespace TiaGen.Openness.Executors
         // The planner already ordered the sources: UDT, DB, SCL/AWL. Data blocks imported as SimaticML
         // need the UDTs and are needed by the textual sources, so they go in between.
         private static void ApplySources(
-            PlcSoftware plc, IEnumerable<ResolvedSourceItem> sources, PlcOptions options, ExecutionPlan rootPlan, List<DiagnosticIssue> warnings)
+            PlcSoftware plc, IEnumerable<ResolvedSourceItem> sources, ResolvedPlcPlan plcPlan, ExecutionPlan rootPlan, List<DiagnosticIssue> warnings)
         {
+            bool cleanup = plcPlan.Options.CleanupExternalSources;
             List<ResolvedSourceItem> all = sources.ToList();
             ILookup<bool, ResolvedSourceItem> byImport = all.ToLookup(s => SourceKinds.IsBlockImport(s.Kind));
             ILookup<bool, ResolvedSourceItem> external = byImport[false].ToLookup(
                 s => string.Equals(s.Kind, "udt", StringComparison.OrdinalIgnoreCase));
 
-            ApplyExternalSources(plc, external[true], options.CleanupExternalSources, warnings);
-            ImportBlocks(plc, byImport[true].Where(s => SourceKinds.IsDataBlockImport(s.Kind)).ToList(), rootPlan);
-            ApplyExternalSources(plc, external[false], options.CleanupExternalSources, warnings);
-            ImportBlocks(plc, byImport[true].Where(s => !SourceKinds.IsDataBlockImport(s.Kind)).ToList(), rootPlan);
+            ApplyExternalSources(plc, external[true], cleanup, warnings);
+            ImportBlocks(plc, byImport[true].Where(s => SourceKinds.IsDataBlockImport(s.Kind)).ToList(), plcPlan, rootPlan, warnings);
+            ApplyExternalSources(plc, external[false], cleanup, warnings);
+            ImportBlocks(plc, byImport[true].Where(s => !SourceKinds.IsDataBlockImport(s.Kind)).ToList(), plcPlan, rootPlan, warnings);
         }
 
         private static void ApplyExternalSources(
@@ -136,23 +137,32 @@ namespace TiaGen.Openness.Executors
             }
         }
 
-        private static void ImportBlocks(PlcSoftware plc, List<ResolvedSourceItem> items, ExecutionPlan plan)
+        private static void ImportBlocks(
+            PlcSoftware plc, List<ResolvedSourceItem> items, ResolvedPlcPlan plcPlan, ExecutionPlan plan, List<DiagnosticIssue> warnings)
         {
             if (items.Count == 0) return;
 
+            BlockNumberRegistry numbers = PlcObjectFinder.CollectNumbers(plc, plcPlan);
             using (var temp = new TempDirectory("lad"))
             {
                 foreach (ResolvedSourceItem item in items)
                 {
-                    string xmlFile = item.AbsolutePath;
-                    if (SourceKinds.IsLad(item))
+                    string xmlFile;
+                    if (!SourceKinds.IsLad(item))
+                    {
+                        xmlFile = numbers.PrepareImport(item.AbsolutePath, temp, warnings);
+                    }
+                    else
                     {
                         LadBlockSpec spec = LadValidator.LoadFromFile(item.AbsolutePath);
                         string xml = LadXmlGenerator.GenerateXml(spec, plan.TiaMajorVersion, plan.Manifest?.Project?.Languages?.Active);
                         xmlFile = temp.WriteXml(Path.GetFileNameWithoutExtension(item.SourceName), xml);
                     }
 
-                    PlcGroups.EnsureBlockGroup(plc, item.TargetGroup).Blocks.Import(new FileInfo(xmlFile), ImportOptions.Override);
+                    IList<PlcBlock> imported = PlcGroups.EnsureBlockGroup(plc, item.TargetGroup).Blocks
+                        .Import(new FileInfo(xmlFile), ImportOptions.Override);
+                    foreach (PlcBlock block in imported)
+                        numbers.Add(PlcObjectFinder.KindOf(block), block.Name, block.Number);
                 }
             }
         }

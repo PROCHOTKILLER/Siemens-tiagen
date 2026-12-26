@@ -7,11 +7,11 @@ namespace TiaGen.Core.IO
     /// <summary>Loads XML without DTDs or external entities.</summary>
     public static class SafeXml
     {
-        public static XDocument LoadFile(string path)
+        public static XDocument LoadFile(string path, LoadOptions options = LoadOptions.None)
         {
             using (var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read))
             using (XmlReader reader = XmlReader.Create(stream, CreateSettings()))
-                return XDocument.Load(reader);
+                return XDocument.Load(reader, options);
         }
 
         private static XmlReaderSettings CreateSettings() => new XmlReaderSettings

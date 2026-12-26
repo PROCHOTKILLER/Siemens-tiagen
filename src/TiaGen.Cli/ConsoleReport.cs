@@ -11,6 +11,8 @@ namespace TiaGen.Cli
     /// <summary>Prints a command result for people, or as JSON for scripts.</summary>
     internal static class ConsoleReport
     {
+        private const int MaxCompilerErrors = 10;
+
         public static void Print(ToolResult result, bool asJson)
         {
             if (asJson)
@@ -61,6 +63,8 @@ namespace TiaGen.Cli
             if (result.Compiler != null)
             {
                 Console.WriteLine($"  Compiler: {result.Compiler.State} (Errors: {result.Compiler.ErrorCount}, Warnings: {result.Compiler.WarningCount})");
+                foreach (CompilerMessageItem message in result.Compiler.FindErrorMessages().Take(MaxCompilerErrors))
+                    Console.WriteLine($"    [Error] {message.Path}: {message.Description}");
             }
             foreach (var art in result.Artifacts)
                 Console.WriteLine($"  Artifact: {art}");

@@ -21,7 +21,7 @@ namespace TiaGen.Core.Reporting
                 total.Messages.Add(msg);
             }
 
-            if (part.ErrorCount > 0)
+            if (part.HasErrors)
                 total.State = "Error";
             else if (part.WarningCount > 0 && total.State != "Error")
                 total.State = "Warning";

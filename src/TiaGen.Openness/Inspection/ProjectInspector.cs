@@ -43,7 +43,7 @@ namespace TiaGen.Openness.Inspection
                 foreach (DiscoveredDevice found in ProjectTopologyService.EnumerateAllDevices(handle.Project))
                     result.Compiler = CompilerSummaryMerger.Merge(result.Compiler, ProjectCompiler.Compile(found.Device), found.Device.Name);
 
-                result.Ok = result.Compiler.ErrorCount == 0;
+                result.Ok = !result.Compiler.HasErrors;
                 result.ExitCode = result.Ok ? 0 : 2;
             });
         }

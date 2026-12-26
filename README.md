@@ -143,7 +143,7 @@ Bloki można łączyć szeregowo przez `EN/ENO` (`then`). Operandy przyjmują in
 
 ### Odbudowa projektu z eksportu
 
-Pola manifestu, którymi wraca to, co zapisał `export`. Część korzystająca z Openness nie była jeszcze uruchomiona na TIA Portal.
+Pola manifestu, którymi wraca to, co zapisał `export`. Odbudowa nie jest jeszcze potwierdzona na TIA Portal: w ostatniej próbie na V17 import przeszedł, ale kompilację zatrzymał konflikt numerów bloków, poprawiony później.
 
 | Pole | Działanie |
 | --- | --- |
@@ -156,6 +156,10 @@ Pola manifestu, którymi wraca to, co zapisał `export`. Część korzystająca 
 | `project.graphicsDirectory` | Import wszystkich plików `*.xml` z katalogu (bez podkatalogów) do grafik projektu, przed HMI. Eksport: zakres `graphics`. |
 
 Niezapisane ustawienia są zgłaszane ostrzeżeniami (`HARDWARE_ITEM_NOT_FOUND`, `ATTRIBUTE_NOT_SET`, `DRIVE_PARAMETER_NOT_SET` i podobne).
+
+Przed odbudową sprawdź, czy eksport jest kompletny. `EXPORT_ITEMS_SKIPPED` oznacza, że TIA Portal nie wyeksportował części obiektów, zwykle niespójnych bloków; pomaga `--compile-before-export`. `HARDWARE_READ_INCOMPLETE` oznacza nieodczytane ustawienia sprzętu.
+
+Importowany blok z numeracją automatyczną, którego numer jest już zajęty, dostaje następny wolny numer i ostrzeżenie `BLOCK_RENUMBERED`. Bloki OB i bloki z numeracją ręczną zachowują swój numer.
 
 ## Praca na istniejących projektach
 

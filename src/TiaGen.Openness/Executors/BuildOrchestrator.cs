@@ -80,7 +80,7 @@ namespace TiaGen.Openness.Executors
 
             Archive(project, plan, result);
 
-            bool compileOk = result.Compiler == null || result.Compiler.ErrorCount == 0;
+            bool compileOk = result.Compiler == null || !result.Compiler.HasErrors;
             result.Ok = compileOk;
             result.ExitCode = compileOk ? 0 : 2;
         }

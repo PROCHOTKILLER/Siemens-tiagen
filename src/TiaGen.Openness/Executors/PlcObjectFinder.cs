@@ -4,7 +4,9 @@ using System.Globalization;
 using System.Text.RegularExpressions;
 using Siemens.Engineering.SW;
 using Siemens.Engineering.SW.Blocks;
+using Siemens.Engineering.SW.TechnologicalObjects;
 using Siemens.Engineering.SW.Types;
+using TiaGen.Core.Planning;
 
 namespace TiaGen.Openness.Executors
 {
@@ -72,7 +74,30 @@ namespace TiaGen.Openness.Executors
             return null;
         }
 
-        private static string KindOf(PlcBlock block)
+        /// <summary>The numbers that are taken in the PLC now, together with the numbers named in the plan.</summary>
+        public static BlockNumberRegistry CollectNumbers(PlcSoftware plc, ResolvedPlcPlan plan)
+        {
+            BlockNumberRegistry numbers = BlockNumberRegistry.ForPlan(plan);
+            AddNumbers(numbers, plc.BlockGroup);
+
+            TechnologicalInstanceDBComposition technologyObjects = plc.TechnologicalObjectGroup?.TechnologicalObjects;
+            if (technologyObjects != null)
+            {
+                foreach (TechnologicalInstanceDB technologyObject in technologyObjects)
+                    numbers.Add("DB", technologyObject.Name, technologyObject.Number);
+            }
+            return numbers;
+        }
+
+        private static void AddNumbers(BlockNumberRegistry numbers, PlcBlockGroup group)
+        {
+            foreach (PlcBlock block in group.Blocks)
+                numbers.Add(KindOf(block), block.Name, block.Number);
+            foreach (PlcBlockUserGroup sub in group.Groups)
+                AddNumbers(numbers, sub);
+        }
+
+        public static string KindOf(PlcBlock block)
         {
             if (block is OB) return "OB";
             if (block is FB) return "FB";

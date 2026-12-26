@@ -51,7 +51,11 @@ Skrypt nie przerywa pracy po błędzie: zapisuje go i przechodzi do następnego 
 | 19–20 | 1.1.0, wariant `full`: dodatkowo panel z szablonem, popupem i zdarzeniami |
 | 21–24 | 1.1.0, odbudowa z eksportu: wariant `pid` zbudowany drugi raz z własnego eksportu (`XmlDb`, `tagTableImports`, `afterTechnologyObjects`, `itemSettingsFile`, `itemSettings`) i z dodanym OB82, potem eksport, porównanie i kontrola ustawień |
 
-Porównanie w kroku 23 (`export\rebuild-diff.md`) powinno pokazać tylko celowe zmiany: dodany OB82, tabelę tagów przeniesioną do grupy `01_IO` i dwa wyłączone ustawienia kanałów w `hardware.json`. Krok 24 sprawdza, czy te dwa ustawienia naprawdę trafiły do projektu. Skrypt nie sprawdza napędów (`devices[].drive`) ani importu grafik.
+Eksport z ostrzeżeniem `EXPORT_ITEMS_SKIPPED` ma status `FAIL`, bo jest niekompletny.
+
+Krok 23 porównuje odbudowany projekt ze źródłowym (`export\rebuild-diff.md`). Ma status `FAIL`, gdy w odbudowanym czegoś brakuje albo nie ma dodanego OB82. Tabela tagów celowo zmienia grupę na `01_IO`. Pliki zmienione skrypt tylko wypisuje i trzeba je przejrzeć; oczekiwane różnice to numer `DB_ZoneControl` (z ostrzeżeniem `BLOCK_RENUMBERED` w kroku 21) i ustawienia z kroku 24.
+
+Krok 24 sprawdza dwa celowo odwrócone ustawienia CPU: `DeviceReplacementWithoutExchangeableMedium` interfejsu PROFINET (z pliku) i `EndOfTopologyDiscovery` portu 1 (z manifestu). Ustawienie kanału sprawdza tylko wtedy, gdy eksport zawiera kanał z włączoną flagą; w przeciwnym razie zapisuje w logu, że kanałów nie sprawdzono. Skrypt nie sprawdza napędów (`devices[].drive`) ani importu grafik.
 
 Między krokami skrypt czeka do 60 s na zamknięcie procesu TIA Portal. Jeśli TIA Portal zamknie się podczas budowy (`TIA_FATAL_001` lub `TIA_OBJ_DISPOSED`), powtarza ją raz jako osobny krok z dopiskiem `retry`; pierwszy błąd zostaje w wynikach, a dalsze numery kroków przesuwają się o 1. Odrzuconego importu nie powtarza, bo ten sam plik XML zawsze da ten sam błąd. Do logu nieudanej budowy dopisuje procesy Siemens, które po niej zostały, i związane z nią błędy z dziennika Windows; może wtedy czekać dodatkowe 60 s.
 

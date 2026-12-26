@@ -5,9 +5,9 @@ All notable changes to **TiaGen** are documented in this file.
 ## [1.1.0] - Unreleased
 The 1.0.0 features pass the live test on TIA Portal V17. Of the new features, `max`, `limit`, array indexes, bit slices, the startup OB, signal boards and the cyclic OB with `PID_Compact` build and compile there without errors. The generated WinCC Comfort panel (tags, text list, template, popup, two screens with buttons, I/O fields, switch, events and appearance) imports there, an export of the result contains everything the manifest declares, and the panel compiles without errors once a start screen is chosen. The changes to input checks, project safety and code structure listed below pass the same test, including the backup before `apply`.
 
-**Not yet run on TIA Portal:** rebuilding a project from its export, LAD OBs with a fixed number and the Windows and .NET Framework check in `doctor`. The Openness part of these changes has not been compiled against the Siemens libraries either; `scripts/e2e-smoke.ps1` now covers them.
+**Not yet confirmed on TIA Portal:** rebuilding a project from its export. In the last run on V17 TIA Portal imported every part, including an OB with a fixed number, but stopped the compilation because two data blocks had the same number. The fixes for that run (see "Fixed") have not been compiled against the Siemens libraries or run on TIA Portal yet; `scripts/e2e-smoke.ps1` covers them.
 
-**Not covered by the live test:** Windows 7, drives (`devices[].drive`), importing project graphics, `--attach`, an expired `--timeout`, replacing an existing project with `CreateOrOverwrite`, the backup before `cax import` and `build`, declining questions from TIA Portal, `SetTag`, `InvertBit`, output-only symbolic I/O fields and a cycle time other than the default 100 ms (see `docs/testy-na-zywym-tia.md`).
+**Not covered by the live test:** channel attributes (the S7-1200 export of the last run contains none), Windows 7, drives (`devices[].drive`), importing project graphics, `--attach`, an expired `--timeout`, replacing an existing project with `CreateOrOverwrite`, the backup before `cax import` and `build`, declining questions from TIA Portal, `SetTag`, `InvertBit`, output-only symbolic I/O fields and a cycle time other than the default 100 ms (see `docs/testy-na-zywym-tia.md`).
 
 ### Added
 - **Rebuilding a project from its export:**
@@ -17,6 +17,7 @@ The 1.0.0 features pass the live test on TIA Portal V17. Of the new features, `m
   - `hardware.json` of the export carries `path`, `attributes` and `channels` for device items; `devices[].itemSettings`, `itemSettingsFile` and `itemSettingsDevice` write them back. Names, comments, addresses, IP settings, PROFINET names and passwords are never taken from the file.
   - `devices[].drive` sets the telegram and parameters of a drive object.
   - Export scope `graphics` (part of the full export) and `project.graphicsDirectory` for the import.
+- **Warnings for an incomplete export:** `EXPORT_ITEMS_SKIPPED` when TIA Portal refused to export an object, e.g. an inconsistent block, and `HARDWARE_READ_INCOMPLETE` when device settings could not be read.
 - **Warning `HMI_OBJECTS_NOT_EXPORTABLE`** when WinCC Comfort screens are exported.
 - **Interactive HMI items (WinCC Comfort/Advanced):** `Button`, `IOField`, `SymbolicIOField` and `Switch` with tag bindings, range-based `appearance` colors and `events` (`ActivateScreen`, `ShowPopupScreen`, `ClosePopup`, `SetBit`, `ResetBit`, `InvertBit`, `SetTag`, `IncreaseTag`, `DecreaseTag`).
 - **Declarative HMI `templates` and `popups`**, plus `screens[].template` to link a screen to its template.
@@ -43,7 +44,7 @@ The 1.0.0 features pass the live test on TIA Portal V17. Of the new features, `m
 - **Release script:** publishes only from a clean, pushed `main` with green CI, no longer pushes the branch, packs the licences and writes ZIP entries with `/`. `PathMap` keeps local paths out of `tiagen.exe`.
 - **Tests and CI run on .NET 10,** because support for .NET 8 has ended. Building the solution needs the .NET 10 SDK. Newtonsoft.Json is 13.0.4.
 - **Code structure:** one type per file, smaller classes, shared command handling for the CLI and MCP. Analyzer and compiler warnings are errors in `TiaGen.Core`.
-- **`scripts/e2e-smoke.ps1` rewritten:** records every step instead of stopping at the first failure, no longer depends on drive `D:`, refuses an outdated `tiagen.exe`, builds the 1.1.0 example in three variants, builds one of them again from its own export, and packs masked logs and exports into one ZIP. `-Only Zone` repeats just the 1.1.0 example. Between steps it waits for the TIA Portal process to exit, and it repeats a build once after a TIA Portal crash, but not after a rejected import; the first failure stays in the results. The log of a failed build also lists leftover Siemens processes and related Windows application errors.
+- **`scripts/e2e-smoke.ps1` rewritten:** records every step instead of stopping at the first failure, no longer depends on drive `D:`, refuses an outdated `tiagen.exe`, builds the 1.1.0 example in three variants, builds one of them again from its own export and compares the two, fails a step whose export is incomplete, and packs masked logs and exports into one ZIP. `-Only Zone` repeats just the 1.1.0 example. Between steps it waits for the TIA Portal process to exit, and it repeats a build once after a TIA Portal crash, but not after a rejected import; the first failure stays in the results. The log of a failed build also lists leftover Siemens processes and related Windows application errors.
 - **Fatal TIA Portal errors** list the exception type and inner exceptions, and failed `build` and `apply` results include the TIA Portal notifications.
 - **README** rewritten; guide for live tests added in `docs/testy-na-zywym-tia.md`.
 
@@ -52,6 +53,8 @@ The 1.0.0 features pass the live test on TIA Portal V17. Of the new features, `m
 - A block whose Safety or Know-How state cannot be read counts as protected.
 
 ### Fixed
+- **A compilation that TIA Portal aborts** counts as failed. TIA Portal can report it with 0 errors, so `build`, `apply` and `verify` used to report success. The console output lists the first compiler errors.
+- **Imported blocks with a number that is already in use:** a block with automatic numbering gets the next free number, with the warning `BLOCK_RENUMBERED`. TIA Portal otherwise keeps the duplicate and refuses to compile. OBs and blocks with manual numbering keep their number.
 - **`diff`** reports a file it cannot read as an incomplete comparison (exit code 1) instead of "no differences", and it now compares `hardware.json`.
 - **Settings that could not be applied** give a warning instead of disappearing.
 - **`schemas/lad.schema.json`** describes the real `.lad.json` format.

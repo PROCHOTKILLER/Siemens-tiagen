@@ -140,9 +140,10 @@ function Add-CrashContext {
     [System.IO.File]::AppendAllText($LogPath, [Environment]::NewLine + ($lines -join [Environment]::NewLine), $utf8)
 }
 
-# Runs tiagen.exe once, logs it and returns Passed plus the parsed JSON result (if any).
+# Runs tiagen.exe once, logs it and returns the parsed JSON result (if any), Completed (exit code 0)
+# and Passed. Check gets the result and returns the problems that an exit code does not show.
 function Invoke-TiaGen {
-    param([string]$Name, [string[]]$Arguments)
+    param([string]$Name, [string[]]$Arguments, [scriptblock]$Check)
 
     Write-Host "... $Name" -ForegroundColor Cyan
     $logName = '{0:00}-{1}.log' -f ($steps.Count + 1), ($Name -replace '[^A-Za-z0-9]+', '-').Trim('-').ToLowerInvariant()
@@ -167,13 +168,27 @@ function Invoke-TiaGen {
     [System.IO.File]::WriteAllText((Join-Path $logDir $logName), ($log -join [Environment]::NewLine), $utf8)
 
     $json = $null
+    $problems = @()
     if ($Arguments -contains '--json') {
-        try { $json = $text | ConvertFrom-Json } catch { Write-Host "    Output is not valid JSON: $logName" -ForegroundColor Yellow }
+        try { $json = $text | ConvertFrom-Json } catch { $json = $null }
+        if (-not $json) { $problems += 'The output is not valid JSON.' }
+    }
+    $completed = $exitCode -eq 0
+    if ($completed -and $json) {
+        if ($Arguments[0] -eq 'export' -and @($json.Diagnostics | Where-Object { $_.Code -eq 'EXPORT_ITEMS_SKIPPED' }).Count -gt 0) {
+            $problems += 'The export is incomplete.'
+        }
+        if ($Check) { $problems += @(& $Check $json) }
+    }
+    if ($problems.Count -gt 0) {
+        $note = @('', '', '--- problems found by the smoke test ---') + $problems
+        [System.IO.File]::AppendAllText((Join-Path $logDir $logName), ($note -join [Environment]::NewLine), $utf8)
     }
 
-    $passed = $exitCode -eq 0
+    $passed = $completed -and $problems.Count -eq 0
     $status = if ($passed) { 'PASS' } else { 'FAIL' }
     Add-StepResult -Name $Name -Status $status -ExitCode $exitCode -Seconds $watch.Elapsed.TotalSeconds -Log $logName
+    $problems | Select-Object -First 20 | ForEach-Object { Write-Host "    $_" -ForegroundColor Red }
     if (-not $passed -and $json) {
         @($json.Diagnostics) | Where-Object { $_ } | Select-Object -First 5 |
             ForEach-Object {
@@ -195,7 +210,7 @@ function Invoke-TiaGen {
     if (-not $passed -and $Arguments[0] -eq 'build') {
         Add-CrashContext -LogPath (Join-Path $logDir $logName) -Since $started -KnownIds $knownIds
     }
-    [pscustomobject]@{ Passed = $passed; Json = $json }
+    [pscustomobject]@{ Completed = $completed; Passed = $passed; Json = $json }
 }
 
 # A fatal error closes TIA Portal, so only a new process can tell a one-off crash from a repeatable one.
@@ -241,38 +256,64 @@ function Get-ProjectPath {
     $null
 }
 
-# Channels of the exported device that have a Boolean attribute switched on, e.g. a diagnostic flag.
+# The first channel of the exported device that has a Boolean attribute switched on, e.g. a diagnostic flag.
 function Get-SwitchedOnChannel {
-    param($Hardware, [string]$Device)
-    foreach ($item in @(($Hardware.devices | Where-Object { $_.name -eq $Device }).items)) {
-        foreach ($channel in @($item.channels | Where-Object { $_ })) {
+    param([object[]]$Items)
+    foreach ($item in $Items) {
+        foreach ($channel in @($item.channels | Where-Object { $_ -and $_.attributes })) {
             $flag = $channel.attributes.PSObject.Properties | Where-Object { $_.Value -is [bool] -and $_.Value } | Select-Object -First 1
-            if ($flag) { [pscustomobject]@{ Item = $item.path; Channel = $channel; Attribute = $flag.Name } }
+            if ($flag) { return [pscustomobject]@{ Item = $item.path; Channel = $channel; Attribute = $flag.Name; Expected = $false } }
         }
     }
 }
 
-# A manifest that builds the exported project again from its own export. One channel flag is switched off
-# in the settings file and one in the manifest, because an unchanged value would not be written at all.
+# Reads a Boolean attribute of an exported device item; $null when the export does not contain it.
+function Get-ItemFlag {
+    param([object[]]$Items, [string]$Path, [string]$Attribute)
+    $found = @($Items | Where-Object { $_.path -eq $Path -and $_.attributes })
+    if ($found.Count -eq 1 -and $found[0].attributes.$Attribute -is [bool]) { $found[0].attributes.$Attribute }
+}
+
+# A manifest that builds the exported project again from its own export. One flag is reversed in the
+# settings file and one in the manifest, because an unchanged value would not be written at all.
 function New-RebuildManifest {
     param([string]$SourceManifest, [string]$ExportPath, [string]$ZoneDirectory)
     $device = 'PLC_Zone'
     $plcExport = Join-Path $ExportPath "plc\$device"
     $hardware = Read-Json (Join-Path $ExportPath 'hardware.json')
-    $changes = @(Get-SwitchedOnChannel $hardware $device | Select-Object -First 2)
+    $items = @(($hardware.devices | Where-Object { $_.name -eq $device }).items)
+
+    $interface = 'CPU_Zone/PROFINET interface_1'
+    $changes = @()
+    $notes = @()
+    foreach ($entry in @(@($interface, 'DeviceReplacementWithoutExchangeableMedium'), @("$interface/Port_1", 'EndOfTopologyDiscovery'))) {
+        $current = Get-ItemFlag -Items $items -Path $entry[0] -Attribute $entry[1]
+        $expected = if ($null -ne $current) { -not $current }
+        $changes += [pscustomobject]@{ Item = $entry[0]; Channel = $null; Attribute = $entry[1]; Expected = $expected }
+    }
+    if ($null -ne $changes[0].Expected) {
+        ($items | Where-Object { $_.path -eq $changes[0].Item }).attributes.($changes[0].Attribute) = $changes[0].Expected
+    }
+
+    # Not every CPU offers channel attributes through Openness, so a missing channel is noted, not failed.
+    $channel = Get-SwitchedOnChannel $items
+    if ($channel) {
+        $channel.Channel.attributes.($channel.Attribute) = $channel.Expected
+        $changes += $channel
+    }
+    else {
+        $count = @($items | ForEach-Object { $_.channels } | Where-Object { $_ }).Count
+        $notes += "Channel settings were not checked: the export lists $count channel(s), none with a Boolean attribute switched on."
+    }
 
     $manifest = Read-Json $SourceManifest
     $spec = $manifest.hardware.devices | Where-Object { $_.name -eq $device }
-    if ($changes.Count -gt 0) { $changes[0].Channel.attributes.($changes[0].Attribute) = $false }
     $settingsFile = Join-Path $ZoneDirectory 'rebuild-hardware.json'
     [System.IO.File]::WriteAllText($settingsFile, ($hardware | ConvertTo-Json -Depth 32), $utf8)
     $spec | Add-Member -NotePropertyName itemSettingsFile -NotePropertyValue $settingsFile
-    if ($changes.Count -gt 1) {
-        $inline = [pscustomobject]@{
-            number = $changes[1].Channel.number; type = $changes[1].Channel.type; ioType = $changes[1].Channel.ioType
-            attributes = @{ $changes[1].Attribute = $false }
-        }
-        $spec | Add-Member -NotePropertyName itemSettings -NotePropertyValue @([pscustomobject]@{ item = $changes[1].Item; channels = @($inline) })
+    if ($null -ne $changes[1].Expected) {
+        $spec | Add-Member -NotePropertyName itemSettings -NotePropertyValue @(
+            [pscustomobject]@{ item = $changes[1].Item; attributes = @{ $changes[1].Attribute = $changes[1].Expected } })
     }
 
     # An OB type with a fixed number, which TIA Portal V17 rejected before 1.1.0.
@@ -294,29 +335,62 @@ function New-RebuildManifest {
     [pscustomobject]@{
         Path    = Save-Manifest -Manifest $manifest -Path (Join-Path $ZoneDirectory 'smoke-rebuild.json') -ProjectName 'SmokeZone_rebuild'
         Changes = $changes
+        Notes   = $notes
     }
 }
 
-# Passes when both channel flags switched off by New-RebuildManifest are off in the rebuilt project.
+# The rebuilt project must contain everything the source project has. Only the tag table changes its group,
+# and OB82 is new.
+function Get-RebuildDiffProblem {
+    param($Json)
+    $diff = $Json.Data.diff
+    if (-not $diff) { return 'The result contains no comparison.' }
+    @($diff.Problems) | Where-Object { $_ } | ForEach-Object { "Not compared: $_" }
+
+    $files = @($diff.FileChanges | Where-Object { $_ })
+    $isMovedTable = { $_.Category -eq 'PlcTagTables' -and $_.Item -eq 'Zone_IO' }
+    $added = @($files | Where-Object { $_.Kind -eq 'Added' })
+    $tableAdded = @($added | Where-Object $isMovedTable).Count -gt 0
+    $files | Where-Object { $_.Kind -eq 'Removed' } | Where-Object { -not ($tableAdded -and (& $isMovedTable)) } |
+        ForEach-Object { "Missing in the rebuilt project: $($_.RelativePath)" }
+    if (@($added | Where-Object { $_.Item -like '*Diagnostic_Error' }).Count -eq 0) { 'OB82 Diagnostic_Error was not added.' }
+
+    foreach ($file in @($files | Where-Object { $_.Kind -eq 'Modified' })) {
+        Write-Host "    To review, modified: $($file.RelativePath) (+$($file.LinesAdded) -$($file.LinesRemoved))" -ForegroundColor Yellow
+    }
+}
+
+# Passes when every flag reversed by New-RebuildManifest has the new value in the rebuilt project.
 function Test-RebuildSettings {
-    param([object[]]$Changes, [string]$ExportPath)
+    param([object[]]$Changes, [string[]]$Notes, [string]$ExportPath)
     $lines = @()
+    $passed = $true
     $hardware = Read-Json (Join-Path $ExportPath 'hardware.json')
     $items = @(($hardware.devices | Where-Object { $_.name -eq 'PLC_Zone' }).items)
-    $passed = $Changes.Count -eq 2
-    if (-not $passed) { $lines += "Expected 2 channels with a Boolean attribute switched on, found $($Changes.Count)." }
     foreach ($change in $Changes) {
-        $found = @(($items | Where-Object { $_.path -eq $change.Item }).channels | Where-Object {
-            $_ -and $_.number -eq $change.Channel.number -and $_.type -eq $change.Channel.type -and $_.ioType -eq $change.Channel.ioType })
-        $value = if ($found.Count -eq 1) { $found[0].attributes.($change.Attribute) } else { "channel found $($found.Count) times" }
-        $lines += "$($change.Item), channel $($change.Channel.number), $($change.Attribute): expected False, read $value"
-        if ($value -isnot [bool] -or $value) { $passed = $false }
+        $name = $change.Item
+        if ($null -eq $change.Expected) {
+            $lines += "${name}, $($change.Attribute): missing in the source export"
+            $passed = $false
+            continue
+        }
+        if ($change.Channel) {
+            $name += ", channel $($change.Channel.number)"
+            $found = @(($items | Where-Object { $_.path -eq $change.Item }).channels | Where-Object {
+                $_ -and $_.number -eq $change.Channel.number -and $_.type -eq $change.Channel.type -and $_.ioType -eq $change.Channel.ioType })
+            $value = if ($found.Count -eq 1 -and $found[0].attributes) { $found[0].attributes.($change.Attribute) }
+        }
+        else { $value = Get-ItemFlag -Items $items -Path $change.Item -Attribute $change.Attribute }
+        $read = if ($null -eq $value) { 'nothing' } else { "$value" }
+        $lines += "${name}, $($change.Attribute): expected $($change.Expected), read $read"
+        if ($value -isnot [bool] -or $value -ne $change.Expected) { $passed = $false }
     }
     $log = '{0:00}-check-rebuild-settings.log' -f ($steps.Count + 1)
-    [System.IO.File]::WriteAllText((Join-Path $logDir $log), ($lines -join [Environment]::NewLine), $utf8)
+    [System.IO.File]::WriteAllText((Join-Path $logDir $log), (($lines + $Notes) -join [Environment]::NewLine), $utf8)
     $status = if ($passed) { 'PASS' } else { 'FAIL' }
     Add-StepResult -Name 'Check rebuild settings' -Status $status -ExitCode $null -Seconds 0 -Log $log
     if (-not $passed) { $lines | ForEach-Object { Write-Host "    $_" -ForegroundColor Red } }
+    $Notes | Where-Object { $_ } | ForEach-Object { Write-Host "    $_" -ForegroundColor Yellow }
 }
 
 function Write-MaskedPackage {
@@ -441,14 +515,16 @@ try {
 
         $rebuildExported = $false
         if ($zone) {
+            # An incomplete export is still compared: the comparison names what is missing.
             $rebuildExported = (Invoke-TiaGen 'Export rebuild' @('export', $zone, '-o', $rebuildExport,
-                '--all', '--format', 'both', '--json')).Passed
+                '--all', '--format', 'both', '--json')).Completed
         }
         else { Skip-Step 'Export rebuild' }
 
         if ($rebuildExported) {
-            $null = Invoke-TiaGen 'Diff rebuild' @('diff', $rebuildSource, $rebuildExport, '-o', (Join-Path $exportDir 'rebuild-diff.md'), '--json')
-            Test-RebuildSettings -Changes $rebuild.Changes -ExportPath $rebuildExport
+            $null = Invoke-TiaGen 'Diff rebuild' @('diff', $rebuildSource, $rebuildExport, '-o', (Join-Path $exportDir 'rebuild-diff.md'), '--json') `
+                -Check { param($json) Get-RebuildDiffProblem $json }
+            Test-RebuildSettings -Changes $rebuild.Changes -Notes $rebuild.Notes -ExportPath $rebuildExport
         }
         else {
             Skip-Step 'Diff rebuild'

@@ -115,6 +115,23 @@ namespace TiaGen.Core.Tests
         }
 
         [Theory]
+        [InlineData("Error", "Warning")] // "Compiling aborted (errors: 0; warnings: 1)"
+        [InlineData("Warning", "Error")]
+        public void An_Aborted_Compilation_Is_An_Error_Although_Nothing_Was_Counted(string state, string messageState)
+        {
+            CompilerSummary aborted = Summary(0, 1);
+            aborted.State = state;
+            aborted.Messages[0].State = messageState;
+
+            CompilerSummary total = CompilerSummaryMerger.Merge(new CompilerSummary { State = "Success" }, aborted, "PLC_1");
+            total = CompilerSummaryMerger.Merge(total, Summary(0, 1), "PLC_2");
+
+            Assert.True(total.HasErrors);
+            Assert.Equal("Error", total.State);
+            Assert.False(Summary(0, 1).HasErrors);
+        }
+
+        [Theory]
         [InlineData("LadOb", true, true)]
         [InlineData("XmlOb", true, true)]
         [InlineData("Ob", true, false)]

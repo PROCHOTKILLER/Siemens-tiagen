@@ -36,7 +36,7 @@ namespace TiaGen.Openness.Export
             if (request.ExportHardware)
             {
                 string hardwareFile = Path.Combine(root, "hardware.json");
-                WriteJson(hardwareFile, HardwareExporter.BuildHardwareExportObject(project, snapshot, matched));
+                WriteJson(hardwareFile, HardwareExporter.BuildHardwareExportObject(project, snapshot, matched, result.Diagnostics));
                 index.HardwareFile = "hardware.json";
                 result.Artifacts.Add(hardwareFile);
             }
@@ -51,6 +51,14 @@ namespace TiaGen.Openness.Export
                 index.Devices.Add(ExportDevice(device, request, root, index, result));
 
             index.Stats.SkippedCount = index.Skipped.Count;
+            if (index.Skipped.Count > 0)
+            {
+                ExportSkippedItem first = index.Skipped[0];
+                result.Diagnostics.AddWarning(
+                    "EXPORT_ITEMS_SKIPPED",
+                    $"{index.Skipped.Count} item(s) are missing in the export, listed under 'Skipped' in index.json. " +
+                    $"First: {first.Device}, {first.Scope}, {first.Item}: {first.Reason}");
+            }
 
             string indexFile = Path.Combine(root, "index.json");
             WriteJson(indexFile, index);

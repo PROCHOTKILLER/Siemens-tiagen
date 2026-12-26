@@ -7,9 +7,50 @@ using TiaGen.Core.Hardware;
 namespace TiaGen.Openness.Export
 {
     /// <summary>Writable attributes of device items and channels, as the items of hardware.json carry them.</summary>
-    internal static class HardwareAttributeReader
+    internal sealed class HardwareAttributeReader
     {
-        public static Dictionary<string, object> ReadAttributes(IEngineeringObject target)
+        /// <summary>What could not be read at all, each entry with the item and the reason.</summary>
+        public List<string> Failures { get; } = new List<string>();
+
+        public Dictionary<string, object> ReadItem(DeviceItem item, string path)
+        {
+            return ReadAttributes((IEngineeringObject)item, path, reportValues: false);
+        }
+
+        /// <summary>
+        /// All channels of the item. A channel without the entry "attributes" has none that Openness can write,
+        /// which has to be distinguishable from an item without channels.
+        /// </summary>
+        public List<Dictionary<string, object>> ReadChannels(DeviceItem item, string path)
+        {
+            var channels = new List<Dictionary<string, object>>();
+            try
+            {
+                foreach (Channel channel in item.Channels)
+                {
+                    var entry = new Dictionary<string, object>
+                    {
+                        ["number"] = channel.Number,
+                        ["type"] = channel.Type.ToString(),
+                        ["ioType"] = channel.IoType.ToString()
+                    };
+                    Dictionary<string, object> attributes = ReadAttributes(
+                        (IEngineeringObject)channel, $"{path}, channel {channel.Number}", reportValues: true);
+                    if (attributes.Count > 0) entry["attributes"] = attributes;
+                    channels.Add(entry);
+                }
+            }
+            catch (Exception ex) when (!(ex is NonRecoverableException))
+            {
+                Failures.Add($"{path}, channels: {ex.Message}");
+            }
+            return channels;
+        }
+
+        /// <param name="reportValues">
+        /// False for device items: some of their attributes are listed but have no value in the current configuration.
+        /// </param>
+        private Dictionary<string, object> ReadAttributes(IEngineeringObject target, string path, bool reportValues)
         {
             var attributes = new Dictionary<string, object>();
             IEnumerable<EngineeringAttributeInfo> infos;
@@ -19,6 +60,7 @@ namespace TiaGen.Openness.Export
             }
             catch (Exception ex) when (!(ex is NonRecoverableException))
             {
+                Failures.Add($"{path}: {ex.Message}");
                 return attributes;
             }
 
@@ -35,36 +77,10 @@ namespace TiaGen.Openness.Export
                 }
                 catch (Exception ex) when (!(ex is NonRecoverableException))
                 {
-                    // Some attributes are listed but cannot be read in the current configuration.
+                    if (reportValues) Failures.Add($"{path}, {info.Name}: {ex.Message}");
                 }
             }
             return attributes;
-        }
-
-        public static List<Dictionary<string, object>> ReadChannels(DeviceItem item)
-        {
-            var channels = new List<Dictionary<string, object>>();
-            try
-            {
-                foreach (Channel channel in item.Channels)
-                {
-                    Dictionary<string, object> attributes = ReadAttributes((IEngineeringObject)channel);
-                    if (attributes.Count == 0) continue;
-
-                    channels.Add(new Dictionary<string, object>
-                    {
-                        ["number"] = channel.Number,
-                        ["type"] = channel.Type.ToString(),
-                        ["ioType"] = channel.IoType.ToString(),
-                        ["attributes"] = attributes
-                    });
-                }
-            }
-            catch (Exception ex) when (!(ex is NonRecoverableException))
-            {
-                // Items without channels may refuse the composition; the rest of the export stands.
-            }
-            return channels;
         }
 
         /// <returns>Null for values that are not a boolean, number, string or enum.</returns>

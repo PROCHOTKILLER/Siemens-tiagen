@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using Siemens.Engineering;
 using Siemens.Engineering.HW;
+using TiaGen.Core.Reporting;
 using TiaGen.Openness.Executors;
 using TiaGen.Openness.Inspection;
 
@@ -11,8 +12,10 @@ namespace TiaGen.Openness.Export
         public static Dictionary<string, object> BuildHardwareExportObject(
             Project project,
             TopologySnapshot snapshot,
-            List<DiscoveredDevice> matched)
+            List<DiscoveredDevice> matched,
+            List<DiagnosticIssue> warnings)
         {
+            var reader = new HardwareAttributeReader();
             var devicesDetailed = new List<Dictionary<string, object>>();
             foreach (var disc in matched)
             {
@@ -44,9 +47,9 @@ namespace TiaGen.Openness.Export
                         itemObj["addresses"] = addrs;
                     }
 
-                    Dictionary<string, object> attributes = HardwareAttributeReader.ReadAttributes((IEngineeringObject)item);
+                    Dictionary<string, object> attributes = reader.ReadItem(item, entry.Value);
                     if (attributes.Count > 0) itemObj["attributes"] = attributes;
-                    List<Dictionary<string, object>> channels = HardwareAttributeReader.ReadChannels(item);
+                    List<Dictionary<string, object>> channels = reader.ReadChannels(item, entry.Value);
                     if (channels.Count > 0) itemObj["channels"] = channels;
 
                     items.Add(itemObj);
@@ -65,6 +68,13 @@ namespace TiaGen.Openness.Export
                     ["ioController"] = disc.Info.IoController,
                     ["items"] = items
                 });
+            }
+
+            if (reader.Failures.Count > 0)
+            {
+                warnings.AddWarning(
+                    "HARDWARE_READ_INCOMPLETE",
+                    $"hardware.json lacks {reader.Failures.Count} setting(s) that could not be read. First: {reader.Failures[0]}");
             }
 
             return new Dictionary<string, object>
