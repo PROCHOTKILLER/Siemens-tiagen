@@ -16,6 +16,8 @@ namespace TiaGen.Core.Export
         public string HardwareFile { get; set; }
         public string CaxFile { get; set; }
         public string CaxLogFile { get; set; }
+        /// <summary>Exported project graphics, relative to the output directory.</summary>
+        public List<string> GraphicsFiles { get; set; } = new List<string>();
         public List<ExportedDeviceSummary> Devices { get; set; } = new List<ExportedDeviceSummary>();
         public List<ExportSkippedItem> Skipped { get; set; } = new List<ExportSkippedItem>();
         public ExportStats Stats { get; set; } = new ExportStats();

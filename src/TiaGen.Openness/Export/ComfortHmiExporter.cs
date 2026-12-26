@@ -1,6 +1,7 @@
 using System.Collections;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using TiaGen.Core.Export;
 using TiaGen.Core.Reporting;
 using TiaGen.Openness.Inspection;
@@ -35,6 +36,7 @@ namespace TiaGen.Openness.Export
 
             if (request.ExportHmiScreens)
             {
+                WarnAboutUnexportableObjects(result);
                 ComfortHmiScreenExporter.ExportHmiScreens(disc, hmi, hmiRootAbs, hmiRootRel, needRaw, needAi, devEntry, index, result);
             }
 
@@ -47,6 +49,17 @@ namespace TiaGen.Openness.Export
             {
                 ExportHmiTextLists(disc, hmi, hmiRootAbs, hmiRootRel, needRaw, needAi, devEntry, index, result);
             }
+        }
+
+        /// <summary>Added once per export, however many panels it covers.</summary>
+        private static void WarnAboutUnexportableObjects(ToolResult result)
+        {
+            const string code = "HMI_OBJECTS_NOT_EXPORTABLE";
+            if (result.Diagnostics.Any(d => d.Code == code)) return;
+
+            result.Diagnostics.AddWarning(code,
+                "Openness V17 does not export, among others, alarm views, trends, recipe views, tables, screen windows, " +
+                "the HTML browser, alarm lists or the integrated HMI-PLC connection, so an exported screen may be incomplete.");
         }
 
         private static void ExportHmiConnections(

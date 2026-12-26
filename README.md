@@ -15,9 +15,20 @@ Historia wersji: [CHANGELOG.md](CHANGELOG.md). Zasady pracy w repozytorium i prz
 
 1. Windows 64-bit z **TIA Portal V17, V18, V19 lub V20** oraz opcją **TIA Portal Openness**.
 2. Użytkownik Windows w lokalnej grupie **`Siemens TIA Openness`** (po dodaniu trzeba się ponownie zalogować).
-3. Do kompilacji: **.NET 10 SDK** i **.NET Framework 4.8 Developer Pack** (Visual Studio nie jest wymagane).
+3. Do uruchamiania: **.NET Framework 4.8** lub nowszy (sprawdza go `tiagen doctor`).
+4. Do kompilacji: **.NET 10 SDK** i **.NET Framework 4.8 Developer Pack** (Visual Studio nie jest wymagane).
 
 Jeden plik `tiagen.exe` obsługuje wszystkie cztery wersje, bo używa biblioteki `PublicAPI\V17` dostarczanej z każdą z nich. Wersję określa `--tia`, rozszerzenie projektu (`.ap17`–`.ap20`) albo pole `tia.majorVersion` w manifeście.
+
+### Windows 7
+
+`tiagen` jest zbudowany tak, aby działał na **Windows 7 SP1 64-bit** z .NET Framework 4.8, ale **nie sprawdziliśmy go jeszcze na tym systemie**:
+
+- **Bez TIA Portal** (`plan`, `compile-lad`, `diff`, `schema`, `capabilities`): potrzebny jest tylko .NET Framework 4.8.
+- **Z TIA Portal V17**: samo TIA Portal wymaga obsługi podpisów SHA-2, czyli aktualizacji **KB3033929**. Używany jest ten sam plik i ta sama biblioteka co na Windows 10. Przed pracą na prawdziwym projekcie przejdź próbę z [docs/testy-na-zywym-tia.md](docs/testy-na-zywym-tia.md), sekcja 6; `doctor` przypomina o niej ostrzeżeniem.
+- **Kompilacja**: tylko na nowszym Windows, bo .NET 10 SDK nie działa na Windows 7. Gotowy `tiagen.exe` trzeba skopiować.
+
+Windows 7 nie dostaje już poprawek bezpieczeństwa, więc taką stację odetnij od internetu i sieci biurowej.
 
 ## Szybki start
 
@@ -129,6 +140,22 @@ Bloki można łączyć szeregowo przez `EN/ENO` (`then`). Operandy przyjmują in
 1. Zadeklaruj biblioteki w sekcji `libraries` manifestu albo użyj aliasu `"ProjectLibrary"` przy pracy z szablonem `.zap17`.
 2. Odczytaj ścieżki `MasterCopies` i wersje `Types` poleceniem `inspect-library`.
 3. Importuj obiekty przez `libraryImports` lub całe stacje przez `hardware.devices[].fromMasterCopy`.
+
+### Odbudowa projektu z eksportu
+
+Pola manifestu, którymi wraca to, co zapisał `export`. Część korzystająca z Openness nie była jeszcze uruchomiona na TIA Portal.
+
+| Pole | Działanie |
+| --- | --- |
+| `sources[].kind: "XmlDb"` | Import bloku danych z SimaticML, po źródłach UDT, a przed pozostałymi źródłami zewnętrznymi. |
+| `sources[].afterTechnologyObjects` | Import po obiektach technologicznych, przed blokami OB. |
+| `plcs[].tagTableImports[]` (`file`, `targetGroup`) | Import tabel tagów z XML, przed `tagTables`. |
+| `hardware.devices[].itemSettings[]` (`item`, `attributes`, `channels[]`: `number`, `type`, `ioType`, `attributes`) | Atrybuty elementów urządzenia i kanałów, np. nastawy wejść analogowych. `item` to nazwa lub ścieżka od urządzenia. |
+| `devices[].itemSettingsFile`, `itemSettingsDevice` | Te same nastawy z `hardware.json` eksportu, opcjonalnie z urządzenia o innej nazwie. Nazwy, komentarze, adresy, IP, nazwy PROFINET i hasła nie są z pliku przenoszone. |
+| `devices[].drive` (`telegram`: `number`, `startAddressIn`, `startAddressOut`; `parameters[]`: `name`, `value`) | Telegram i parametry napędu, np. `p1120[0]`. |
+| `project.graphicsDirectory` | Import wszystkich plików `*.xml` z katalogu (bez podkatalogów) do grafik projektu, przed HMI. Eksport: zakres `graphics`. |
+
+Niezapisane ustawienia są zgłaszane ostrzeżeniami (`HARDWARE_ITEM_NOT_FOUND`, `ATTRIBUTE_NOT_SET`, `DRIVE_PARAMETER_NOT_SET` i podobne).
 
 ## Praca na istniejących projektach
 

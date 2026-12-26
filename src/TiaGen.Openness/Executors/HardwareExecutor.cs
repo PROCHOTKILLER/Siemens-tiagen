@@ -5,6 +5,7 @@ using Siemens.Engineering;
 using Siemens.Engineering.HW;
 using Siemens.Engineering.Library.MasterCopies;
 using TiaGen.Core.Manifest;
+using TiaGen.Core.Planning;
 using TiaGen.Core.Reporting;
 using TiaGen.Openness.Libraries;
 
@@ -15,7 +16,11 @@ namespace TiaGen.Openness.Executors
     {
         /// <returns>The devices named in the manifest, by name.</returns>
         public Dictionary<string, Device> Apply(
-            Project project, HardwareOptions hardware, GlobalLibraryRegistry libraries, List<DiagnosticIssue> warnings)
+            Project project,
+            HardwareOptions hardware,
+            IReadOnlyList<ResolvedDeviceSettings> itemSettings,
+            GlobalLibraryRegistry libraries,
+            List<DiagnosticIssue> warnings)
         {
             var devices = new Dictionary<string, Device>(StringComparer.OrdinalIgnoreCase);
             if (hardware == null) return devices;
@@ -32,6 +37,13 @@ namespace TiaGen.Openness.Executors
             }
 
             ProfinetConfigurator.ConfigureIoSystems(project, hardware, devices, subnets, warnings);
+
+            // Last, because plugging, addressing and IO-system assignment change which attributes exist and their values.
+            HardwareItemSettingsApplier.Apply(devices, itemSettings, warnings);
+            foreach (DeviceSpec spec in hardware.Devices ?? new List<DeviceSpec>())
+            {
+                if (spec.Drive != null) DriveConfigurator.Apply(devices[spec.Name], spec.Drive, warnings);
+            }
             return devices;
         }
 
@@ -153,6 +165,23 @@ namespace TiaGen.Openness.Executors
         public static IEnumerable<DeviceItem> EnumerateAllDeviceItems(Device device)
         {
             return EnumerateSubtree(device.DeviceItems);
+        }
+
+        /// <summary>
+        /// The same items in the same order as <see cref="EnumerateAllDeviceItems"/>, each with its names from the
+        /// device root joined by "/". The export writes this path and itemSettings are matched against it.
+        /// </summary>
+        public static IEnumerable<KeyValuePair<DeviceItem, string>> EnumerateDeviceItemPaths(Device device)
+        {
+            var stack = new Stack<KeyValuePair<DeviceItem, string>>(
+                device.DeviceItems.Cast<DeviceItem>().Select(i => new KeyValuePair<DeviceItem, string>(i, i.Name)));
+            while (stack.Count > 0)
+            {
+                KeyValuePair<DeviceItem, string> current = stack.Pop();
+                yield return current;
+                foreach (DeviceItem child in current.Key.DeviceItems)
+                    stack.Push(new KeyValuePair<DeviceItem, string>(child, current.Value + "/" + child.Name));
+            }
         }
 
         private static IEnumerable<DeviceItem> EnumerateSubtree(IEnumerable<DeviceItem> roots)

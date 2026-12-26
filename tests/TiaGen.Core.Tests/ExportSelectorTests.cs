@@ -60,7 +60,8 @@ namespace TiaGen.Core.Tests
             Assert.True(req.ExportPlcTypes);
             Assert.True(req.ExportProgramBlocks);
             Assert.True(req.ExportTechnologyObjects);
-            Assert.Equal(12, ExportSelector.GetActiveScopeNames(req).Count);
+            Assert.True(req.ExportGraphics);
+            Assert.Equal(13, ExportSelector.GetActiveScopeNames(req).Count);
         }
 
         [Fact]

@@ -12,5 +12,7 @@ namespace TiaGen.Core.Manifest
         public bool SimulationSupport { get; set; } = true;
         public LanguageOptions Languages { get; set; } = new LanguageOptions();
         public ArchiveOptions Archive { get; set; } = new ArchiveOptions();
+        /// <summary>Folder with exported project graphics (*.xml), imported before the HMI stations.</summary>
+        public string GraphicsDirectory { get; set; }
     }
 }

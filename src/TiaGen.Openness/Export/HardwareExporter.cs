@@ -17,11 +17,13 @@ namespace TiaGen.Openness.Export
             foreach (var disc in matched)
             {
                 var items = new List<Dictionary<string, object>>();
-                foreach (DeviceItem item in HardwareExecutor.EnumerateAllDeviceItems(disc.Device))
+                foreach (KeyValuePair<DeviceItem, string> entry in HardwareExecutor.EnumerateDeviceItemPaths(disc.Device))
                 {
+                    DeviceItem item = entry.Key;
                     var itemObj = new Dictionary<string, object>
                     {
                         ["name"] = item.Name,
+                        ["path"] = entry.Value,
                         ["positionNumber"] = item.PositionNumber,
                         ["typeIdentifier"] = item.TypeIdentifier,
                         ["isPlugged"] = item.IsPlugged
@@ -41,6 +43,11 @@ namespace TiaGen.Openness.Export
                         }
                         itemObj["addresses"] = addrs;
                     }
+
+                    Dictionary<string, object> attributes = HardwareAttributeReader.ReadAttributes((IEngineeringObject)item);
+                    if (attributes.Count > 0) itemObj["attributes"] = attributes;
+                    List<Dictionary<string, object>> channels = HardwareAttributeReader.ReadChannels(item);
+                    if (channels.Count > 0) itemObj["channels"] = channels;
 
                     items.Add(itemObj);
                 }

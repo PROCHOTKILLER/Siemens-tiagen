@@ -1,3 +1,5 @@
+#Requires -Version 5.1
+
 <#
 .SYNOPSIS
     End-to-end smoke test against a live TIA Portal installation (V17-V20).
@@ -31,7 +33,7 @@
 
 .PARAMETER Only
     All (default) or Zone. Zone leaves out the live steps of the base project and runs only the
-    demo-heating-zone variants. Use it to repeat a run after a fix; run All before a release.
+    demo-heating-zone variants and the rebuild from an export. Use it to repeat a run after a fix; run All before a release.
 
 .EXAMPLE
     powershell -ExecutionPolicy Bypass -File .\scripts\e2e-smoke.ps1 -TiaVersion 17
@@ -239,6 +241,84 @@ function Get-ProjectPath {
     $null
 }
 
+# Channels of the exported device that have a Boolean attribute switched on, e.g. a diagnostic flag.
+function Get-SwitchedOnChannel {
+    param($Hardware, [string]$Device)
+    foreach ($item in @(($Hardware.devices | Where-Object { $_.name -eq $Device }).items)) {
+        foreach ($channel in @($item.channels | Where-Object { $_ })) {
+            $flag = $channel.attributes.PSObject.Properties | Where-Object { $_.Value -is [bool] -and $_.Value } | Select-Object -First 1
+            if ($flag) { [pscustomobject]@{ Item = $item.path; Channel = $channel; Attribute = $flag.Name } }
+        }
+    }
+}
+
+# A manifest that builds the exported project again from its own export. One channel flag is switched off
+# in the settings file and one in the manifest, because an unchanged value would not be written at all.
+function New-RebuildManifest {
+    param([string]$SourceManifest, [string]$ExportPath, [string]$ZoneDirectory)
+    $device = 'PLC_Zone'
+    $plcExport = Join-Path $ExportPath "plc\$device"
+    $hardware = Read-Json (Join-Path $ExportPath 'hardware.json')
+    $changes = @(Get-SwitchedOnChannel $hardware $device | Select-Object -First 2)
+
+    $manifest = Read-Json $SourceManifest
+    $spec = $manifest.hardware.devices | Where-Object { $_.name -eq $device }
+    if ($changes.Count -gt 0) { $changes[0].Channel.attributes.($changes[0].Attribute) = $false }
+    $settingsFile = Join-Path $ZoneDirectory 'rebuild-hardware.json'
+    [System.IO.File]::WriteAllText($settingsFile, ($hardware | ConvertTo-Json -Depth 32), $utf8)
+    $spec | Add-Member -NotePropertyName itemSettingsFile -NotePropertyValue $settingsFile
+    if ($changes.Count -gt 1) {
+        $inline = [pscustomobject]@{
+            number = $changes[1].Channel.number; type = $changes[1].Channel.type; ioType = $changes[1].Channel.ioType
+            attributes = @{ $changes[1].Attribute = $false }
+        }
+        $spec | Add-Member -NotePropertyName itemSettings -NotePropertyValue @([pscustomobject]@{ item = $changes[1].Item; channels = @($inline) })
+    }
+
+    # An OB type with a fixed number, which TIA Portal V17 rejected before 1.1.0.
+    $ob = Read-Json (Join-Path $ZoneDirectory 'src\OB100_Startup.lad.json')
+    $ob.name = 'Diagnostic_Error'
+    $ob.secondaryType = 'DiagnosticErrorInterrupt'
+    $ob.number = 82
+    [System.IO.File]::WriteAllText((Join-Path $ZoneDirectory 'src\OB82_Diagnostic.lad.json'), ($ob | ConvertTo-Json -Depth 32), $utf8)
+
+    $plc = $manifest.plcs[0]
+    $plc.tagTables = @()
+    $plc | Add-Member -NotePropertyName tagTableImports -NotePropertyValue @(
+        [pscustomobject]@{ file = (Join-Path $plcExport 'tag-tables\Zone_IO.xml'); targetGroup = '01_IO' })
+    $plc.instanceDbs = @()
+    $plc.sources = @($plc.sources | Where-Object { $_.kind -ne 'Db' }) + @(
+        [pscustomobject]@{ kind = 'XmlDb'; file = (Join-Path $plcExport 'blocks\01_Data\DB_Plant.xml'); targetGroup = '01_Data' }
+        [pscustomobject]@{ kind = 'XmlDb'; file = (Join-Path $plcExport 'blocks\02_Control\DB_ZoneControl.xml'); targetGroup = '02_Control'; afterTechnologyObjects = $true }
+        [pscustomobject]@{ kind = 'LadOb'; file = 'src/OB82_Diagnostic.lad.json' })
+    [pscustomobject]@{
+        Path    = Save-Manifest -Manifest $manifest -Path (Join-Path $ZoneDirectory 'smoke-rebuild.json') -ProjectName 'SmokeZone_rebuild'
+        Changes = $changes
+    }
+}
+
+# Passes when both channel flags switched off by New-RebuildManifest are off in the rebuilt project.
+function Test-RebuildSettings {
+    param([object[]]$Changes, [string]$ExportPath)
+    $lines = @()
+    $hardware = Read-Json (Join-Path $ExportPath 'hardware.json')
+    $items = @(($hardware.devices | Where-Object { $_.name -eq 'PLC_Zone' }).items)
+    $passed = $Changes.Count -eq 2
+    if (-not $passed) { $lines += "Expected 2 channels with a Boolean attribute switched on, found $($Changes.Count)." }
+    foreach ($change in $Changes) {
+        $found = @(($items | Where-Object { $_.path -eq $change.Item }).channels | Where-Object {
+            $_ -and $_.number -eq $change.Channel.number -and $_.type -eq $change.Channel.type -and $_.ioType -eq $change.Channel.ioType })
+        $value = if ($found.Count -eq 1) { $found[0].attributes.($change.Attribute) } else { "channel found $($found.Count) times" }
+        $lines += "$($change.Item), channel $($change.Channel.number), $($change.Attribute): expected False, read $value"
+        if ($value -isnot [bool] -or $value) { $passed = $false }
+    }
+    $log = '{0:00}-check-rebuild-settings.log' -f ($steps.Count + 1)
+    [System.IO.File]::WriteAllText((Join-Path $logDir $log), ($lines -join [Environment]::NewLine), $utf8)
+    $status = if ($passed) { 'PASS' } else { 'FAIL' }
+    Add-StepResult -Name 'Check rebuild settings' -Status $status -ExitCode $null -Seconds 0 -Log $log
+    if (-not $passed) { $lines | ForEach-Object { Write-Host "    $_" -ForegroundColor Red } }
+}
+
 function Write-MaskedPackage {
     $maskedDir = Join-Path $runDir 'package'
     $pairs = @()
@@ -333,16 +413,46 @@ try {
             }
         }
 
+        $exported = @{}
         foreach ($variant in $variants) {
             $zone = $null
             if ($live) { $zone = Get-ProjectPath (Invoke-Build "Build zone $($variant.Name)" $variant.Path) }
             else { Skip-Step "Build zone $($variant.Name)" }
 
             if ($zone) {
-                $null = Invoke-TiaGen "Export zone $($variant.Name)" @('export', $zone, '-o', (Join-Path $exportDir "zone-$($variant.Name)"),
-                    '--all', '--hmi-all', '--format', 'both', '--json')
+                $target = Join-Path $exportDir "zone-$($variant.Name)"
+                $exported[$variant.Name] = (Invoke-TiaGen "Export zone $($variant.Name)" @('export', $zone, '-o', $target,
+                    '--all', '--hmi-all', '--format', 'both', '--json')).Passed
             }
             else { Skip-Step "Export zone $($variant.Name)" }
+        }
+
+        # The pid variant again, this time from its own export instead of the example sources.
+        $rebuildSource = Join-Path $exportDir 'zone-pid'
+        $rebuildExport = Join-Path $exportDir 'zone-rebuild'
+        $rebuild = $null
+        $zone = $null
+        if ($exported['pid']) {
+            $pidManifest = ($variants | Where-Object { $_.Name -eq 'pid' }).Path
+            $rebuild = New-RebuildManifest -SourceManifest $pidManifest -ExportPath $rebuildSource -ZoneDirectory $zoneDir
+            $zone = Get-ProjectPath (Invoke-Build 'Build rebuild' $rebuild.Path)
+        }
+        else { Skip-Step 'Build rebuild' }
+
+        $rebuildExported = $false
+        if ($zone) {
+            $rebuildExported = (Invoke-TiaGen 'Export rebuild' @('export', $zone, '-o', $rebuildExport,
+                '--all', '--format', 'both', '--json')).Passed
+        }
+        else { Skip-Step 'Export rebuild' }
+
+        if ($rebuildExported) {
+            $null = Invoke-TiaGen 'Diff rebuild' @('diff', $rebuildSource, $rebuildExport, '-o', (Join-Path $exportDir 'rebuild-diff.md'), '--json')
+            Test-RebuildSettings -Changes $rebuild.Changes -ExportPath $rebuildExport
+        }
+        else {
+            Skip-Step 'Diff rebuild'
+            Skip-Step 'Check rebuild settings'
         }
     }
 }

@@ -43,18 +43,21 @@ namespace TiaGen.Openness.Executors
             if (options == null) return;
 
             List<ResolvedSourceItem> sources = plcPlan.ResolvedSources ?? new List<ResolvedSourceItem>();
-            ILookup<bool, ResolvedSourceItem> byOb = sources.ToLookup(s => SourceKinds.IsOrganizationBlock(s.Kind));
+            ILookup<bool, ResolvedSourceItem> byStage = sources.ToLookup(
+                s => SourceKinds.IsOrganizationBlock(s.Kind) || s.AfterTechnologyObjects);
 
             // Library items first, so SCL sources and instance DBs of the project can reference them.
             PlcLibraryImporter.Apply(plc, plcPlan.ResolvedLibraryImports, libraries);
+            ImportTagTables(plc, plcPlan.ResolvedTagTableImports);
             PlcTagTableApplier.Apply(project, plc, options.TagTables, warnings);
 
-            ApplySources(plc, byOb[false], options, rootPlan, warnings);
+            ApplySources(plc, byStage[false], options, rootPlan, warnings);
 
-            // Organization blocks call instance DBs and technology objects, so these have to exist first.
+            // The second stage calls instance DBs and technology objects, so these have to exist first.
             ApplyInstanceDbs(plc, options.InstanceDbs);
             TechnologyObjectApplier.Apply(plc, plcPlan.ResolvedTechnologyObjects, libraries);
-            ApplySources(plc, byOb[true], options, rootPlan, warnings);
+            ApplySources(plc, byStage[true].Where(s => !SourceKinds.IsOrganizationBlock(s.Kind)), options, rootPlan, warnings);
+            ApplySources(plc, byStage[true].Where(s => SourceKinds.IsOrganizationBlock(s.Kind)), options, rootPlan, warnings);
 
             ApplyStartValueOverrides(plc, options.StartValueOverrides);
         }
@@ -65,13 +68,29 @@ namespace TiaGen.Openness.Executors
             return CyclicTimingApplier.Apply(plc, plcPlan, readings);
         }
 
-        // The planner already ordered the sources: UDT, DB, SCL/AWL.
+        private static void ImportTagTables(PlcSoftware plc, List<ResolvedTagTableImport> imports)
+        {
+            foreach (ResolvedTagTableImport import in imports ?? new List<ResolvedTagTableImport>())
+            {
+                PlcGroups.EnsureTagTableGroup(plc, import.TargetGroup).TagTables
+                    .Import(new FileInfo(import.AbsolutePath), ImportOptions.Override);
+            }
+        }
+
+        // The planner already ordered the sources: UDT, DB, SCL/AWL. Data blocks imported as SimaticML
+        // need the UDTs and are needed by the textual sources, so they go in between.
         private static void ApplySources(
             PlcSoftware plc, IEnumerable<ResolvedSourceItem> sources, PlcOptions options, ExecutionPlan rootPlan, List<DiagnosticIssue> warnings)
         {
-            ILookup<bool, ResolvedSourceItem> byImport = sources.ToLookup(s => SourceKinds.IsBlockImport(s.Kind));
-            ApplyExternalSources(plc, byImport[false], options.CleanupExternalSources, warnings);
-            ImportBlocks(plc, byImport[true].ToList(), rootPlan);
+            List<ResolvedSourceItem> all = sources.ToList();
+            ILookup<bool, ResolvedSourceItem> byImport = all.ToLookup(s => SourceKinds.IsBlockImport(s.Kind));
+            ILookup<bool, ResolvedSourceItem> external = byImport[false].ToLookup(
+                s => string.Equals(s.Kind, "udt", StringComparison.OrdinalIgnoreCase));
+
+            ApplyExternalSources(plc, external[true], options.CleanupExternalSources, warnings);
+            ImportBlocks(plc, byImport[true].Where(s => SourceKinds.IsDataBlockImport(s.Kind)).ToList(), rootPlan);
+            ApplyExternalSources(plc, external[false], options.CleanupExternalSources, warnings);
+            ImportBlocks(plc, byImport[true].Where(s => !SourceKinds.IsDataBlockImport(s.Kind)).ToList(), rootPlan);
         }
 
         private static void ApplyExternalSources(

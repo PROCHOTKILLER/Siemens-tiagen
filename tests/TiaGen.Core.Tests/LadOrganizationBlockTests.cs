@@ -79,5 +79,35 @@ namespace TiaGen.Core.Tests
             Assert.Contains("Name=\"LostRetentive\"", xml100);
             Assert.Contains("Name=\"LostRTC\"", xml100);
         }
+
+        [Theory]
+        [InlineData("TimeErrorInterrupt", 80, false)]
+        [InlineData("DiagnosticErrorInterrupt", 82, false)]
+        [InlineData("PullOrPlugOfModules", 83, false)]
+        [InlineData("RackOrStationFailure", 86, false)]
+        [InlineData("Startup", 100, true)]
+        [InlineData("CyclicInterrupt", 30, true)]
+        public void LadCompiler_Omits_AutoNumber_Where_It_Is_ReadOnly(string secondaryType, int number, bool expected)
+        {
+            var ob = new LadBlockSpec
+            {
+                BlockType = "OB",
+                Name = "Event_OB",
+                SecondaryType = secondaryType,
+                AutoNumber = false,
+                Number = number,
+                Networks = new List<LadNetworkSpec>
+                {
+                    new LadNetworkSpec
+                    {
+                        Outputs = new List<LadOutputNode> { new LadOutputNode { Op = "set", Tag = "DB_Plant.Event" } }
+                    }
+                }
+            };
+
+            string xml = LadXmlGenerator.GenerateXml(ob, 17);
+            Assert.Equal(expected, xml.Contains("<AutoNumber>"));
+            Assert.Contains("<Number>" + number + "</Number>", xml);
+        }
     }
 }

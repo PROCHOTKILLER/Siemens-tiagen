@@ -15,5 +15,12 @@ namespace TiaGen.Core.Manifest
         public IpConfigSpec Ip { get; set; }
         public DeviceSecuritySpec Security { get; set; }
         public List<ModuleSpec> Modules { get; set; } = new List<ModuleSpec>();
+        /// <summary>Attribute values of device items; override those from <see cref="ItemSettingsFile"/>.</summary>
+        public List<ItemSettingsSpec> ItemSettings { get; set; } = new List<ItemSettingsSpec>();
+        /// <summary>Path of an exported hardware.json that supplies device item attributes.</summary>
+        public string ItemSettingsFile { get; set; }
+        /// <summary>Device name inside <see cref="ItemSettingsFile"/>; defaults to <see cref="Name"/>.</summary>
+        public string ItemSettingsDevice { get; set; }
+        public DriveSpec Drive { get; set; }
     }
 }

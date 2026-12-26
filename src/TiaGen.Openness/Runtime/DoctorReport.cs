@@ -10,6 +10,8 @@ namespace TiaGen.Openness.Runtime
         public int TargetMajorVersion { get; set; }
         public int CompiledApiMajorVersion { get; set; }
         public bool Is64BitOs { get; set; }
+        public string WindowsVersion { get; set; }
+        public string DotNetFrameworkVersion { get; set; }
         public string CurrentUser { get; set; }
         public bool IsInOpennessUserGroup { get; set; }
         public string ResolvedPublicApiDirectory { get; set; }

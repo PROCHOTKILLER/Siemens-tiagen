@@ -34,7 +34,13 @@ namespace TiaGen.Openness.Executors
             IEngineeringObject target, string name, object value, string owner, List<DiagnosticIssue> warnings)
         {
             if (!TrySet(target, name, value, out string error))
-                warnings.AddWarning("ATTRIBUTE_NOT_SET", $"{owner}: '{name}' = '{value}' was not set ({error}).");
+                WarnNotSet(name, value, owner, error, warnings);
+        }
+
+        public static void WarnNotSet(
+            string name, object value, string owner, string error, List<DiagnosticIssue> warnings)
+        {
+            warnings.AddWarning("ATTRIBUTE_NOT_SET", $"{owner}: '{name}' = '{value}' was not set ({error}).");
         }
     }
 }

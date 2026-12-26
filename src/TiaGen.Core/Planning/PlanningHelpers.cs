@@ -22,6 +22,12 @@ namespace TiaGen.Core.Planning
             return Path.GetFullPath(Path.Combine(baseDir ?? Environment.CurrentDirectory, path));
         }
 
+        /// <summary>A value that a JSON boolean, number or string deserializes to.</summary>
+        public static bool IsScalar(object value)
+        {
+            return value != null && (value is string || value.GetType().IsPrimitive || value is decimal);
+        }
+
         public static void AddError(PlanOutcome outcome, string code, string message, string path)
         {
             outcome.Diagnostics.Add(new DiagnosticIssue

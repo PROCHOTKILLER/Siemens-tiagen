@@ -7,5 +7,6 @@ namespace TiaGen.Core.Planning
         public string AbsolutePath { get; set; }
         public string TargetGroup { get; set; }
         public bool KeepOnError { get; set; }
+        public bool AfterTechnologyObjects { get; set; }
     }
 }

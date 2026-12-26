@@ -24,7 +24,8 @@ namespace TiaGen.Core.Export
                 req.ExportHmiTextLists ||
                 req.ExportHmiAlarms ||
                 req.ExportDriveParams ||
-                req.ExportCax;
+                req.ExportCax ||
+                req.ExportGraphics;
 
             if (req.AllScopes || !anyExplicit)
             {
@@ -40,6 +41,7 @@ namespace TiaGen.Core.Export
                 req.ExportHmiTextLists = true;
                 req.ExportHmiAlarms = true;
                 req.ExportDriveParams = true;
+                req.ExportGraphics = true;
             }
         }
 
@@ -59,6 +61,7 @@ namespace TiaGen.Core.Export
             if (req.ExportHmiAlarms) scopes.Add("hmi-alarms");
             if (req.ExportDriveParams) scopes.Add("drive-params");
             if (req.ExportCax) scopes.Add("cax");
+            if (req.ExportGraphics) scopes.Add("graphics");
             return scopes;
         }
 

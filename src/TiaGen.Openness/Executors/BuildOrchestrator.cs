@@ -111,7 +111,8 @@ namespace TiaGen.Openness.Executors
             using (ExclusiveAccess access = session.Portal.ExclusiveAccess("TiaGen Build: " + plan.ProjectName))
             using (Transaction tx = access.Transaction(project, "TiaGen Apply Manifest"))
             {
-                Dictionary<string, Device> devices = new HardwareExecutor().Apply(project, plan.Manifest.Hardware, libraries, warnings);
+                Dictionary<string, Device> devices = new HardwareExecutor().Apply(
+                    project, plan.Manifest.Hardware, plan.ResolvedDeviceSettings, libraries, warnings);
 
                 foreach (ResolvedPlcPlan plcPlan in PlcPlans(plan))
                 {
@@ -122,6 +123,10 @@ namespace TiaGen.Openness.Executors
                     _plcExecutor.Apply(project, plc, plcPlan, plan, libraries, warnings);
                     AddCompileTarget(compileTargets, device, plcPlan.Options == null || plcPlan.Options.Compile);
                 }
+
+                // Before the HMI stations, whose screens refer to the graphics by name.
+                foreach (string graphicFile in plan.GraphicsFiles)
+                    project.Graphics.Import(new FileInfo(graphicFile), ImportOptions.Override);
 
                 foreach (ResolvedHmiPlan hmiPlan in plan.ResolvedHmis ?? new List<ResolvedHmiPlan>())
                 {

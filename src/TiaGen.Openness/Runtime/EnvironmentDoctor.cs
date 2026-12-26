@@ -18,8 +18,14 @@ namespace TiaGen.Openness.Runtime
                 string resolvedDir = resolution?.PublicApiDirectory;
                 bool abiOk = resolution != null && resolution.IsExactAbiMatch;
                 WhitelistStatus whitelist = WhitelistManager.CheckStatus(exePath, majorVersion);
+                int? dotNetRelease = HostSystemInfo.GetDotNetFrameworkRelease();
+                bool dotNetOk = DotNetFrameworkRelease.IsSupported(dotNetRelease);
 
                 var warnings = new List<string>();
+                if (!dotNetOk)
+                    warnings.Add($".NET Framework 4.8 or newer is required, but version {DotNetFrameworkRelease.Describe(dotNetRelease)} is installed. Install the .NET Framework 4.8 Runtime and restart Windows.");
+                if (HostSystemInfo.IsWindows7OrOlder)
+                    warnings.Add("Windows 7 / Server 2008 R2: tiagen has not been tested with TIA Portal on this Windows version. Run 'scripts/e2e-smoke.ps1' before working on real projects.");
                 if (!inGroup)
                     warnings.Add("Current Windows user is NOT in local group 'Siemens TIA Openness'. Add user and re-logon.");
                 if (string.IsNullOrWhiteSpace(resolvedDir))
@@ -34,10 +40,12 @@ namespace TiaGen.Openness.Runtime
                 return new DoctorReport
                 {
                     ToolVersion = ToolVersion.Current,
-                    Ready = Environment.Is64BitOperatingSystem && inGroup && !string.IsNullOrWhiteSpace(resolvedDir) && abiOk,
+                    Ready = Environment.Is64BitOperatingSystem && dotNetOk && inGroup && !string.IsNullOrWhiteSpace(resolvedDir) && abiOk,
                     TargetMajorVersion = majorVersion,
                     CompiledApiMajorVersion = compiledApi,
                     Is64BitOs = Environment.Is64BitOperatingSystem,
+                    WindowsVersion = HostSystemInfo.GetWindowsVersion(),
+                    DotNetFrameworkVersion = DotNetFrameworkRelease.Describe(dotNetRelease),
                     CurrentUser = identity.Name,
                     IsInOpennessUserGroup = inGroup,
                     ResolvedPublicApiDirectory = resolvedDir,

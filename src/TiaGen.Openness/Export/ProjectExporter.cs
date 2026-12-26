@@ -44,6 +44,9 @@ namespace TiaGen.Openness.Export
             if (request.ExportCax)
                 CaxScopeExporter.Export(project, snapshot, matched, root, index, result);
 
+            if (request.ExportGraphics)
+                GraphicsScopeExporter.Export(project, root, index, result);
+
             foreach (DiscoveredDevice device in matched)
                 index.Devices.Add(ExportDevice(device, request, root, index, result));
 

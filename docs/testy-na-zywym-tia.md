@@ -49,6 +49,9 @@ Skrypt nie przerywa pracy po błędzie: zapisuje go i przechodzi do następnego 
 | 15–16 | 1.1.0, wariant `plc`: Signal Board, `max`, `limit`, indeksy tablic, wycinki bitowe, OB100 |
 | 17–18 | 1.1.0, wariant `pid`: dodatkowo `PID_Compact` i OB30 |
 | 19–20 | 1.1.0, wariant `full`: dodatkowo panel z szablonem, popupem i zdarzeniami |
+| 21–24 | 1.1.0, odbudowa z eksportu: wariant `pid` zbudowany drugi raz z własnego eksportu (`XmlDb`, `tagTableImports`, `afterTechnologyObjects`, `itemSettingsFile`, `itemSettings`) i z dodanym OB82, potem eksport, porównanie i kontrola ustawień |
+
+Porównanie w kroku 23 (`export\rebuild-diff.md`) powinno pokazać tylko celowe zmiany: dodany OB82, tabelę tagów przeniesioną do grupy `01_IO` i dwa wyłączone ustawienia kanałów w `hardware.json`. Krok 24 sprawdza, czy te dwa ustawienia naprawdę trafiły do projektu. Skrypt nie sprawdza napędów (`devices[].drive`) ani importu grafik.
 
 Między krokami skrypt czeka do 60 s na zamknięcie procesu TIA Portal. Jeśli TIA Portal zamknie się podczas budowy (`TIA_FATAL_001` lub `TIA_OBJ_DISPOSED`), powtarza ją raz jako osobny krok z dopiskiem `retry`; pierwszy błąd zostaje w wynikach, a dalsze numery kroków przesuwają się o 1. Odrzuconego importu nie powtarza, bo ten sam plik XML zawsze da ten sam błąd. Do logu nieudanej budowy dopisuje procesy Siemens, które po niej zostały, i związane z nią błędy z dziennika Windows; może wtedy czekać dodatkowe 60 s.
 
@@ -72,3 +75,28 @@ Skrypt kompiluje sterowniki, ale nie panel, bo Openness nie ustawia ekranu start
 
 - Plik `tiagen-<wersja>-smoke-v17.zip` (ścieżkę wypisuje skrypt na końcu). Zawiera logi, podsumowanie i eksporty projektów testowych. Nazwa użytkownika, nazwa komputera i ścieżki lokalne są w nim zamaskowane; przed wysłaniem poza firmę mimo to go przejrzyj.
 - Wynik sprawdzenia ręcznego z punktu 4; przy błędach kompilacji panelu treść komunikatów.
+
+## 6. Próba na Windows 7
+
+Dotyczy TIA Portal V17. Wymagania na stacji:
+
+- Windows 7 SP1 64-bit i **.NET Framework 4.8** (Runtime wystarczy).
+- **Obsługa podpisów SHA-2**, czyli aktualizacja **KB3033929**. Bez niej TIA Portal się nie uruchomi. Czy jest zainstalowana, pokazuje `Get-HotFix -Id KB3033929`; brak wpisu nie przesądza sprawy, bo mogła ją zastąpić nowsza aktualizacja.
+- **Windows PowerShell 5.1**, czyli pakiet WMF 5.1. Windows 7 ma fabrycznie wersję 2.0, na której skrypt się nie uruchomi. Wersję pokazuje `$PSVersionTable.PSVersion`.
+- TIA Portal V17 z opcją **TIA Portal Openness**.
+
+Kolejność:
+
+1. Na stacji z nowszym Windows skompiluj program (sekcja 2) i skopiuj cały katalog `C:\tiagen` razem z `src\TiaGen.Cli\bin` na Windows 7, w to samo miejsce. .NET 10 SDK nie działa na Windows 7.
+2. Dodaj użytkownika do grupy w wierszu poleceń administratora, potem wyloguj się i zaloguj ponownie:
+   ```powershell
+   net localgroup "Siemens TIA Openness" "$env:USERDOMAIN\$env:USERNAME" /add
+   ```
+3. Odśwież whitelist (druga część sekcji 2). Wpis z innej stacji nie działa na tej.
+4. Uruchom kroki bez TIA Portal, a gdy przejdą, całość:
+   ```powershell
+   powershell -ExecutionPolicy Bypass -File .\scripts\e2e-smoke.ps1 -TiaVersion 17 -OfflineOnly
+   powershell -ExecutionPolicy Bypass -File .\scripts\e2e-smoke.ps1 -TiaVersion 17
+   ```
+
+Wersja Windows i PowerShell jest zapisana w `summary.json`, więc wystarczy odesłać paczkę ZIP z obu przebiegów.

@@ -51,6 +51,14 @@ namespace TiaGen.Core.Planning
                     effectiveKind = isLadJson ? "Lad" : (isXml ? "Xml" : ext.TrimStart('.'));
                 }
 
+                if (SourceKinds.IsDataBlockImport(effectiveKind) && !isXml)
+                {
+                    AddError(outcome, "PLAN_SRC_EXT",
+                        $"Source '{src.File}' of kind 'XmlDb' must be a .xml (SimaticML) file.",
+                        basePath + ".sources");
+                    continue;
+                }
+
                 if (isLadJson)
                 {
                     try
@@ -80,24 +88,15 @@ namespace TiaGen.Core.Planning
                     SourceName = Path.GetFileName(absFile),
                     AbsolutePath = absFile,
                     TargetGroup = src.TargetGroup,
-                    KeepOnError = src.KeepOnError
+                    KeepOnError = src.KeepOnError,
+                    AfterTechnologyObjects = src.AfterTechnologyObjects
                 });
             }
 
             // Ensure UDTs are generated before DBs, SCL/AWL/LAD blocks and finally OBs
             return resolvedSources
-                .OrderBy(s => SourceOrderRank(s.Kind))
+                .OrderBy(s => SourceKinds.OrderRank(s.Kind))
                 .ToList();
-        }
-
-        private static int SourceOrderRank(string kind)
-        {
-            if (string.Equals(kind, "udt", StringComparison.OrdinalIgnoreCase)) return 0;
-            if (string.Equals(kind, "db", StringComparison.OrdinalIgnoreCase)) return 1;
-            if (string.Equals(kind, "ob", StringComparison.OrdinalIgnoreCase) ||
-                string.Equals(kind, "xmlob", StringComparison.OrdinalIgnoreCase) ||
-                string.Equals(kind, "ladob", StringComparison.OrdinalIgnoreCase)) return 3;
-            return 2;
         }
     }
 }

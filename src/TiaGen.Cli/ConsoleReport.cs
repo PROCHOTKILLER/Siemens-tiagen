@@ -27,6 +27,7 @@ namespace TiaGen.Cli
                     ? $" (LTS V{doc.CompiledApiMajorVersion} API compatibility mode)"
                     : string.Empty;
                 Console.WriteLine($"  Target TIA: V{doc.TargetMajorVersion} | Compiled API: V{doc.CompiledApiMajorVersion} | Installed V17-V20: {(doc.InstalledSupportedVersions.Count > 0 ? string.Join(", ", doc.InstalledSupportedVersions.Select(v => "V" + v)) : "none")}");
+                Console.WriteLine($"  System    : {doc.WindowsVersion} | .NET Framework: {doc.DotNetFrameworkVersion}");
                 Console.WriteLine($"  PublicAPI : {doc.ResolvedPublicApiDirectory ?? "(not found)"}{bindingNote}");
                 Console.WriteLine($"  Whitelist : {(doc.Whitelist?.IsValid == true ? "Valid" : "Missing/Stale")} | Openness Group: {(doc.IsInOpennessUserGroup ? "Yes" : "No")}");
                 foreach (string w in doc.Warnings)

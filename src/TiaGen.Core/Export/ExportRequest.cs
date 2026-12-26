@@ -34,6 +34,9 @@ namespace TiaGen.Core.Export
         // CAx / AutomationML (.aml) export
         public bool ExportCax { get; set; }
 
+        // Project graphics (project level, not tied to a device)
+        public bool ExportGraphics { get; set; }
+
         // VFD / SINAMICS Startdrive scopes
         public bool ExportDriveParams { get; set; }
         public bool IncludeReadOnlyDriveParams { get; set; }

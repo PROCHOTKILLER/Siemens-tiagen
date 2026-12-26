@@ -1,4 +1,7 @@
+using System;
+using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using TiaGen.Core.Manifest;
 using static TiaGen.Core.Planning.PlanningHelpers;
 
@@ -12,7 +15,8 @@ namespace TiaGen.Core.Planning
             ProjectManifest manifest,
             string manifestDirectory,
             out string targetDirAbs,
-            out string templateAbs)
+            out string templateAbs,
+            out List<string> graphicsFiles)
         {
             // 1. TIA version check (TIA Portal V17-V20 via Siemens LTS Openness API)
             if (manifest.Tia.MajorVersion < 17 || manifest.Tia.MajorVersion > 20)
@@ -53,11 +57,39 @@ namespace TiaGen.Core.Planning
                 }
             }
 
+            graphicsFiles = ResolveGraphics(outcome, manifest.Project?.GraphicsDirectory, manifestDirectory);
+
             // 3. Languages validation
             if (manifest.Project?.Languages?.Active == null || manifest.Project.Languages.Active.Count == 0)
             {
                 AddError(outcome, "PLAN_LANG_EMPTY", "At least one active project language is required.", "$.project.languages.active");
             }
+        }
+
+        /// <summary>The *.xml files directly in the graphics folder, sorted by path.</summary>
+        private static List<string> ResolveGraphics(PlanOutcome outcome, string directory, string manifestDirectory)
+        {
+            var files = new List<string>();
+            if (string.IsNullOrWhiteSpace(directory)) return files;
+
+            var absolute = ResolveAbsolute(directory, manifestDirectory);
+            if (!Directory.Exists(absolute))
+            {
+                AddError(outcome, "PLAN_GRAPHICS_MISSING",
+                    $"Graphics directory not found: {directory}", "$.project.graphicsDirectory");
+                return files;
+            }
+
+            // The extension is checked again: on Windows the pattern "*.xml" also matches longer extensions.
+            files.AddRange(Directory.GetFiles(absolute, "*.xml")
+                .Where(f => string.Equals(Path.GetExtension(f), ".xml", StringComparison.OrdinalIgnoreCase))
+                .OrderBy(f => f, StringComparer.OrdinalIgnoreCase));
+            if (files.Count == 0)
+            {
+                AddError(outcome, "PLAN_GRAPHICS_EMPTY",
+                    $"Graphics directory contains no *.xml files: {directory}", "$.project.graphicsDirectory");
+            }
+            return files;
         }
     }
 }

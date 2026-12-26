@@ -12,6 +12,12 @@ namespace TiaGen.Core.Planning
         public string TemplateArchiveAbsolute { get; set; }
         public string AmlImportFileAbsolute { get; set; }
         public ProjectManifest Manifest { get; set; }
+
+        /// <summary>Project graphics to import, in import order.</summary>
+        public List<string> GraphicsFiles { get; set; } = new List<string>();
+
+        /// <summary>Device item attributes to write, per device.</summary>
+        public List<ResolvedDeviceSettings> ResolvedDeviceSettings { get; set; } = new List<ResolvedDeviceSettings>();
         public List<ResolvedLibraryReference> ResolvedLibraries { get; set; } = new List<ResolvedLibraryReference>();
 
         /// <summary>Primary (first) PLC resolved items — preserved for backward compatibility.</summary>

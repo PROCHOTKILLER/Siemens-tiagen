@@ -23,7 +23,8 @@ namespace TiaGen.Core.Planning
             // Validators run in this order; it defines the order of the diagnostics.
 
             // 1-3. TIA version, project and languages
-            ProjectSettingsValidator.Validate(outcome, manifest, manifestDirectory, out string targetDirAbs, out string templateAbs);
+            ProjectSettingsValidator.Validate(outcome, manifest, manifestDirectory,
+                out string targetDirAbs, out string templateAbs, out List<string> graphicsFiles);
 
             // 4. Global Libraries validation
             var resolvedLibraries = GlobalLibraryValidator.Validate(outcome, manifest.Libraries, manifestDirectory, out HashSet<string> libraryAliases);
@@ -38,6 +39,9 @@ namespace TiaGen.Core.Planning
                 StringComparer.OrdinalIgnoreCase);
 
             var deviceNames = DeviceValidator.Validate(outcome, manifest.Hardware?.Devices, libraryAliases, subnetNames, hasAmlImport);
+
+            var deviceSettings = DeviceSettingsValidator.Validate(outcome, manifest.Hardware?.Devices, manifestDirectory);
+            DriveValidator.Validate(outcome, manifest.Hardware?.Devices);
 
             // Validate PROFINET IO-Systems
             IoSystemValidator.Validate(outcome, manifest.Hardware?.IoSystems, deviceNames, subnetNames, hasAmlImport);
@@ -64,6 +68,8 @@ namespace TiaGen.Core.Planning
                 TemplateArchiveAbsolute = templateAbs,
                 AmlImportFileAbsolute = amlImportAbs,
                 Manifest = manifest,
+                GraphicsFiles = graphicsFiles,
+                ResolvedDeviceSettings = deviceSettings,
                 ResolvedLibraries = resolvedLibraries,
                 ResolvedLibraryImports = primaryPlc?.ResolvedLibraryImports ?? new List<LibraryImportSpec>(),
                 ResolvedSources = primaryPlc?.ResolvedSources ?? new List<ResolvedSourceItem>(),

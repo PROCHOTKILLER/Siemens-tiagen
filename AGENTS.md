@@ -31,6 +31,7 @@ One type per file; group files by topic in subfolders. The namespace of `TiaGen.
 8. **Every JSON result goes through `ReportJson`,** which masks passwords from the manifest.
 9. **Warnings are errors in `TiaGen.Core`.** Switch an analyzer rule off only in `.editorconfig`, with a reason.
 10. **Give Openness only `new DirectoryInfo(<full path>)` or `new FileInfo(<full path>)`.** TIA Portal checks the text of the object. On .NET Framework the objects returned by `Directory.CreateDirectory`, `GetFiles`, `GetDirectories` and `Parent` give only the last path segment there, and TIA Portal rejects it as a relative path. The .NET 10 tests cannot detect this.
+11. **Keep `net48` and do not call Windows APIs newer than Windows 7.** `net481` does not run on Windows 7.
 
 ## 3. Standard Two-Phase AI Workflow for Analyzing TIA Projects
 

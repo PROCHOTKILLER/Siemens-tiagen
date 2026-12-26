@@ -19,6 +19,16 @@ namespace TiaGen.Core.Lad
     /// </summary>
     public static class LadXmlGenerator
     {
+        /// <summary>
+        /// OB types whose AutoNumber is read-only. TIA Portal V17 rejects the import of such an OB with a plain
+        /// AutoNumber element ("Missing XML attribute 'ReadOnly' for attribute 'AutoNumber'").
+        /// </summary>
+        private static readonly HashSet<string> FixedNumberObTypes = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+        {
+            "DiagnosticErrorInterrupt", "IOAccessError", "ProgrammingError", "PullOrPlugOfModules",
+            "RackOrStationFailure", "Status", "TimeErrorInterrupt", "Update"
+        };
+
         public static string GenerateXml(LadBlockSpec spec, int tiaMajorVersion = 17, IEnumerable<string> languages = null)
         {
             if (spec == null) throw new ArgumentNullException(nameof(spec));
@@ -35,11 +45,14 @@ namespace TiaGen.Core.Lad
             string blockTag = ResolveBlockXmlTag(spec.BlockType);
             string blockId = allocId(); // "0"
 
-            var attrList = new XElement("AttributeList");
-            attrList.Add(new XElement("AutoNumber", spec.AutoNumber ? "true" : "false"));
-
             bool isOb = string.Equals(spec.BlockType, "OB", StringComparison.OrdinalIgnoreCase);
             string secType = string.IsNullOrWhiteSpace(spec.SecondaryType) ? "ProgramCycle" : spec.SecondaryType;
+
+            var attrList = new XElement("AttributeList");
+            if (!isOb || !FixedNumberObTypes.Contains(secType))
+            {
+                attrList.Add(new XElement("AutoNumber", spec.AutoNumber ? "true" : "false"));
+            }
 
             // CyclicTime and PhaseOffset are left out on purpose, see CyclicInterruptTiming.
             attrList.Add(new XElement("Interface", LadInterfaceWriter.BuildInterfaceSections(spec, langs)));

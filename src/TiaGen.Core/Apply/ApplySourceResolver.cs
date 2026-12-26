@@ -69,16 +69,23 @@ namespace TiaGen.Core.Apply
                     continue;
                 }
 
+                if (SourceKinds.IsDataBlockImport(source.Kind) && !string.Equals(ext, ".xml", StringComparison.OrdinalIgnoreCase))
+                {
+                    outcome.AddError("APPLY_SRC_EXT", $"Source '{source.File}' of kind 'XmlDb' must be a .xml (SimaticML) file.", jsonPath);
+                    continue;
+                }
+
                 resolved.Add(new ResolvedSourceItem
                 {
                     Kind = string.IsNullOrWhiteSpace(source.Kind) ? kind : source.Kind,
                     SourceName = Path.GetFileName(file),
                     AbsolutePath = file,
                     TargetGroup = source.TargetGroup,
-                    KeepOnError = source.KeepOnError
+                    KeepOnError = source.KeepOnError,
+                    AfterTechnologyObjects = source.AfterTechnologyObjects
                 });
             }
-            return resolved.OrderBy(s => SourceOrderRank(s.Kind)).ToList();
+            return resolved.OrderBy(s => SourceKinds.OrderRank(s.Kind)).ToList();
         }
 
         internal static List<ResolvedTechnologyObjectSpec> ResolveTechnologyObjects(
@@ -144,19 +151,6 @@ namespace TiaGen.Core.Apply
             affectedTypes.UnionWith(names.Types);
             string ext = Path.GetExtension(file);
             return string.Equals(ext, ".xml", StringComparison.OrdinalIgnoreCase) ? "Xml" : ext.TrimStart('.');
-        }
-
-        private static int SourceOrderRank(string kind)
-        {
-            switch ((kind ?? string.Empty).ToLowerInvariant())
-            {
-                case "udt": return 0;
-                case "db": return 1;
-                case "ob":
-                case "xmlob":
-                case "ladob": return 3;
-                default: return 2;
-            }
         }
     }
 }

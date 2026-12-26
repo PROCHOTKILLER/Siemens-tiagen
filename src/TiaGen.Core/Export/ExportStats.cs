@@ -17,6 +17,7 @@ namespace TiaGen.Core.Export
         public int ExportedHmiAlarms { get; set; }
         public int ExportedDriveObjects { get; set; }
         public int ExportedDriveParameters { get; set; }
+        public int ExportedGraphics { get; set; }
         public int SkippedCount { get; set; }
     }
 }

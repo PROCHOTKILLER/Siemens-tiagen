@@ -54,6 +54,7 @@ namespace TiaGen.Core.Planning
                 var resolvedTechObjects = TechnologyObjectValidator.Validate(outcome, plcSpec.TechnologyObjects, libraryAliases, manifestDirectory, basePath);
                 var resolvedSources = PlcSourceValidator.ValidateAndOrder(outcome, plcSpec.Sources, manifestDirectory, basePath);
 
+                var resolvedTagImports = PlcTagTableImportValidator.Validate(outcome, plcSpec.TagTableImports, manifestDirectory, basePath);
                 ValidateTagNames(outcome, plcSpec, basePath);
 
                 resolvedPlcs.Add(new ResolvedPlcPlan
@@ -61,6 +62,7 @@ namespace TiaGen.Core.Planning
                     TargetDevice = plcSpec.TargetDevice,
                     Options = plcSpec,
                     ResolvedLibraryImports = resolvedLibImports,
+                    ResolvedTagTableImports = resolvedTagImports,
                     ResolvedSources = resolvedSources,
                     ResolvedTechnologyObjects = resolvedTechObjects
                 });
@@ -113,6 +115,7 @@ namespace TiaGen.Core.Planning
         {
             if (plc == null) return false;
             return (plc.LibraryImports != null && plc.LibraryImports.Count > 0) ||
+                   (plc.TagTableImports != null && plc.TagTableImports.Count > 0) ||
                    (plc.TagTables != null && plc.TagTables.Count > 0) ||
                    (plc.Sources != null && plc.Sources.Count > 0) ||
                    (plc.InstanceDbs != null && plc.InstanceDbs.Count > 0) ||

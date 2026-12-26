@@ -29,7 +29,8 @@ namespace TiaGen.Core.Export
             Scope("hmi-textlists", r => r.ExportHmiTextLists = true),
             Scope("hmi-alarms", r => r.ExportHmiAlarms = true),
             Scope("drive-params", r => r.ExportDriveParams = true),
-            Scope("cax", r => r.ExportCax = true)
+            Scope("cax", r => r.ExportCax = true),
+            Scope("graphics", r => r.ExportGraphics = true)
         };
 
         public static IReadOnlyList<string> Names { get; } = Scopes.Select(s => s.Key).ToArray();
