@@ -143,7 +143,7 @@ Bloki można łączyć szeregowo przez `EN/ENO` (`then`). Operandy przyjmują in
 
 ### Odbudowa projektu z eksportu
 
-Pola manifestu, którymi wraca to, co zapisał `export`. Odbudowa nie jest jeszcze potwierdzona na TIA Portal: w ostatniej próbie na V17 import przeszedł, ale kompilację zatrzymał konflikt numerów bloków, poprawiony później.
+Pola manifestu, którymi wraca to, co zapisał `export`. Odbudowa jest potwierdzona na TIA Portal V17 dla S7-1200 z `PID_Compact`; ustawień kanałów, napędów i importu grafik nie sprawdziliśmy jeszcze na żywo.
 
 | Pole | Działanie |
 | --- | --- |

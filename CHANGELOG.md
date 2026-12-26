@@ -2,12 +2,12 @@
 
 All notable changes to **TiaGen** are documented in this file.
 
-## [1.1.0] - Unreleased
+## [1.1.0] - 2026-12-26
 The 1.0.0 features pass the live test on TIA Portal V17. Of the new features, `max`, `limit`, array indexes, bit slices, the startup OB, signal boards and the cyclic OB with `PID_Compact` build and compile there without errors. The generated WinCC Comfort panel (tags, text list, template, popup, two screens with buttons, I/O fields, switch, events and appearance) imports there, an export of the result contains everything the manifest declares, and the panel compiles without errors once a start screen is chosen. The changes to input checks, project safety and code structure listed below pass the same test, including the backup before `apply`.
 
-**Not yet confirmed on TIA Portal:** rebuilding a project from its export. In the last run on V17 TIA Portal imported every part, including an OB with a fixed number, but stopped the compilation because two data blocks had the same number. The fixes for that run (see "Fixed") have not been compiled against the Siemens libraries or run on TIA Portal yet; `scripts/e2e-smoke.ps1` covers them.
+Rebuilding a project from its export is confirmed on V17 for an S7-1200 with `PID_Compact`: the rebuilt project compiles without errors, its export is complete and matches the source apart from the intended changes, and device settings are written back both from `hardware.json` and from the manifest.
 
-**Not covered by the live test:** channel attributes (the S7-1200 export of the last run contains none), Windows 7, drives (`devices[].drive`), importing project graphics, `--attach`, an expired `--timeout`, replacing an existing project with `CreateOrOverwrite`, the backup before `cax import` and `build`, declining questions from TIA Portal, `SetTag`, `InvertBit`, output-only symbolic I/O fields and a cycle time other than the default 100 ms (see `docs/testy-na-zywym-tia.md`).
+**Not covered by the live test:** channel attributes (V17 lists 53 channels for the S7-1200 in the test, none with a writable attribute), Windows 7, drives (`devices[].drive`), importing project graphics, `--attach`, an expired `--timeout`, replacing an existing project with `CreateOrOverwrite`, the backup before `cax import` and `build`, declining questions from TIA Portal, `SetTag`, `InvertBit`, output-only symbolic I/O fields and a cycle time other than the default 100 ms (see `docs/testy-na-zywym-tia.md`).
 
 ### Added
 - **Rebuilding a project from its export:**
@@ -75,6 +75,7 @@ The 1.0.0 features pass the live test on TIA Portal V17. Of the new features, `m
 - The Siemens manuals for V17 and V18 list `CyclicTime` and `PhaseOffset` as read-only, although V17 reports both as writable. Setting a cycle other than the TIA Portal default (100 ms) is untested; if TIA Portal refuses, TiaGen warns and the cycle has to be set in the OB properties.
 - Declarative screens, templates, popups and text lists are skipped on WinCC Unified, with the warning `HMI_UNIFIED_SECTION_SKIPPED`.
 - The start screen of a panel is not set; choose it in TIA Portal before compiling the HMI.
+- Rebuilding a project with `itemSettingsFile` reports `ATTRIBUTE_NOT_SET` for `OverwriteDeviceNames` when `DeviceReplacementWithoutExchangeableMedium` is off, because TIA Portal accepts the first setting only when the second is on.
 
 ## [1.0.0] - 2026-12-22
 ### Added

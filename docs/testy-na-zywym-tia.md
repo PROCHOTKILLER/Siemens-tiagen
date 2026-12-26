@@ -53,7 +53,7 @@ Skrypt nie przerywa pracy po błędzie: zapisuje go i przechodzi do następnego 
 
 Eksport z ostrzeżeniem `EXPORT_ITEMS_SKIPPED` ma status `FAIL`, bo jest niekompletny.
 
-Krok 23 porównuje odbudowany projekt ze źródłowym (`export\rebuild-diff.md`). Ma status `FAIL`, gdy w odbudowanym czegoś brakuje albo nie ma dodanego OB82. Tabela tagów celowo zmienia grupę na `01_IO`. Pliki zmienione skrypt tylko wypisuje i trzeba je przejrzeć; oczekiwane różnice to numer `DB_ZoneControl` (z ostrzeżeniem `BLOCK_RENUMBERED` w kroku 21) i ustawienia z kroku 24.
+Krok 23 porównuje odbudowany projekt ze źródłowym (`export\rebuild-diff.md`). Ma status `FAIL`, gdy w odbudowanym czegoś brakuje albo nie ma dodanego OB82. Tabela tagów celowo zmienia grupę na `01_IO`. Pliki zmienione skrypt tylko wypisuje i trzeba je przejrzeć; oczekiwane różnice to numery `DB_ZoneControl` (z ostrzeżeniem `BLOCK_RENUMBERED` w kroku 21) i `PID_Zone`, ustawienia z kroku 24 oraz brak `OverwriteDeviceNames` (ostrzeżenie `ATTRIBUTE_NOT_SET` w kroku 21), bo TIA Portal przyjmuje to ustawienie tylko przy włączonym `DeviceReplacementWithoutExchangeableMedium`.
 
 Krok 24 sprawdza dwa celowo odwrócone ustawienia CPU: `DeviceReplacementWithoutExchangeableMedium` interfejsu PROFINET (z pliku) i `EndOfTopologyDiscovery` portu 1 (z manifestu). Ustawienie kanału sprawdza tylko wtedy, gdy eksport zawiera kanał z włączoną flagą; w przeciwnym razie zapisuje w logu, że kanałów nie sprawdzono. Skrypt nie sprawdza napędów (`devices[].drive`) ani importu grafik.
 
