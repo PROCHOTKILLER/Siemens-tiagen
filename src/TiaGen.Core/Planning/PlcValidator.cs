@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Generic;
+using TiaGen.Core.Localization;
 using TiaGen.Core.Manifest;
+using TiaGen.Core.Resources;
 using static TiaGen.Core.Planning.PlanningHelpers;
 
 namespace TiaGen.Core.Planning
@@ -30,7 +32,7 @@ namespace TiaGen.Core.Planning
                     if (HasAnyPlcPayload(plcSpec) || (manifest.Plcs != null && manifest.Plcs.Count > 0))
                     {
                         AddError(outcome, "PLAN_PLC_TARGET_REQUIRED",
-                            "PLC configuration requires 'targetDevice'.",
+                            CoreText.Plc_TargetDeviceRequired,
                             basePath + ".targetDevice");
                     }
                     continue;
@@ -39,14 +41,14 @@ namespace TiaGen.Core.Planning
                 if (!seenPlcTargets.Add(plcSpec.TargetDevice))
                 {
                     AddError(outcome, "PLAN_PLC_DUP_TARGET",
-                        $"Duplicate PLC configuration for targetDevice '{plcSpec.TargetDevice}'.",
+                        TextFormat.Format(CoreText.Plc_DuplicateTargetDevice, plcSpec.TargetDevice),
                         basePath + ".targetDevice");
                 }
 
                 if (!hasAmlImport && deviceNames.Count > 0 && !deviceNames.Contains(plcSpec.TargetDevice))
                 {
                     AddError(outcome, "PLAN_PLC_TARGET",
-                        $"PLC targetDevice '{plcSpec.TargetDevice}' not found in hardware.devices.",
+                        TextFormat.Format(CoreText.Plc_TargetDeviceNotFound, plcSpec.TargetDevice),
                         basePath + ".targetDevice");
                 }
 
@@ -71,7 +73,7 @@ namespace TiaGen.Core.Planning
             return resolvedPlcs;
         }
 
-        // Validate Tag names per PLC (each CPU has its own PLC tag namespace)
+        // [INTENT AND RATIONALE] Validate Tag names per PLC (each CPU has its own PLC tag namespace)
         private static void ValidateTagNames(PlanOutcome outcome, PlcOptions plcSpec, string basePath)
         {
             var seenTags = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -81,11 +83,11 @@ namespace TiaGen.Core.Planning
                 {
                     if (string.IsNullOrWhiteSpace(tag.Name) || tag.Name.Trim() != tag.Name)
                     {
-                        AddError(outcome, "PLAN_TAG_NAME", $"Invalid PLC tag name: '{tag.Name}'.", $"{basePath}.tagTables[{table.Name}]");
+                        AddError(outcome, "PLAN_TAG_NAME", TextFormat.Format(CoreText.Plc_InvalidTagName, tag.Name), $"{basePath}.tagTables[{table.Name}]");
                     }
                     else if (!seenTags.Add(tag.Name))
                     {
-                        AddError(outcome, "PLAN_TAG_DUP", $"Duplicate PLC tag name: '{tag.Name}'.", $"{basePath}.tagTables[{table.Name}]");
+                        AddError(outcome, "PLAN_TAG_DUP", TextFormat.Format(CoreText.Plc_DuplicateTagName, tag.Name), $"{basePath}.tagTables[{table.Name}]");
                     }
                 }
             }

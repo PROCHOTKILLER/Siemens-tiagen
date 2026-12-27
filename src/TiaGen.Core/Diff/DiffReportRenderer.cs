@@ -1,6 +1,8 @@
 using System;
 using System.Linq;
 using System.Text;
+using TiaGen.Core.Localization;
+using TiaGen.Core.Resources;
 
 namespace TiaGen.Core.Diff
 {
@@ -110,32 +112,32 @@ namespace TiaGen.Core.Diff
             bool incomplete = report.Problems.Count > 0;
             if (incomplete)
             {
-                sb.AppendLine("  Could not compare (comparison is incomplete):");
+                sb.AppendLine("  " + CoreText.Diff_ConsoleCouldNotCompare);
                 foreach (string problem in report.Problems)
                     sb.AppendLine($"    - {problem}");
             }
 
-            sb.AppendLine($"  Base  : {report.BaseProject ?? "(unknown)"} ({report.BaseDirectory})");
-            sb.AppendLine($"  Target: {report.TargetProject ?? "(unknown)"} ({report.TargetDirectory})");
+            sb.AppendLine("  " + TextFormat.Format(CoreText.Diff_ConsoleBase, report.BaseProject ?? CoreText.Diff_ConsoleUnknown, report.BaseDirectory));
+            sb.AppendLine("  " + TextFormat.Format(CoreText.Diff_ConsoleTarget, report.TargetProject ?? CoreText.Diff_ConsoleUnknown, report.TargetDirectory));
 
             if (!report.HasDifferences)
             {
-                sb.AppendLine(incomplete
-                    ? "  Result: No differences found in the files that could be read."
-                    : "  Result: No differences detected.");
+                sb.AppendLine("  " + (incomplete
+                    ? CoreText.Diff_ConsoleNoDifferencesInReadable
+                    : CoreText.Diff_ConsoleNoDifferences));
                 return sb.ToString();
             }
 
-            sb.AppendLine($"  Changes: +{report.Overall.Added} added, -{report.Overall.Removed} removed, ~{report.Overall.Modified} modified");
+            sb.AppendLine("  " + TextFormat.Format(CoreText.Diff_ConsoleChanges, report.Overall.Added, report.Overall.Removed, report.Overall.Modified));
             foreach (var kv in report.ByCategory.OrderBy(k => k.Key, StringComparer.OrdinalIgnoreCase))
                 sb.AppendLine($"    - {kv.Key}: +{kv.Value.Added} / -{kv.Value.Removed} / ~{kv.Value.Modified}");
 
             foreach (var d in report.DeviceChanges.Take(15))
-                sb.AppendLine($"    [{d.Kind}] Device {d.Device}: {FormatBeforeAfter(d)}");
+                sb.AppendLine("    " + TextFormat.Format(CoreText.Diff_ConsoleDeviceChange, d.Kind, d.Device, FormatBeforeAfter(d)));
             foreach (var t in report.TagChanges.Take(20))
                 sb.AppendLine($"    [{t.Kind}] {t.Category} {t.Device}/{t.Item}: {FormatBeforeAfter(t)}");
             foreach (var p in report.DriveParamChanges.Take(20))
-                sb.AppendLine($"    [{p.Kind}] Drive {p.Device}/{p.Item}: {FormatBeforeAfter(p)}");
+                sb.AppendLine("    " + TextFormat.Format(CoreText.Diff_ConsoleDriveChange, p.Kind, p.Device, p.Item, FormatBeforeAfter(p)));
             foreach (var f in report.FileChanges.Take(25))
                 sb.AppendLine($"    [{f.Kind}] {f.RelativePath} (+{f.LinesAdded}/-{f.LinesRemoved})");
 

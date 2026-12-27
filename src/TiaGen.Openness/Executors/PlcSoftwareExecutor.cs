@@ -11,9 +11,11 @@ using Siemens.Engineering.SW.Blocks.Interface;
 using Siemens.Engineering.SW.ExternalSources;
 using TiaGen.Core.IO;
 using TiaGen.Core.Lad;
+using TiaGen.Core.Localization;
 using TiaGen.Core.Manifest;
 using TiaGen.Core.Planning;
 using TiaGen.Core.Reporting;
+using TiaGen.Core.Resources;
 using TiaGen.Openness.Libraries;
 
 namespace TiaGen.Openness.Executors
@@ -46,14 +48,14 @@ namespace TiaGen.Openness.Executors
             ILookup<bool, ResolvedSourceItem> byStage = sources.ToLookup(
                 s => SourceKinds.IsOrganizationBlock(s.Kind) || s.AfterTechnologyObjects);
 
-            // Library items first, so SCL sources and instance DBs of the project can reference them.
+            // [INTENT AND RATIONALE] Library items first, so SCL sources and instance DBs of the project can reference them.
             PlcLibraryImporter.Apply(plc, plcPlan.ResolvedLibraryImports, libraries);
             ImportTagTables(plc, plcPlan.ResolvedTagTableImports);
             PlcTagTableApplier.Apply(project, plc, options.TagTables, warnings);
 
             ApplySources(plc, byStage[false], plcPlan, rootPlan, warnings);
 
-            // The second stage calls instance DBs and technology objects, so these have to exist first.
+            // [INTENT AND RATIONALE] The second stage calls instance DBs and technology objects, so these have to exist first.
             ApplyInstanceDbs(plc, options.InstanceDbs);
             TechnologyObjectApplier.Apply(plc, plcPlan, libraries, warnings);
             ApplySources(plc, byStage[true].Where(s => !SourceKinds.IsOrganizationBlock(s.Kind)), plcPlan, rootPlan, warnings);
@@ -77,7 +79,7 @@ namespace TiaGen.Openness.Executors
             }
         }
 
-        // The planner already ordered the sources: UDT, DB, SCL/AWL. Data blocks imported as SimaticML
+        // [INTENT AND RATIONALE] The planner already ordered the sources: UDT, DB, SCL/AWL. Data blocks imported as SimaticML
         // need the UDTs and are needed by the textual sources, so they go in between.
         private static void ApplySources(
             PlcSoftware plc, IEnumerable<ResolvedSourceItem> sources, ResolvedPlcPlan plcPlan, ExecutionPlan rootPlan, List<DiagnosticIssue> warnings)
@@ -133,7 +135,7 @@ namespace TiaGen.Openness.Executors
             }
             catch (EngineeringException ex)
             {
-                warnings.AddWarning("PLC_SOURCE_CLEANUP_FAILED", $"External source '{name}' stays in the project: {ex.Message}");
+                warnings.AddWarning("PLC_SOURCE_CLEANUP_FAILED", TextFormat.Format(OpennessText.Block_ExternalSourceKept, name, ex.Message));
             }
         }
 
@@ -183,10 +185,10 @@ namespace TiaGen.Openness.Executors
             {
                 DataBlock db = PlcObjectFinder.FindBlock(plc.BlockGroup, spec.DbName) as DataBlock
                     ?? plc.TechnologicalObjectGroup?.TechnologicalObjects.Find(spec.DbName) as DataBlock
-                    ?? throw new InvalidOperationException($"DataBlock '{spec.DbName}' not found for StartValue override.");
+                    ?? throw new InvalidOperationException(TextFormat.Format(OpennessText.Block_DbNotFoundForOverride, spec.DbName));
 
                 Member member = PlcMemberAccess.Find(db.Interface.Members, spec.MemberPath)
-                    ?? throw new InvalidOperationException($"Member '{spec.MemberPath}' not found in DB '{spec.DbName}'.");
+                    ?? throw new InvalidOperationException(TextFormat.Format(OpennessText.Block_DbMemberNotFound, spec.MemberPath, spec.DbName));
 
                 member.SetAttribute("StartValue", PlcMemberAccess.FormatStartValue(spec.Value));
             }

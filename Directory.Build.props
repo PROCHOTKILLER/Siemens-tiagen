@@ -11,7 +11,11 @@
     <!-- Keeps the local folder and user name out of the published tiagen.exe. -->
     <PathMap Condition="'$(Configuration)' == 'Release'">$(MSBuildThisFileDirectory)=/_/</PathMap>
     <Authors>TiaGen</Authors>
-    <Version>1.1.0</Version>
+    <Company>wiking.tech</Company>
+    <Product>Siemens TIA Openness CLI (tiagen)</Product>
+    <NeutralLanguage>en</NeutralLanguage>
+    <SatelliteResourceLanguages>en;de;pl</SatelliteResourceLanguages>
+    <Version>1.2.0</Version>
     <EnableSourceControlManagerQueries>false</EnableSourceControlManagerQueries>
     <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
 

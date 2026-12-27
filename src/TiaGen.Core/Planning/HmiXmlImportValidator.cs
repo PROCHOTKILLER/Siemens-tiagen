@@ -2,7 +2,9 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using TiaGen.Core.Localization;
 using TiaGen.Core.Manifest;
+using TiaGen.Core.Resources;
 using static TiaGen.Core.Planning.PlanningHelpers;
 
 namespace TiaGen.Core.Planning
@@ -30,13 +32,13 @@ namespace TiaGen.Core.Planning
                 if (string.IsNullOrWhiteSpace(x.Kind) || !AllowedHmiXmlKinds.Contains(x.Kind))
                 {
                     AddError(outcome, "PLAN_HMI_XML_KIND",
-                        $"Invalid HMI xmlImport kind '{x.Kind}'. Allowed: Cycle, Connection, TextList, Graphic, TagTable, Tag, Template, Popup, Screen, Script.",
+                        TextFormat.Format(CoreText.Hmi_XmlImportKind, x.Kind),
                         p + ".kind");
                 }
 
                 if (string.IsNullOrWhiteSpace(x.File))
                 {
-                    AddError(outcome, "PLAN_HMI_XML_FILE", "HMI xmlImport file is required.", p + ".file");
+                    AddError(outcome, "PLAN_HMI_XML_FILE", CoreText.Hmi_XmlImportFileRequired, p + ".file");
                     continue;
                 }
 
@@ -44,7 +46,7 @@ namespace TiaGen.Core.Planning
                 if (!string.Equals(Path.GetExtension(abs), ".xml", StringComparison.OrdinalIgnoreCase))
                 {
                     AddError(outcome, "PLAN_HMI_XML_EXT",
-                        $"HMI xmlImport file '{x.File}' must have '.xml' extension.",
+                        TextFormat.Format(CoreText.Hmi_XmlImportExtension, x.File),
                         p + ".file");
                     continue;
                 }
@@ -52,7 +54,7 @@ namespace TiaGen.Core.Planning
                 if (!File.Exists(abs))
                 {
                     AddError(outcome, "PLAN_HMI_XML_MISSING",
-                        $"HMI XML file not found: {abs}",
+                        TextFormat.Format(CoreText.Hmi_XmlImportNotFound, abs),
                         p + ".file");
                     continue;
                 }

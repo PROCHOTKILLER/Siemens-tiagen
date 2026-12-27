@@ -5,9 +5,9 @@ This repository contains **TiaGen**, a single-file portable CLI (`tiagen.exe`) f
 ## 1. Repository Layout
 
 - `Directory.Build.props` — single source of truth for `<Version>` and default `TiaOpennessApiDir`.
-- `src/TiaGen.Core/` — TIA-independent models, manifest validation/planning, LAD compiler, SimaticML & HMI XML-to-AI summarizers (`netstandard2.0`).
+- `src/TiaGen.Core/` — TIA-independent models, manifest validation/planning, LAD compiler, SimaticML & HMI XML-to-AI summarizers (`netstandard2.0`). `Resources/` holds the message texts of **all three** projects, `Localization/` the choice of language.
 - `src/TiaGen.Openness/` — TIA Portal Openness runtime loader, whitelist manager, hardware/SW builders, topology discovery, selective PLC/HMI/VFD exporters (`net48`).
-- `src/TiaGen.Cli/` — single-file portable CLI host (`net48`); embeds non-Siemens managed DLLs via MSBuild `EmbedManagedDependencies` and resolves `Siemens.Engineering*.dll` dynamically from the local TIA Portal installation.
+- `src/TiaGen.Cli/` — single-file portable CLI host (`net48`); embeds non-Siemens managed DLLs and the German and Polish satellite assemblies via MSBuild `EmbedManagedDependencies` and resolves `Siemens.Engineering*.dll` dynamically from the local TIA Portal installation.
 - `tests/TiaGen.Core.Tests/` — fast offline unit tests (`net10.0`) that run in CI without TIA Portal installed.
 - `scripts/release.ps1` — builds, tests, packages and publishes a GitHub Release (reads `<Version>` from `Directory.Build.props`).
 
@@ -33,13 +33,29 @@ One type per file; group files by topic in subfolders. The namespace of `TiaGen.
 10. **Give Openness only `new DirectoryInfo(<full path>)` or `new FileInfo(<full path>)`.** TIA Portal checks the text of the object. On .NET Framework the objects returned by `Directory.CreateDirectory`, `GetFiles`, `GetDirectories` and `Parent` give only the last path segment there, and TIA Portal rejects it as a relative path. The .NET 10 tests cannot detect this.
 11. **Keep `net48` and do not call Windows APIs newer than Windows 7.** `net481` does not run on Windows 7.
 
+### Languages
+
+English is the base language. Messages for people are also available in German and Polish.
+
+- **Every new message** is a key `Area_Meaning` in `CoreText`, `OpennessText` or `CliText` under `src/TiaGen.Core/Resources/`, in all three files (`.resx`, `.de.resx`, `.pl.resx`), and is formatted with `TextFormat.Format`. The tests compare keys and placeholders and report unused keys.
+- **Never translate** commands, options, diagnostic codes, JSON names and values, exit codes, generated files, AI exports, Markdown reports, schemas, the MCP tool catalog, JSON-RPC errors and exceptions for programmer errors.
+- **Never decide by the text of a message,** neither in code nor in scripts. Use `Code`.
+- **Language order:** `--lang`, `TIAGEN_LANG`, the Windows display language, English. Numbers always use the invariant culture.
+- **Terms:** ladder = Kontaktplan = drabinka, rung = Strompfad = szczebel, controller = Steuerung = sterownik, block = Baustein = blok, tag = Variable = tag, device = Gerät = urządzenie, screen = Bild = ekran, backup = Sicherung = kopia zapasowa. German uses "Sie".
+
+### Comments
+
+Comments are in English and explain why. A longer explanation starts with one of these tags: `[INTENT AND RATIONALE]`, `[WARNINGS AND CONSEQUENCES]`, `[TODO]`, `[ARCHITECTURE AND ADR]`, `[ALGORITHM AND MATH]`, `[ERROR HANDLING AND EDGE CASES]`, `[PERFORMANCE]`. Do not compare the code with other projects.
+
 ## 3. Standard Two-Phase AI Workflow for Analyzing TIA Projects
+
+`$tiagen` in the examples is the full path of the program, e.g. `$tiagen = "C:\tiagen\src\TiaGen.Cli\bin\Release\net48\tiagen.exe"`. Agents add `--lang en`, so messages do not depend on the Windows language.
 
 Whenever asked to understand, audit, debug, or modify an existing TIA Portal project (`.ap17`), **always follow the two-phase workflow** instead of dumping everything blindly:
 
 ### Phase 1 — Discover Project Topology (fast, token-efficient)
 ```powershell
-.\tiagen.exe topology "D:\Path\Project.ap17" --depth summary --json
+& $tiagen topology "D:\Path\Project.ap17" --depth summary --json
 ```
 Use `--depth tree` when you need exact block/type/screen names before filtering. Always wrap paths containing spaces in quotes.
 
@@ -48,16 +64,16 @@ Export only the devices, roles, or block groups relevant to the task using `--fo
 
 ```powershell
 # PLC logic (add --compile-before-export if any blocks are inconsistent/uncompiled)
-.\tiagen.exe export "D:\Path\Project.ap17" -o .tiagen\ctx-plc --plc --block-group "03_Regulatory" --compile-before-export --format ai --json
+& $tiagen export "D:\Path\Project.ap17" -o .tiagen\ctx-plc --plc --block-group "03_Regulatory" --compile-before-export --format ai --json
 
 # Specific blocks only
-.\tiagen.exe export "D:\Path\Project.ap17" -o .tiagen\ctx-blocks --device "ET 200SP station_1" --program-blocks --block "Main,Grzanie,Wentylatory" --compile-before-export --format ai --json
+& $tiagen export "D:\Path\Project.ap17" -o .tiagen\ctx-blocks --device "ET 200SP station_1" --program-blocks --block "Main,Heating,Fans" --compile-before-export --format ai --json
 
 # HMI (WinCC Comfort/Advanced & WinCC Unified) + VFD (SINAMICS Startdrive)
-.\tiagen.exe export "D:\Path\Project.ap17" -o .tiagen\ctx-hmi-vfd --hmi --vfd --hmi-all --drive-params --format ai --json
+& $tiagen export "D:\Path\Project.ap17" -o .tiagen\ctx-hmi-vfd --hmi --vfd --hmi-all --drive-params --format ai --json
 
 # Full project context (PLC + HMI + VFD + Hardware)
-.\tiagen.exe export "D:\Path\Project.ap17" -o .tiagen\ctx-all --all --compile-before-export --format ai --json
+& $tiagen export "D:\Path\Project.ap17" -o .tiagen\ctx-all --all --compile-before-export --format ai --json
 ```
 
 ### Reading the Export Output
@@ -72,11 +88,11 @@ Start from `<output>/index.json`, then inspect only the targeted files:
 ## 4. Generating / Verifying Projects from Manifests
 
 ```powershell
-.\tiagen.exe capabilities --json
-.\tiagen.exe schema
-.\tiagen.exe plan ".\manifest.json" --json
-.\tiagen.exe build ".\manifest.json" --json
-.\tiagen.exe verify "D:\Path\Project.ap17" --json   # takes a project, not a manifest
+& $tiagen capabilities --json
+& $tiagen schema
+& $tiagen plan ".\manifest.json" --json
+& $tiagen build ".\manifest.json" --json
+& $tiagen verify "D:\Path\Project.ap17" --json   # takes a project, not a manifest
 ```
 
 `build` returns the created project path in `Data.projectPath`. With `CreateOrOverwrite` it moves an existing project aside as `<folder>.previous-<stamp>`, removes it only after the new one is saved, and refuses a folder that is not a TIA project. With `OpenExisting` it archives the project first (`--no-backup` turns that off).
@@ -86,7 +102,7 @@ Start from `<output>/index.json`, then inspect only the targeted files:
 Development happens on branch `test`; `main` holds released code only. CI runs on both.
 
 1. Bump `<Version>` in `Directory.Build.props`. Everything else reads it from the assembly (`ToolVersion`).
-2. Push to `test`, wait for green CI, then run the live test on a machine with TIA Portal (`docs/testy-na-zywym-tia.md`).
+2. Push to `test`, wait for green CI, then run the live test on a machine with TIA Portal (`docs/live-tests-on-tia.md`).
 3. After the maintainer approves, merge `test` into `main`, push it and wait for green CI.
 4. Run the release script on `main`:
    ```powershell
@@ -99,8 +115,8 @@ Development happens on branch `test`; `main` holds released code only. CI runs o
 
 - **Standalone CAx export/import:**
   ```powershell
-  .\tiagen.exe cax export "D:\Path\Project.ap17" -o .tiagen\project.aml [--device "PLC_1"] --json
-  .\tiagen.exe cax import "D:\Path\Project.ap17" --aml .tiagen\project.aml --option OverwriteTiaDevice --json
+  & $tiagen cax export "D:\Path\Project.ap17" -o .tiagen\project.aml [--device "PLC_1"] --json
+  & $tiagen cax import "D:\Path\Project.ap17" --aml .tiagen\project.aml --option OverwriteTiaDevice --json
   ```
 - **Export alongside AI context:** add `--cax` to `tiagen export ...` (opt-in scope; outputs `cax/<name>.aml` and `.export.log`).
 - **Manifest hardware builds:** set `hardware.strategy = "Aml"` + `hardware.amlImportFile` (optional `amlImportOptions`), and/or declare `hardware.ioSystems` (`controllerDevice`, `subnet`, `ioDevices` with optional `pnDeviceName` and `deviceNumber`) to wire PROFINET IO-Systems automatically during `tiagen build`.

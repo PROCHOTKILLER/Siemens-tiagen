@@ -1,7 +1,9 @@
 using System.Collections.Generic;
 using Siemens.Engineering;
 using Siemens.Engineering.HW;
+using TiaGen.Core.Localization;
 using TiaGen.Core.Reporting;
+using TiaGen.Core.Resources;
 using TiaGen.Openness.Executors;
 using TiaGen.Openness.Inspection;
 
@@ -74,7 +76,7 @@ namespace TiaGen.Openness.Export
             {
                 warnings.AddWarning(
                     "HARDWARE_READ_INCOMPLETE",
-                    $"hardware.json lacks {reader.Failures.Count} setting(s) that could not be read. First: {reader.Failures[0]}");
+                    TextFormat.Format(OpennessText.Export_HardwareReadIncomplete, reader.Failures.Count, reader.Failures[0]));
             }
 
             return new Dictionary<string, object>

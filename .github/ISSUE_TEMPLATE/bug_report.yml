@@ -1,0 +1,36 @@
+name: Bug report
+description: Report a problem with tiagen
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: "Do not attach TIA Portal projects, exports of a real plant, passwords or customer data. Report a vulnerability as described in SECURITY.md, not here."
+  - type: input
+    id: version
+    attributes:
+      label: tiagen version
+      placeholder: "1.2.0 (see: tiagen --version)"
+    validations:
+      required: true
+  - type: textarea
+    id: environment
+    attributes:
+      label: Environment
+      description: "The output of `tiagen doctor --lang en` helps most. Remove user and computer names from it."
+      placeholder: "Windows version, TIA Portal version and update, installed options, CPU and panel type"
+    validations:
+      required: true
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: Steps to reproduce
+      description: "The command and, if possible, a minimal manifest or .lad.json file with neutral names."
+    validations:
+      required: true
+  - type: textarea
+    id: result
+    attributes:
+      label: Expected and actual result
+      description: "Include the diagnostic codes from the output with --json --lang en."
+    validations:
+      required: true

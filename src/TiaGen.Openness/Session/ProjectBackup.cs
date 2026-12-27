@@ -1,7 +1,9 @@
 using System;
 using System.IO;
 using Siemens.Engineering;
+using TiaGen.Core.Localization;
 using TiaGen.Core.Reporting;
+using TiaGen.Core.Resources;
 
 namespace TiaGen.Openness.Session
 {
@@ -19,7 +21,7 @@ namespace TiaGen.Openness.Session
             if (File.Exists(target))
             {
                 throw new ToolException("BACKUP_EXISTS",
-                    $"Backup file '{target}' already exists and will not be overwritten. Choose another --backup path.", target);
+                    TextFormat.Format(OpennessText.Session_BackupExists, target), target);
             }
 
             Directory.CreateDirectory(Path.GetDirectoryName(target));
@@ -49,7 +51,7 @@ namespace TiaGen.Openness.Session
 
         private static string ResolveTarget(Project project, string explicitPath)
         {
-            // .ap17 -> .zap17; read after opening, because opening may upgrade the project.
+            // [ERROR HANDLING AND EDGE CASES] .ap17 -> .zap17; read after opening, because opening may upgrade the project.
             string extension = Path.GetExtension(project.Path.FullName).ToLowerInvariant().Replace(".ap", ".zap");
 
             if (!string.IsNullOrWhiteSpace(explicitPath))

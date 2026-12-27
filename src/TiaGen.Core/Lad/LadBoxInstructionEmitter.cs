@@ -70,7 +70,7 @@ namespace TiaGen.Core.Lad
             return PinRef.Pin(partUid, "eno");
         }
 
-        // MIN, MAX and LIMIT are versioned library instructions. Unlike the built-in
+        // [WARNINGS AND CONSEQUENCES] MIN, MAX and LIMIT are versioned library instructions. Unlike the built-in
         // Add/Mul they use upper-case names and pins, lower-case template names and
         // DisabledENO="true". TIA Portal rejects the built-in form for them
         // ("ENO cannot be deactivated for the 'Max' instruction").

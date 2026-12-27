@@ -1,14 +1,17 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using TiaGen.Core.Apply;
 using TiaGen.Core.CommandLine;
 using TiaGen.Core.Export;
 using TiaGen.Core.IO;
+using TiaGen.Core.Localization;
 using TiaGen.Core.Mcp;
 using TiaGen.Core.Reporting;
+using TiaGen.Core.Resources;
 using TiaGen.Core.Runtime;
 using TiaGen.Core.Schema;
 using TiaGen.Openness.Cax;
@@ -24,22 +27,34 @@ namespace TiaGen.Cli
 
         public static int Run(string[] args, int tiaMajorVersion)
         {
-            if (args.Length == 0 || IsGiven(args, "-h") || IsGiven(args, "--help"))
+            // [INTENT AND RATIONALE] The language comes first, so help and usage errors follow it too.
+            string languageError = SelectLanguage(args);
+            using (ConsoleEncoding.UseUtf8ForScreen())
+                return RunCommand(LanguageOption.MoveBehindCommand(args), tiaMajorVersion, languageError);
+        }
+
+        private static int RunCommand(string[] args, int tiaMajorVersion, string languageError)
+        {
+            if (languageError == null)
             {
-                Console.WriteLine(HelpText.Render(ToolVersion.Current));
-                return 0;
-            }
-            if (args.Length == 1 && (IsGiven(args, "--version") || IsGiven(args, "-v") || IsGiven(args, "version")))
-            {
-                Console.WriteLine($"tiagen {ToolVersion.Current}");
-                return 0;
+                if (args.Length == 0 || IsGiven(args, "-h") || IsGiven(args, "--help"))
+                {
+                    Console.WriteLine(HelpText.Render(ToolVersion.Current));
+                    return 0;
+                }
+                if (IsVersionRequest(args))
+                {
+                    Console.WriteLine($"tiagen {ToolVersion.Current}");
+                    return 0;
+                }
             }
 
             var watch = Stopwatch.StartNew();
-            string commandName = args[0].ToLowerInvariant();
+            string commandName = args.Length == 0 ? "tiagen" : args[0].ToLowerInvariant();
             ToolResult result;
             try
             {
+                if (languageError != null) throw new CommandLineException(languageError);
                 ParsedCommand command = CommandLineParser.Parse(args, CommandCatalog.Commands);
                 commandName = command.Name;
                 CheckTiaVersion(command);
@@ -59,10 +74,28 @@ namespace TiaGen.Cli
 
             result.DurationMs = watch.ElapsedMilliseconds;
 
-            // Standard output of "mcp" belongs to the protocol, also when the server did not start.
+            // [WARNINGS AND CONSEQUENCES] Standard output of "mcp" belongs to the protocol, also when the server did not start.
             if (commandName == "mcp") Console.SetOut(Console.Error);
             ConsoleReport.Print(result, IsGiven(args, "--json"));
             return result.ExitCode;
+        }
+
+        /// <summary>Applies the language and returns the usage error for a wrong --lang value, otherwise null.</summary>
+        private static string SelectLanguage(string[] args)
+        {
+            try
+            {
+                UiLanguage.Apply(UiLanguage.Resolve(
+                    LanguageOption.FindValue(args),
+                    Environment.GetEnvironmentVariable(UiLanguage.EnvironmentVariable),
+                    CultureInfo.CurrentUICulture));
+                return null;
+            }
+            catch (UnsupportedLanguageException ex)
+            {
+                UiLanguage.Apply(UiLanguage.English);
+                return ex.Message;
+            }
         }
 
         private static ToolResult Execute(ParsedCommand command, int tiaMajorVersion)
@@ -169,7 +202,7 @@ namespace TiaGen.Cli
             return new CaxImportRequest
             {
                 ProjectPath = command.Positional(0),
-                AmlPath = command.Get("--aml") ?? throw new CommandLineException($"Option '--aml' is required. Usage: {command.Spec.Usage}"),
+                AmlPath = command.Get("--aml") ?? throw new CommandLineException(TextFormat.Format(CliText.Usage_AmlRequired, command.Spec.Usage)),
                 ImportOption = command.Get("--option") ?? "OverwriteTiaDevice",
                 BackupEnabled = !command.Has("--no-backup"),
                 BackupPath = command.Get("--backup"),
@@ -195,7 +228,7 @@ namespace TiaGen.Cli
                 string directory = Path.GetFullPath(output ?? "schemas");
                 foreach (string name in SchemaLibrary.SupportedKinds)
                     AtomicFile.WriteAllText(Path.Combine(directory, SchemaLibrary.GetDefaultFileName(name)), SchemaLibrary.GetSchemaJson(name));
-                Console.WriteLine($"[schema] OK - wrote {SchemaLibrary.SupportedKinds.Count} JSON schemas to {directory}");
+                ReportSchema(TextFormat.Format(CliText.Schema_WroteAll, SchemaLibrary.SupportedKinds.Count, directory));
                 return 0;
             }
 
@@ -210,9 +243,11 @@ namespace TiaGen.Cli
             if (Directory.Exists(file) || !file.EndsWith(".json", StringComparison.OrdinalIgnoreCase))
                 file = Path.Combine(file, SchemaLibrary.GetDefaultFileName(kind));
             AtomicFile.WriteAllText(file, json);
-            Console.WriteLine($"[schema] OK - wrote {file}");
+            ReportSchema(TextFormat.Format(CliText.Schema_WroteFile, file));
             return 0;
         }
+
+        private static void ReportSchema(string message) => Console.WriteLine($"[schema] {CliText.Status_Ok} - {message}");
 
         // Program.cs reads --tia before the parser runs, so a wrong value is reported here.
         private static void CheckTiaVersion(ParsedCommand command)
@@ -227,8 +262,12 @@ namespace TiaGen.Cli
         private static void RejectBackupConflict(ParsedCommand command)
         {
             if (command.Has("--backup") && command.Has("--no-backup"))
-                throw new CommandLineException("Use either '--backup' or '--no-backup', not both.");
+                throw new CommandLineException(CliText.Usage_BackupConflict);
         }
+
+        private static bool IsVersionRequest(string[] args) =>
+            new[] { "--version", "-v", "version" }.Contains(args[0], StringComparer.OrdinalIgnoreCase) &&
+            (args.Length == 1 || (args.Length == 3 && LanguageOption.FindValue(args) != null));
 
         private static string InCurrentDirectory(string name) => Path.Combine(Environment.CurrentDirectory, name);
 

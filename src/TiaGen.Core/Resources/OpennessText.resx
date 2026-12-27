@@ -1,0 +1,178 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <resheader name="resmimetype"><value>text/microsoft-resx</value></resheader>
+  <resheader name="version"><value>2.0</value></resheader>
+  <resheader name="reader"><value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
+  <resheader name="writer"><value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
+
+  <data name="Doctor_DotNetTooOld" xml:space="preserve"><value>.NET Framework 4.8 or newer is required, but version {0} is installed. Install the .NET Framework 4.8 Runtime and restart Windows.</value></data>
+  <data name="Doctor_Windows7" xml:space="preserve"><value>Windows 7 / Server 2008 R2: tiagen has not been tested with TIA Portal on this Windows version. Run 'scripts/e2e-smoke.ps1' before working on real projects.</value></data>
+  <data name="Doctor_NotInUserGroup" xml:space="preserve"><value>Current Windows user is NOT in local group 'Siemens TIA Openness'. Add user and re-logon.</value></data>
+  <data name="Doctor_ApiNotFound" xml:space="preserve"><value>TIA Portal V{0} Openness PublicAPI not found in Registry or install directory.</value></data>
+  <data name="Doctor_AbiMismatch" xml:space="preserve"><value>ABI version mismatch: tiagen is compiled against Openness V{0}, but resolved '{1}' ({2}). Install TIA Portal V{3} Openness LTS V{0} API or rebuild tiagen with '-p:TiaPortalMajorVersion={3}'.</value></data>
+  <data name="Doctor_NotWhitelisted" xml:space="preserve"><value>Executable is not whitelisted for V{0} (or hash changed after rebuild). Run 'tiagen setup whitelist --tia {0}' (or '--tia all') as Admin for headless mode.</value></data>
+  <data name="Doctor_V21Installed" xml:space="preserve"><value>TIA Portal V21 detected: V21 uses modular PublicAPI\V21\net48 assemblies without V17-V20 LTS APIs. TiaGen targets TIA Portal V17-V20.</value></data>
+
+  <data name="Apply_ProjectNotChanged" xml:space="preserve"><value>The project was not changed.</value></data>
+  <data name="Apply_PhaseBackup" xml:space="preserve"><value>backup</value></data>
+  <data name="Apply_PhaseChanges" xml:space="preserve"><value>changes</value></data>
+  <data name="Apply_PhaseCyclicTiming" xml:space="preserve"><value>cyclic OB timing</value></data>
+  <data name="Apply_PhaseCompilation" xml:space="preserve"><value>compilation of '{0}'</value></data>
+  <data name="Apply_PhaseSaving" xml:space="preserve"><value>saving</value></data>
+  <data name="Apply_PhaseCommit" xml:space="preserve"><value>commit of the changes</value></data>
+  <data name="Apply_ChangesRolledBack" xml:space="preserve"><value>The changes were rolled back.</value></data>
+  <data name="Apply_BackupCreated" xml:space="preserve"><value>Created backup archive: {0}</value></data>
+  <data name="Apply_ProjectFileNotChanged" xml:space="preserve"><value>The project file was not changed.</value></data>
+  <data name="Apply_ChangesNotSaved" xml:space="preserve"><value>The changes are in the open project in TIA Portal but not saved: check them there and save or undo them.</value></data>
+  <data name="Apply_ProjectSaved" xml:space="preserve"><value>Saved project</value></data>
+  <data name="Apply_SaveSkippedErrors" xml:space="preserve"><value>Skipped save due to compiler errors (pass --save-on-error to override). {0}</value></data>
+  <data name="Apply_SaveSkippedNoSave" xml:space="preserve"><value>Skipped save (--no-save). {0}</value></data>
+  <data name="Apply_PlcChanged" xml:space="preserve"><value>Applied PLC changes to '{0}'</value></data>
+  <data name="Apply_HmiChanged" xml:space="preserve"><value>Applied HMI changes to '{0}'</value></data>
+  <data name="Apply_BlockDeleted" xml:space="preserve"><value>Deleted block '{0}' on '{1}'</value></data>
+  <data name="Apply_BlockToDeleteNotFound" xml:space="preserve"><value>Block '{0}' to delete was not found on '{1}'.</value></data>
+
+  <data name="Build_CaxImportFailed" xml:space="preserve"><value>CAx/AML import of '{0}' failed. See log: '{1}'.</value></data>
+  <data name="Build_PreviousKeptUnfinished" xml:space="preserve"><value>The previous project is kept in '{0}'. The build did not finish.</value></data>
+  <data name="Build_PreviousNotRemoved" xml:space="preserve"><value>The previous project is kept in '{0}'. It could not be removed ({1}).</value></data>
+
+  <data name="Cax_LogNotReadable" xml:space="preserve"><value>CAx log '{0}' could not be read: {1}</value></data>
+  <data name="Cax_InvalidImportOption" xml:space="preserve"><value>Invalid CAx import option '{0}'. Allowed: {1}.</value></data>
+  <data name="Cax_FileNotFound" xml:space="preserve"><value>CAx/AML file not found: '{0}'.</value></data>
+  <data name="Cax_DeviceNotFound" xml:space="preserve"><value>Device '{0}' not found in project '{1}'.</value></data>
+  <data name="Cax_ExportHadErrors" xml:space="preserve"><value>CAx export produced '{0}' with {1} skipped/error item(s).</value></data>
+  <data name="Cax_ExportFailed" xml:space="preserve"><value>CaxProvider.Export failed without generating an AML file.</value></data>
+  <data name="Cax_ImportFailed" xml:space="preserve"><value>CaxProvider.Import returned false; the project was not saved.</value></data>
+  <data name="Cax_ImportMayBePartial" xml:space="preserve"><value>The open project may contain a part of the import: undo it in TIA Portal.</value></data>
+  <data name="Cax_ProviderNotAvailable" xml:space="preserve"><value>CaxProvider service is not available on this TIA Portal project.</value></data>
+  <data name="Cax_SeeLog" xml:space="preserve"><value>{0} See log: '{1}'.</value></data>
+
+  <data name="Device_NoPlcSoftware" xml:space="preserve"><value>Device '{0}' has no PlcSoftware container.</value></data>
+  <data name="Device_NoHmiSoftware" xml:space="preserve"><value>Device '{0}' has no HMI software container.</value></data>
+  <data name="Device_NoHmiSoftwareTarget" xml:space="preserve"><value>Device '{0}' has no HMI software container (HmiTarget / HmiSoftware).</value></data>
+  <data name="Device_TargetNotFound" xml:space="preserve"><value>Target {0} device '{1}' not found in project '{2}'.</value></data>
+  <data name="Device_NoneFound" xml:space="preserve"><value>No {0} devices found in project '{1}'.</value></data>
+  <data name="Device_Multiple" xml:space="preserve"><value>Project '{0}' contains multiple {1} devices ({2}). Specify --device &lt;name&gt;.</value></data>
+
+  <data name="Block_GuardKnowHow" xml:space="preserve"><value>Guard blocked modification of Know-How Protected block '{0}'. Pass --allow-protected to override.</value></data>
+  <data name="Block_GuardSafety" xml:space="preserve"><value>Guard blocked modification of Safety block '{0}' (language: {1}). Pass --allow-safety to override.</value></data>
+  <data name="Block_GuardKnowHowType" xml:space="preserve"><value>Guard blocked modification of Know-How Protected UDT/type '{0}'. Pass --allow-protected to override.</value></data>
+  <data name="Block_GuardTypeProtectionUnreadable" xml:space="preserve"><value>Guard could not read whether UDT/type '{0}' is Know-How protected, so it is treated as protected. Pass --allow-protected to override.</value></data>
+  <data name="Block_CyclicObNotFound" xml:space="preserve"><value>OB '{0}' not found after the import.</value></data>
+  <data name="Block_TargetItemExists" xml:space="preserve"><value>Target item '{0}' already exists (ifExists='Fail').</value></data>
+  <data name="Block_ExternalSourceKept" xml:space="preserve"><value>External source '{0}' stays in the project: {1}</value></data>
+  <data name="Block_DbNotFoundForOverride" xml:space="preserve"><value>DataBlock '{0}' not found for StartValue override.</value></data>
+  <data name="Block_DbMemberNotFound" xml:space="preserve"><value>Member '{0}' not found in DB '{1}'.</value></data>
+  <data name="Block_TagCommentLanguageInactive" xml:space="preserve"><value>Tag '{0}': the comment in '{1}' was not set because the language is not active in the project.</value></data>
+
+  <data name="Drive_NoDriveObject" xml:space="preserve"><value>Device '{0}' has a 'drive' section but no Startdrive drive object (is Startdrive installed and is this a drive, not a GSD device?).</value></data>
+  <data name="Drive_MultipleDriveObjects" xml:space="preserve"><value>Device '{0}' has {1} drive objects; the 'drive' section was not written.</value></data>
+  <data name="Drive_NoTelegram" xml:space="preserve"><value>Device '{0}': the drive has no telegram.</value></data>
+  <data name="Drive_TelegramNotSet" xml:space="preserve"><value>Device '{0}': telegram {1} was not set ({2}); addresses were not changed.</value></data>
+  <data name="Drive_TelegramNoAddress" xml:space="preserve"><value>the telegram has no {0} address</value></data>
+  <data name="Drive_StartAddressNotSet" xml:space="preserve"><value>Device '{0}': {1} start address {2} was not set ({3}).</value></data>
+  <data name="Drive_ParameterNotFound" xml:space="preserve"><value>Device '{0}': drive parameter '{1}' does not exist.</value></data>
+  <data name="Drive_ParameterNotSet" xml:space="preserve"><value>Device '{0}': '{1}' = '{2}' was not set ({3}).</value></data>
+
+  <data name="Object_DoesNotExist" xml:space="preserve"><value>the object does not exist</value></data>
+  <data name="Object_AttributeNotSet" xml:space="preserve"><value>{0}: '{1}' = '{2}' was not set ({3}).</value></data>
+
+  <data name="Hardware_RegistryRequired" xml:space="preserve"><value>GlobalLibraryRegistry is required when using device.fromMasterCopy.</value></data>
+  <data name="Hardware_DeviceWithoutSource" xml:space="preserve"><value>Device '{0}' was not found in project (e.g. from AML import) and has no typeIdentifier or fromMasterCopy.</value></data>
+  <data name="Hardware_CannotPlugModule" xml:space="preserve"><value>Cannot plug module '{0}' ({1}) into slot {2} (parent '{3}') of '{4}'.{5}</value></data>
+  <data name="Hardware_LastTiaAnswer" xml:space="preserve"><value>Last answer of TIA Portal ('{0}'): {1}</value></data>
+  <data name="Hardware_NoAddressToAssign" xml:space="preserve"><value>Module '{0}' ({1}) has no {2} address to assign start address {3}.</value></data>
+  <data name="Hardware_DisplayPasswordFailed" xml:space="preserve"><value>DisplayProtection.SetPassword failed on '{0}': {1} | ServiceMembers=[{2}] | ItemSecurityAttrs=[{3}]</value></data>
+  <data name="Hardware_ItemOwner" xml:space="preserve"><value>Device '{0}', item '{1}'</value></data>
+  <data name="Hardware_SettingsItemNotFound" xml:space="preserve"><value>{0} was not found; its settings were not written.</value></data>
+  <data name="Hardware_SettingsItemAmbiguous" xml:space="preserve"><value>{0} matches {1}; nothing was written.</value></data>
+  <data name="Hardware_ChannelOwner" xml:space="preserve"><value>{0}, channel {1} {2} {3}</value></data>
+  <data name="Hardware_ChannelNotFound" xml:space="preserve"><value>{0} was not found.</value></data>
+  <data name="Hardware_ChannelAmbiguous" xml:space="preserve"><value>{0} matches {1} channels; give 'type' and 'ioType'.</value></data>
+  <data name="Hardware_SettingsNotSet" xml:space="preserve"><value>{0}: not set from the settings file: {1} (first reason: {2}).</value></data>
+
+  <data name="Security_NoDisplayProtection" xml:space="preserve"><value>Device '{0}' has no CPU display with password protection; 'displayPassword' was not applied.</value></data>
+  <data name="Security_UnknownAccessLevel" xml:space="preserve"><value>Device '{0}': unknown security.accessLevel '{1}'.</value></data>
+  <data name="Security_AccessLevelRefused" xml:space="preserve"><value>Device '{0}' refused access level '{1}': {2}</value></data>
+  <data name="Security_LegacyAccessNotEnabled" xml:space="preserve"><value>Device '{0}': legacy access control could not be enabled: {1}</value></data>
+  <data name="Security_MasterSecretNeedsPassword" xml:space="preserve"><value>Device '{0}': masterSecretMode 'Protect' needs masterSecretPassword.</value></data>
+  <data name="Security_MasterSecretAlreadySet" xml:space="preserve"><value>Device '{0}' already has a master secret password; it was not changed.</value></data>
+  <data name="Security_UnprotectNeedsPassword" xml:space="preserve"><value>Device '{0}': 'Unprotect' needs the current masterSecretPassword; the protection stays.</value></data>
+  <data name="Security_UnknownMasterSecretMode" xml:space="preserve"><value>Device '{0}': unknown security.masterSecretMode '{1}'.</value></data>
+
+  <data name="Network_NoEthernetInterface" xml:space="preserve"><value>Device '{0}' has no Ethernet interface; its 'ip' settings were not applied.</value></data>
+  <data name="Network_SubnetDoesNotExist" xml:space="preserve"><value>Device '{0}': subnet '{1}' does not exist; the interface was not connected.</value></data>
+  <data name="Network_AlreadyConnected" xml:space="preserve"><value>Device '{0}' is already connected to subnet '{1}'; it was not moved to '{2}'.</value></data>
+  <data name="Network_ControllerNotFound" xml:space="preserve"><value>PROFINET IoSystem '{0}': controller device '{1}' not found.</value></data>
+  <data name="Network_IoDeviceNotFound" xml:space="preserve"><value>PROFINET IoSystem '{0}': IO-Device '{1}' not found.</value></data>
+  <data name="Network_SubnetNotFound" xml:space="preserve"><value>PROFINET IoSystem '{0}': subnet '{1}' not found.</value></data>
+  <data name="Network_NoIoController" xml:space="preserve"><value>Device '{0}' has no PROFINET IoController interface for IoSystem '{1}'.</value></data>
+  <data name="Network_IoSystemNotCreated" xml:space="preserve"><value>Failed to create PROFINET IoSystem '{0}' on controller '{1}'. Ensure the controller interface is connected to an Ethernet subnet.</value></data>
+  <data name="Network_IoSystemOwner" xml:space="preserve"><value>IoSystem '{0}'</value></data>
+  <data name="Network_DeviceOwner" xml:space="preserve"><value>Device '{0}'</value></data>
+  <data name="Network_NoIoConnector" xml:space="preserve"><value>Device '{0}' has no PROFINET IoConnector interface to attach to IoSystem '{1}'.</value></data>
+
+  <data name="Project_DirectoryExists" xml:space="preserve"><value>Project directory already exists: {0}</value></data>
+  <data name="Project_ActiveLanguageNotOffered" xml:space="preserve"><value>TIA Portal does not offer language '{0}'; it was not set as active language.</value></data>
+  <data name="Project_EditingLanguageNotOffered" xml:space="preserve"><value>TIA Portal does not offer language '{0}'; it was not set as editing language.</value></data>
+  <data name="Project_ReferenceLanguageNotOffered" xml:space="preserve"><value>TIA Portal does not offer language '{0}'; it was not set as reference language.</value></data>
+
+  <data name="Hmi_ComfortConnectionNotSupported" xml:space="preserve"><value>WinCC Comfort/Advanced HmiTarget does not support programmatic creation of HMI connection '{0}' without XML. Export a connection XML from TIA Portal and reference it in hmis[].xmlImports (kind: 'Connection'), or use WinCC Unified.</value></data>
+  <data name="Hmi_NoCollection" xml:space="preserve"><value>HMI software '{0}' does not expose a collection for '{1}'.</value></data>
+  <data name="Hmi_NoSubFolders" xml:space="preserve"><value>Folder '{0}' does not expose sub-Folders.</value></data>
+  <data name="Hmi_SubfolderNotCreated" xml:space="preserve"><value>Failed to create or find HMI subfolder '{0}'.</value></data>
+  <data name="Hmi_ConnectionNotCreated" xml:space="preserve"><value>Failed to create or find Unified HMI connection '{0}'.</value></data>
+  <data name="Hmi_TagTableNotCreated" xml:space="preserve"><value>Failed to create or find Unified HMI tag table '{0}'.</value></data>
+  <data name="Hmi_TagNotCreated" xml:space="preserve"><value>Failed to create or find Unified HMI tag '{0}'.</value></data>
+  <data name="Hmi_NoImport" xml:space="preserve"><value>Collection '{0}' does not support Import(FileInfo, ImportOptions).</value></data>
+  <data name="Hmi_RegistryRequired" xml:space="preserve"><value>GlobalLibraryRegistry is required when hmis[].libraryImports is configured.</value></data>
+  <data name="Hmi_LibraryItemOwner" xml:space="preserve"><value>HMI {0} from '{1}'</value></data>
+  <data name="Hmi_NoCreateFromMasterCopy" xml:space="preserve"><value>Collection '{0}' does not support CreateFrom(MasterCopy).</value></data>
+  <data name="Hmi_ItemExists" xml:space="preserve"><value>HMI item '{0}' already exists (ifExists='Fail').</value></data>
+  <data name="Hmi_ItemCannotBeReplaced" xml:space="preserve"><value>HMI item '{0}' cannot be replaced: '{1}' has no Delete().</value></data>
+  <data name="Hmi_UnifiedSectionNotGenerated" xml:space="preserve"><value>HMI '{0}' is a WinCC Unified device: '{1}' ({2}) was not created. TiaGen generates it only for WinCC Comfort/Advanced.</value></data>
+  <data name="Hmi_ConnectionOwner" xml:space="preserve"><value>HMI connection '{0}'</value></data>
+  <data name="Hmi_TagTableNoTags" xml:space="preserve"><value>Unified HMI tag table '{0}' does not expose Tags.</value></data>
+  <data name="Hmi_TagOwner" xml:space="preserve"><value>HMI tag '{0}'</value></data>
+
+  <data name="TechObject_GroupNotAvailable" xml:space="preserve"><value>PlcSoftware.TechnologicalObjectGroup is not available on this PLC.</value></data>
+  <data name="TechObject_Exists" xml:space="preserve"><value>Technology Object '{0}' already exists (ifExists='Fail').</value></data>
+  <data name="TechObject_RegistryRequired" xml:space="preserve"><value>GlobalLibraryRegistry is required when technologyObject.fromMasterCopy is used.</value></data>
+  <data name="TechObject_UpdateWithoutSource" xml:space="preserve"><value>Technology Object '{0}' was not found for ifExists='Update' and no creation source (type/version, importXml, or fromMasterCopy) was provided.</value></data>
+  <data name="TechObject_NoCreationSource" xml:space="preserve"><value>Technology Object '{0}' has no creation source (type/version, importXml, or fromMasterCopy).</value></data>
+  <data name="TechObject_CreateFailed" xml:space="preserve"><value>Failed to create Technology Object '{0}' of type '{1}' version '{2}': {3}</value></data>
+  <data name="TechObject_NotResolved" xml:space="preserve"><value>Technology Object '{0}' could not be created or resolved.</value></data>
+  <data name="TechObject_ParameterNotFound" xml:space="preserve"><value>Parameter or interface member '{0}' not found on Technology Object '{1}' ({2} V{3}).</value></data>
+
+  <data name="Export_ComfortV17Incomplete" xml:space="preserve"><value>Openness V17 does not export, among others, alarm views, trends, recipe views, tables, screen windows, the HTML browser, alarm lists or the integrated HMI-PLC connection, so an exported screen may be incomplete.</value></data>
+  <data name="Export_HardwareChannel" xml:space="preserve"><value>{0}, channel {1}</value></data>
+  <data name="Export_HardwareChannels" xml:space="preserve"><value>{0}, channels: {1}</value></data>
+  <data name="Export_HardwareReadIncomplete" xml:space="preserve"><value>hardware.json lacks {0} setting(s) that could not be read. First: {1}</value></data>
+  <data name="Export_ItemsSkipped" xml:space="preserve"><value>{0} item(s) are missing in the export, listed under 'Skipped' in index.json. First: {1}, {2}, {3}: {4}</value></data>
+  <data name="Export_BlocksNotExported" xml:space="preserve"><value>{0} block(s) could not be exported; existing files of these blocks were left unchanged.</value></data>
+
+  <data name="Library_RegistryRequired" xml:space="preserve"><value>GlobalLibraryRegistry is required when plc.libraryImports is configured.</value></data>
+  <data name="Library_AliasNotOpened" xml:space="preserve"><value>Library alias '{0}' is not registered or opened.</value></data>
+  <data name="Library_EmptyMasterCopyPath" xml:space="preserve"><value>Empty MasterCopy path for library '{0}'.</value></data>
+  <data name="Library_MasterCopyFolderNotFound" xml:space="preserve"><value>MasterCopy folder '{0}' not found in path '{1}' of library '{2}'.</value></data>
+  <data name="Library_MasterCopyNotFound" xml:space="preserve"><value>MasterCopy '{0}' not found at '{1}' in library '{2}'.</value></data>
+  <data name="Library_EmptyTypePath" xml:space="preserve"><value>Empty LibraryType path for library '{0}'.</value></data>
+  <data name="Library_TypeFolderNotFound" xml:space="preserve"><value>Library Type folder '{0}' not found in path '{1}' of library '{2}'.</value></data>
+  <data name="Library_TypeNotFound" xml:space="preserve"><value>Library Type '{0}' not found at '{1}' in library '{2}'.</value></data>
+  <data name="Library_TypeNotPublished" xml:space="preserve"><value>Library Type '{0}' in library '{1}' has no published versions.</value></data>
+  <data name="Library_VersionNotFound" xml:space="preserve"><value>Version '{0}' of Library Type '{1}' not found in '{2}'. Available: [{3}].</value></data>
+  <data name="Library_NoCreateFrom" xml:space="preserve"><value>Target composition '{0}' does not support CreateFrom({1}). Verify that targetKind matches the library type (e.g. 'Block' for FB/FC types, 'Udt' for PLC data types).</value></data>
+  <data name="Library_CloseFailed" xml:space="preserve"><value>A global library could not be closed: {0}</value></data>
+
+  <data name="Whitelist_KeyNotCreated" xml:space="preserve"><value>Failed to create registry key: HKLM\{0}</value></data>
+
+  <data name="Session_NonRecoverable" xml:space="preserve"><value>TIA Portal non-recoverable error (session closed): {0}</value></data>
+  <data name="Session_BackupExists" xml:space="preserve"><value>Backup file '{0}' already exists and will not be overwritten. Choose another --backup path.</value></data>
+  <data name="Session_UnsavedChanges" xml:space="preserve"><value>Project '{0}' has unsaved changes in the attached TIA Portal. Save or discard them, then run the command again.</value></data>
+  <data name="Session_ProjectCloseFailed" xml:space="preserve"><value>The project could not be closed: {0}</value></data>
+  <data name="Session_ProjectFileNotFound" xml:space="preserve"><value>TIA project file not found: '{0}'. (If the path contains spaces, wrap it in quotes.)</value></data>
+  <data name="Session_LibraryFileNotFound" xml:space="preserve"><value>TIA global library file not found: '{0}'. (If the path contains spaces, wrap it in quotes.)</value></data>
+  <data name="Session_SearchInProjectNotSet" xml:space="preserve"><value>[Setting] SearchInProject could not be set to {0}: {1}</value></data>
+  <data name="Session_ConfirmationAnswered" xml:space="preserve"><value>[Confirmation] {0}: {1} -&gt; answered '{2}' (offered: {3})</value></data>
+  <data name="Session_PortalDisposed" xml:space="preserve"><value>[Disposed] TIA Portal instance closed.</value></data>
+</root>

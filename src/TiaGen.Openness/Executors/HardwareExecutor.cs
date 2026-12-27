@@ -4,9 +4,11 @@ using System.Linq;
 using Siemens.Engineering;
 using Siemens.Engineering.HW;
 using Siemens.Engineering.Library.MasterCopies;
+using TiaGen.Core.Localization;
 using TiaGen.Core.Manifest;
 using TiaGen.Core.Planning;
 using TiaGen.Core.Reporting;
+using TiaGen.Core.Resources;
 using TiaGen.Openness.Libraries;
 
 namespace TiaGen.Openness.Executors
@@ -38,7 +40,7 @@ namespace TiaGen.Openness.Executors
 
             ProfinetConfigurator.ConfigureIoSystems(project, hardware, devices, subnets, warnings);
 
-            // Last, because plugging, addressing and IO-system assignment change which attributes exist and their values.
+            // [INTENT AND RATIONALE] Last, because plugging, addressing and IO-system assignment change which attributes exist and their values.
             HardwareItemSettingsApplier.Apply(devices, itemSettings, warnings);
             foreach (DeviceSpec spec in hardware.Devices ?? new List<DeviceSpec>())
             {
@@ -68,7 +70,7 @@ namespace TiaGen.Openness.Executors
             if (spec.FromMasterCopy != null)
             {
                 if (libraries == null)
-                    throw new InvalidOperationException("GlobalLibraryRegistry is required when using device.fromMasterCopy.");
+                    throw new InvalidOperationException(OpennessText.Hardware_RegistryRequired);
 
                 MasterCopy copy = libraries.ResolveMasterCopy(spec.FromMasterCopy.Library, spec.FromMasterCopy.Path);
                 Device device = target.CreateFrom(copy);
@@ -79,8 +81,7 @@ namespace TiaGen.Openness.Executors
 
             if (string.IsNullOrWhiteSpace(spec.TypeIdentifier))
             {
-                throw new InvalidOperationException(
-                    $"Device '{spec.Name}' was not found in project (e.g. from AML import) and has no typeIdentifier or fromMasterCopy.");
+                throw new InvalidOperationException(TextFormat.Format(OpennessText.Hardware_DeviceWithoutSource, spec.Name));
             }
 
             string itemName = string.IsNullOrWhiteSpace(spec.ItemName) ? spec.Name : spec.ItemName;
@@ -100,7 +101,7 @@ namespace TiaGen.Openness.Executors
 
         private static void PlugModules(Device device, DeviceSpec spec)
         {
-            // The rack is the first item of a device; S7-1200 signal boards plug into the CPU item.
+            // [ERROR HANDLING AND EDGE CASES] The rack is the first item of a device; S7-1200 signal boards plug into the CPU item.
             DeviceItem rack = device.DeviceItems.FirstOrDefault();
             if (rack == null || spec.Modules == null) return;
 
@@ -109,9 +110,8 @@ namespace TiaGen.Openness.Executors
                 DeviceItem parent = FindPlugParent(device, rack, module, out string refusal);
                 if (parent == null)
                 {
-                    throw new InvalidOperationException(
-                        $"Cannot plug module '{module.Name}' ({module.TypeIdentifier}) into slot {module.Slot} " +
-                        $"(parent '{module.Parent ?? "Rack"}') of '{spec.Name}'.{refusal}");
+                    throw new InvalidOperationException(TextFormat.Format(OpennessText.Hardware_CannotPlugModule,
+                        module.Name, module.TypeIdentifier, module.Slot, module.Parent ?? "Rack", spec.Name, refusal));
                 }
 
                 ApplyModuleAddresses(parent.PlugNew(module.TypeIdentifier, module.Name, module.Slot), module);
@@ -137,8 +137,8 @@ namespace TiaGen.Openness.Executors
                 }
                 catch (Exception ex)
                 {
-                    // An item that takes no modules may throw instead of answering "no"; go on with the next one.
-                    refusal = $" Last answer of TIA Portal ('{candidate.Name}'): {ex.Message}";
+                    // [ERROR HANDLING AND EDGE CASES] An item that takes no modules may throw instead of answering "no"; go on with the next one.
+                    refusal = " " + TextFormat.Format(OpennessText.Hardware_LastTiaAnswer, candidate.Name, ex.Message);
                 }
             }
 
@@ -158,7 +158,7 @@ namespace TiaGen.Openness.Executors
 
             Address address = addresses.FirstOrDefault(a => a.IoType == ioType)
                 ?? throw new InvalidOperationException(
-                    $"Module '{spec.Name}' ({spec.TypeIdentifier}) has no {ioType} address to assign start address {start}.");
+                    TextFormat.Format(OpennessText.Hardware_NoAddressToAssign, spec.Name, spec.TypeIdentifier, ioType, start));
             address.StartAddress = start.Value;
         }
 

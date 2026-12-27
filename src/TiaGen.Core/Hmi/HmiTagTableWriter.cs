@@ -6,6 +6,7 @@ using System.Text;
 using System.Xml;
 using System.Xml.Linq;
 using TiaGen.Core.Manifest;
+using TiaGen.Core.Resources;
 using static TiaGen.Core.Hmi.HmiTagTypeMapper;
 using static TiaGen.Core.Hmi.HmiTextElements;
 
@@ -21,7 +22,7 @@ namespace TiaGen.Core.Hmi
         {
             if (table == null) throw new ArgumentNullException(nameof(table));
             if (string.IsNullOrWhiteSpace(table.Name))
-                throw new ArgumentException("HMI tag table name is required.", nameof(table));
+                throw new ArgumentException(CoreText.Hmi_TagTableNameRequired, nameof(table));
 
             var langs = (languages ?? new[] { "en-US", "pl-PL" })
                 .Where(l => !string.IsNullOrWhiteSpace(l))
@@ -85,7 +86,7 @@ namespace TiaGen.Core.Hmi
                 attrList.Add(new XElement("AddressAccessMode", hasAbsolute ? "Absolute" : "Symbolic"));
             }
 
-            // TIA Portal assumes Binary when Coding is missing and then rejects floating-point tags.
+            // [WARNINGS AND CONSEQUENCES] TIA Portal assumes Binary when Coding is missing and then rejects floating-point tags.
             attrList.Add(new XElement("Coding", ResolveTagCoding(dataType)));
 
             int? length = ResolveTagByteLength(dataType, tag.Length);
@@ -126,7 +127,7 @@ namespace TiaGen.Core.Hmi
                 }
             }
 
-            // DataType is the PLC type; an internal tag has no PLC side, so both links name the HMI type.
+            // [INTENT AND RATIONALE] DataType is the PLC type; an internal tag has no PLC side, so both links name the HMI type.
             string hmiDataType = MapHmiDataType(dataType);
             linkList.Add(new XElement("DataType",
                 new XAttribute("TargetID", "@OpenLink"),

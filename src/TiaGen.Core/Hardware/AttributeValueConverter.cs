@@ -1,5 +1,7 @@
 using System;
 using System.Globalization;
+using TiaGen.Core.Localization;
+using TiaGen.Core.Resources;
 
 namespace TiaGen.Core.Hardware
 {
@@ -16,7 +18,7 @@ namespace TiaGen.Core.Hardware
             error = null;
             if (value == null)
             {
-                error = "value is null";
+                error = CoreText.Hw_ValueNull;
                 return false;
             }
 
@@ -38,7 +40,7 @@ namespace TiaGen.Core.Hardware
                         : Enum.ToObject(type, ToInteger(value));
                     if (!Enum.IsDefined(type, parsed) && !type.IsDefined(typeof(FlagsAttribute), false))
                     {
-                        error = $"'{value}' is not a value of {type.Name}";
+                        error = TextFormat.Format(CoreText.Hw_NotEnumValue, value, type.Name);
                         return false;
                     }
                     converted = parsed;
@@ -63,7 +65,7 @@ namespace TiaGen.Core.Hardware
                 }
                 else
                 {
-                    error = $"cannot convert '{value}' to {type.Name}";
+                    error = TextFormat.Format(CoreText.Hw_CannotConvert, value, type.Name);
                     return false;
                 }
                 return true;
@@ -72,7 +74,7 @@ namespace TiaGen.Core.Hardware
                                        ex is OverflowException || ex is ArgumentException)
             {
                 converted = null;
-                error = $"cannot convert '{value}' to {type.Name}";
+                error = TextFormat.Format(CoreText.Hw_CannotConvert, value, type.Name);
                 return false;
             }
         }

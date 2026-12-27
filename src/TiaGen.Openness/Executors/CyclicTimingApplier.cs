@@ -6,8 +6,10 @@ using Siemens.Engineering;
 using Siemens.Engineering.SW;
 using Siemens.Engineering.SW.Blocks;
 using TiaGen.Core.Lad;
+using TiaGen.Core.Localization;
 using TiaGen.Core.Planning;
 using TiaGen.Core.Reporting;
+using TiaGen.Core.Resources;
 
 namespace TiaGen.Openness.Executors
 {
@@ -48,7 +50,7 @@ namespace TiaGen.Openness.Executors
             try
             {
                 PlcBlock ob = PlcObjectFinder.FindBlock(plc.BlockGroup, obName);
-                if (ob == null) return $"OB '{obName}' not found after the import.";
+                if (ob == null) return TextFormat.Format(OpennessText.Block_CyclicObNotFound, obName);
                 ReadAndWrite(ob, readings);
                 return null;
             }
@@ -64,7 +66,7 @@ namespace TiaGen.Openness.Executors
                 ob.GetAttributeInfos().ToDictionary(info => info.Name, StringComparer.Ordinal);
             if (!attributes.ContainsKey(CyclicInterruptTiming.CyclicTimeAttribute)) return;
 
-            // The phase offset uses the same unit, but its usual value of zero does not reveal it.
+            // [ALGORITHM AND MATH] The phase offset uses the same unit, but its usual value of zero does not reveal it.
             long? unitUs = CyclicInterruptTiming.DetectUnitUs(ReadInt64(ob, CyclicInterruptTiming.CyclicTimeAttribute));
 
             foreach (CyclicTimingReading reading in readings)

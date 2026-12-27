@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using System.Linq;
 using TiaGen.Core.Export;
+using TiaGen.Core.Localization;
 
 namespace TiaGen.Core.CommandLine
 {
@@ -74,10 +75,14 @@ namespace TiaGen.Core.CommandLine
 
         private static OptionSpec Attach() => OptionSpec.Switch("--attach");
 
-        // --tia, --tia-api-dir and --json work with every command.
+        // These options work with every command.
         private static CommandSpec Command(string name, string syntax, int min, int max, params OptionSpec[] options)
         {
-            var common = new[] { OptionSpec.Switch("--json"), OptionSpec.Value("--tia"), OptionSpec.Value("--tia-api-dir") };
+            var common = new[]
+            {
+                OptionSpec.Switch("--json"), OptionSpec.Value("--tia"), OptionSpec.Value("--tia-api-dir"),
+                OptionSpec.Value(UiLanguage.OptionName)
+            };
             string usage = $"tiagen {name} {syntax}".TrimEnd() + Common;
             return new CommandSpec(name, usage, min, max, options.Concat(common).ToArray());
         }

@@ -74,7 +74,7 @@ namespace TiaGen.Core.Hmi
             }
         }
 
-        // WinCC Comfort/Advanced has no bit-string, Time or String types of its own.
+        // [WARNINGS AND CONSEQUENCES] WinCC Comfort/Advanced has no bit-string, Time or String types of its own.
         // DWord, Char and WChar follow the pattern of the other types; no export confirms them yet.
         public static string MapHmiDataType(string dataType)
         {

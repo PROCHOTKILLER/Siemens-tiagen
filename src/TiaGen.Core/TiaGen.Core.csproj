@@ -14,4 +14,16 @@
   <ItemGroup>
     <EmbeddedResource Include="..\..\schemas\*.schema.json" LogicalName="TiaGen.Core.Schema.%(Filename)%(Extension)" />
   </ItemGroup>
+  <!-- Texts of all three projects live here: CI builds only this project, and tiagen.exe can embed the
+       satellite assemblies of a referenced project, but not its own. PublicClass makes the accessors visible
+       to TiaGen.Openness and TiaGen.Cli. -->
+  <ItemGroup>
+    <EmbeddedResource Update="Resources\CoreText.resx;Resources\OpennessText.resx;Resources\CliText.resx"
+                      Generator="MSBuild:Compile"
+                      StronglyTypedFileName="$(IntermediateOutputPath)%(Filename).Designer.cs"
+                      StronglyTypedLanguage="CSharp"
+                      StronglyTypedNamespace="TiaGen.Core.Resources"
+                      StronglyTypedClassName="%(Filename)"
+                      PublicClass="true" />
+  </ItemGroup>
 </Project>

@@ -4,7 +4,9 @@ using System.IO;
 using System.Linq;
 using Siemens.Engineering;
 using TiaGen.Core.Export;
+using TiaGen.Core.Localization;
 using TiaGen.Core.Reporting;
+using TiaGen.Core.Resources;
 using TiaGen.Openness.Executors;
 using TiaGen.Openness.Inspection;
 using TiaGen.Openness.Session;
@@ -56,8 +58,8 @@ namespace TiaGen.Openness.Export
                 ExportSkippedItem first = index.Skipped[0];
                 result.Diagnostics.AddWarning(
                     "EXPORT_ITEMS_SKIPPED",
-                    $"{index.Skipped.Count} item(s) are missing in the export, listed under 'Skipped' in index.json. " +
-                    $"First: {first.Device}, {first.Scope}, {first.Item}: {first.Reason}");
+                    TextFormat.Format(OpennessText.Export_ItemsSkipped,
+                        index.Skipped.Count, first.Device, first.Scope, first.Item, first.Reason));
             }
 
             string indexFile = Path.Combine(root, "index.json");

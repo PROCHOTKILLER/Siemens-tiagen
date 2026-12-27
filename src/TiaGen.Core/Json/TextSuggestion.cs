@@ -24,7 +24,7 @@ namespace TiaGen.Core.Json
                 bestDistance = distance;
             }
 
-            // A third of the length keeps short names from matching something unrelated.
+            // [ALGORITHM AND MATH] A third of the length keeps short names from matching something unrelated.
             int limit = Math.Max(1, wanted.Length / 3);
             return bestDistance <= limit ? best : null;
         }

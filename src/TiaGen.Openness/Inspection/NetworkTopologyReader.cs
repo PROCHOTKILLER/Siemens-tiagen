@@ -56,7 +56,7 @@ namespace TiaGen.Openness.Inspection
                 bool isIpv4 = !string.IsNullOrEmpty(addr) && addr.Contains(".");
                 bool isEthernet = isIpv4 || nodeType.IndexOf("Ethernet", StringComparison.OrdinalIgnoreCase) >= 0;
 
-                // Prefer IPv4/Ethernet address over MPI/PROFIBUS node numbers (e.g. "1" or "2")
+                // [INTENT AND RATIONALE] Prefer IPv4/Ethernet address over MPI/PROFIBUS node numbers (e.g. "1" or "2")
                 bool currentIsIpv4 = !string.IsNullOrEmpty(info.Ip) && info.Ip.Contains(".");
                 if (!string.IsNullOrEmpty(addr) && (string.IsNullOrEmpty(info.Ip) || (!currentIsIpv4 && isEthernet)))
                 {

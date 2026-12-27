@@ -6,7 +6,7 @@ namespace TiaGen.Core.Hardware
     /// <summary>The one place that lists device item attributes which are not exported or not taken from a file.</summary>
     public static class ItemSettingsExclusions
     {
-        // Identity and network data belong to the manifest (name, ip, modules), not to a copied settings file.
+        // [INTENT AND RATIONALE] Identity and network data belong to the manifest (name, ip, modules), not to a copied settings file.
         private static readonly HashSet<string> NotFromFile = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
         {
             "Name", "Comment", "CommentML", "Author",

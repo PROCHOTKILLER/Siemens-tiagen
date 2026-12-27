@@ -24,7 +24,7 @@ namespace TiaGen.Openness.Inspection
             CollectTypeGroupTopology(plc.TypeGroup, string.Empty, summary, depth);
             CollectTagTableGroupTopology(plc.TagTableGroup, string.Empty, summary);
 
-            // Technology objects (via reflection for maximum V17+ compatibility across S7-1200/S7-1500)
+            // [INTENT AND RATIONALE] Technology objects (via reflection for maximum V17+ compatibility across S7-1200/S7-1500)
             var toNames = EnumerateTechnologyObjectNames(plc);
             summary.TechnologyObjectsCount = toNames.Count;
             if (depth == TopologyDepth.Tree)

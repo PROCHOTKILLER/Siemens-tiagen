@@ -6,8 +6,10 @@ using Siemens.Engineering.HW;
 using Siemens.Engineering.SW;
 using TiaGen.Core.IO;
 using TiaGen.Core.Lad;
+using TiaGen.Core.Localization;
 using TiaGen.Core.Planning;
 using TiaGen.Core.Reporting;
+using TiaGen.Core.Resources;
 using TiaGen.Openness.Cax;
 using TiaGen.Openness.Libraries;
 using TiaGen.Openness.Session;
@@ -29,7 +31,7 @@ namespace TiaGen.Openness.Executors
             var tia = plan.Manifest.Tia;
             bool withUi = forceUi || string.Equals(tia.Mode, "WithUserInterface", StringComparison.OrdinalIgnoreCase);
 
-            // An existing project selects the instance to attach to; a new one is not open anywhere yet.
+            // [INTENT AND RATIONALE] An existing project selects the instance to attach to; a new one is not open anywhere yet.
             string attachTarget = ProjectPreparer.IsOpenExisting(plan) ? plan.ExpectedProjectFileAbsolute : null;
 
             return ProjectOperation.RunInSession("build", null, null, attachRunning,
@@ -98,7 +100,7 @@ namespace TiaGen.Openness.Executors
             if (!summary.Succeeded)
             {
                 throw new ToolException("CAX_IMPORT_FAILED",
-                    $"CAx/AML import of '{plan.AmlImportFileAbsolute}' failed. See log: '{summary.LogFile}'.", summary.LogFile);
+                    TextFormat.Format(OpennessText.Build_CaxImportFailed, plan.AmlImportFileAbsolute, summary.LogFile), summary.LogFile);
             }
         }
 
@@ -118,13 +120,13 @@ namespace TiaGen.Openness.Executors
                 {
                     Device device = FindTarget(project, devices, plcPlan.TargetDevice, "PLC");
                     PlcSoftware plc = _plcExecutor.FindPlcSoftware(device)
-                        ?? throw new ToolException("TARGET_DEVICE_NO_SOFTWARE", $"Device '{device.Name}' has no PlcSoftware container.");
+                        ?? throw new ToolException("TARGET_DEVICE_NO_SOFTWARE", TextFormat.Format(OpennessText.Device_NoPlcSoftware, device.Name));
 
                     _plcExecutor.Apply(project, plc, plcPlan, plan, libraries, warnings);
                     AddCompileTarget(compileTargets, device, plcPlan.Options == null || plcPlan.Options.Compile);
                 }
 
-                // Before the HMI stations, whose screens refer to the graphics by name.
+                // [INTENT AND RATIONALE] Before the HMI stations, whose screens refer to the graphics by name.
                 foreach (string graphicFile in plan.GraphicsFiles)
                     project.Graphics.Import(new FileInfo(graphicFile), ImportOptions.Override);
 
@@ -135,7 +137,7 @@ namespace TiaGen.Openness.Executors
                     Device device = FindTarget(project, devices, hmiPlan.TargetDevice, "HMI");
                     object hmi = _hmiExecutor.FindHmiSoftware(device)
                         ?? throw new ToolException("TARGET_DEVICE_NO_SOFTWARE",
-                            $"Device '{device.Name}' has no HMI software container (HmiTarget / HmiSoftware).");
+                            TextFormat.Format(OpennessText.Device_NoHmiSoftwareTarget, device.Name));
 
                     _hmiExecutor.Apply(project, hmi, hmiPlan, plan, libraries, warnings);
                     AddCompileTarget(compileTargets, device, hmiPlan.Options == null || hmiPlan.Options.Compile);
@@ -159,7 +161,7 @@ namespace TiaGen.Openness.Executors
                 targets.Add(device.Name);
         }
 
-        // The import cannot carry the timing of cyclic OBs, and setting it must stay outside the transaction.
+        // [WARNINGS AND CONSEQUENCES] The import cannot carry the timing of cyclic OBs, and setting it must stay outside the transaction.
         private void ApplyCyclicTimings(Project project, ExecutionPlan plan, ToolResult result)
         {
             var timings = new List<CyclicTimingReading>();
@@ -210,7 +212,7 @@ namespace TiaGen.Openness.Executors
         {
             if (replaced == null) return;
 
-            string reason = "The build did not finish";
+            string removalFailure = null;
             if (Equals(result.Data["saved"], true))
             {
                 try
@@ -220,7 +222,7 @@ namespace TiaGen.Openness.Executors
                 }
                 catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
                 {
-                    reason = $"It could not be removed ({ex.Message})";
+                    removalFailure = ex.Message;
                 }
             }
 
@@ -229,7 +231,9 @@ namespace TiaGen.Openness.Executors
             {
                 Code = "PREVIOUS_PROJECT_KEPT",
                 Severity = DiagnosticSeverity.Warning,
-                Message = $"The previous project is kept in '{replaced.MovedTo}'. {reason}.",
+                Message = removalFailure == null
+                    ? TextFormat.Format(OpennessText.Build_PreviousKeptUnfinished, replaced.MovedTo)
+                    : TextFormat.Format(OpennessText.Build_PreviousNotRemoved, replaced.MovedTo, removalFailure),
                 Path = replaced.MovedTo
             });
         }

@@ -5,9 +5,11 @@ using Siemens.Engineering;
 using Siemens.Engineering.HW;
 using Siemens.Engineering.HW.Features;
 using Siemens.Engineering.Library.MasterCopies;
+using TiaGen.Core.Localization;
 using TiaGen.Core.Manifest;
 using TiaGen.Core.Planning;
 using TiaGen.Core.Reporting;
+using TiaGen.Core.Resources;
 using TiaGen.Openness.Libraries;
 
 namespace TiaGen.Openness.Executors
@@ -51,7 +53,7 @@ namespace TiaGen.Openness.Executors
             bool isUnified = IsUnifiedHmi(hmiSoftware);
             ApplyLibraryImports(hmiSoftware, hmiPlan.ResolvedLibraryImports, isUnified, libraries, warnings);
 
-            // The planner already ordered the files: Cycle, Connection, TextList, Graphic, TagTable, Tag, Template, Popup, Screen, Script.
+            // [INTENT AND RATIONALE] The planner already ordered the files: Cycle, Connection, TextList, Graphic, TagTable, Tag, Template, Popup, Screen, Script.
             foreach (ResolvedHmiXmlImport import in hmiPlan.ResolvedXmlImports ?? new List<ResolvedHmiXmlImport>())
                 HmiReflection.ImportXml(HmiCollections.Require(hmiSoftware, import.Kind, import.TargetFolder, isUnified), import.AbsolutePath);
 
@@ -66,7 +68,7 @@ namespace TiaGen.Openness.Executors
         {
             if (imports == null || imports.Count == 0) return;
             if (libraries == null)
-                throw new InvalidOperationException("GlobalLibraryRegistry is required when hmis[].libraryImports is configured.");
+                throw new InvalidOperationException(OpennessText.Hmi_RegistryRequired);
 
             foreach (HmiLibraryImportSpec spec in imports)
             {
@@ -87,7 +89,7 @@ namespace TiaGen.Openness.Executors
                 if (created != null && !string.IsNullOrWhiteSpace(spec.TargetName) &&
                     !string.Equals(HmiReflection.GetProperty(created, "Name") as string, spec.TargetName, StringComparison.Ordinal))
                 {
-                    HmiReflection.SetOrWarn(created, "Name", spec.TargetName, $"HMI {kind} from '{spec.Path}'", warnings);
+                    HmiReflection.SetOrWarn(created, "Name", spec.TargetName, TextFormat.Format(OpennessText.Hmi_LibraryItemOwner, kind, spec.Path), warnings);
                 }
             }
         }
@@ -95,7 +97,7 @@ namespace TiaGen.Openness.Executors
         private static object CreateFromMasterCopy(object collection, MasterCopy copy)
         {
             MethodInfo createFrom = collection.GetType().GetMethod("CreateFrom", new[] { typeof(MasterCopy) })
-                ?? throw new NotSupportedException($"Collection '{collection.GetType().Name}' does not support CreateFrom(MasterCopy).");
+                ?? throw new NotSupportedException(TextFormat.Format(OpennessText.Hmi_NoCreateFromMasterCopy, collection.GetType().Name));
             return HmiReflection.Invoke(createFrom, collection, copy);
         }
 
@@ -106,10 +108,10 @@ namespace TiaGen.Openness.Executors
             if (existing == null) return true;
             if (string.Equals(ifExists, "Skip", StringComparison.OrdinalIgnoreCase)) return false;
             if (string.Equals(ifExists, "Fail", StringComparison.OrdinalIgnoreCase))
-                throw new InvalidOperationException($"HMI item '{name}' already exists (ifExists='Fail').");
+                throw new InvalidOperationException(TextFormat.Format(OpennessText.Hmi_ItemExists, name));
 
             MethodInfo delete = existing.GetType().GetMethod("Delete", Type.EmptyTypes)
-                ?? throw new NotSupportedException($"HMI item '{name}' cannot be replaced: '{existing.GetType().Name}' has no Delete().");
+                ?? throw new NotSupportedException(TextFormat.Format(OpennessText.Hmi_ItemCannotBeReplaced, name, existing.GetType().Name));
             HmiReflection.Invoke(delete, existing);
             return true;
         }

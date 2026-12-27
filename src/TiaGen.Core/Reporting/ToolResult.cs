@@ -1,10 +1,24 @@
 using System.Collections.Generic;
 using TiaGen.Core.Json;
+using TiaGen.Core.Localization;
+using TiaGen.Core.Runtime;
 
 namespace TiaGen.Core.Reporting
 {
+    /// <summary>Result of one command: the JSON contract for scripts and MCP clients.</summary>
+    /// <remarks>
+    /// [ARCHITECTURE AND ADR] New properties may be added at any time. Renaming or removing one breaks callers and
+    /// needs a new <see cref="SchemaVersion"/>. Only messages, details and action lines follow the language.
+    /// </remarks>
     public sealed class ToolResult
     {
+        public int SchemaVersion => 1;
+        public string Tool => "tiagen";
+        public string Version => ToolVersion.Current;
+
+        /// <summary>Language of the messages in this result: en, de or pl.</summary>
+        public string Language { get; } = UiLanguage.ActiveCode;
+
         public bool Ok { get; set; }
         public string Command { get; set; }
         public int ExitCode { get; set; }
@@ -15,6 +29,7 @@ namespace TiaGen.Core.Reporting
         public CompilerSummary Compiler { get; set; }
 
         /// <summary>JSON envelope for the console and MCP answers; passwords from the manifest are masked.</summary>
-        public string ToJson(bool indented = true) => ReportJson.Serialize(this, indented);
+        public string ToJson(bool indented = true, bool asciiOnly = false) =>
+            ReportJson.Serialize(this, indented, asciiOnly: asciiOnly);
     }
 }

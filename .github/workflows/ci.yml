@@ -5,14 +5,21 @@ on:
     branches: [ main, test ]
   pull_request:
     branches: [ main, test ]
+  workflow_dispatch:
 
 permissions:
   contents: read
 
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   core-tests:
+    # The protection of main requires these job names.
     name: Core Unit Tests (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
     strategy:
       fail-fast: false
       matrix:

@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Generic;
+using TiaGen.Core.Localization;
 using TiaGen.Core.Manifest;
+using TiaGen.Core.Resources;
 using static TiaGen.Core.Planning.PlanningHelpers;
 
 namespace TiaGen.Core.Planning
@@ -25,30 +27,30 @@ namespace TiaGen.Core.Planning
 
                 if (string.IsNullOrWhiteSpace(io.Name))
                 {
-                    AddError(outcome, "PLAN_HW_IOSYS_NAME", "PROFINET IoSystem name is required.", jPath + ".name");
+                    AddError(outcome, "PLAN_HW_IOSYS_NAME", CoreText.IoSystem_NameRequired, jPath + ".name");
                 }
                 else if (!seenIoSys.Add(io.Name))
                 {
-                    AddError(outcome, "PLAN_HW_IOSYS_DUP", $"Duplicate PROFINET IoSystem name: '{io.Name}'.", jPath + ".name");
+                    AddError(outcome, "PLAN_HW_IOSYS_DUP", TextFormat.Format(CoreText.IoSystem_DuplicateName, io.Name), jPath + ".name");
                 }
 
                 if (!string.IsNullOrWhiteSpace(io.Subnet) && !subnetNames.Contains(io.Subnet) && !hasAmlImport)
                 {
                     AddError(outcome, "PLAN_HW_IOSYS_SUBNET",
-                        $"IoSystem '{io.Name}' references undefined subnet '{io.Subnet}'.",
+                        TextFormat.Format(CoreText.IoSystem_UndefinedSubnet, io.Name, io.Subnet),
                         jPath + ".subnet");
                 }
 
                 if (string.IsNullOrWhiteSpace(io.ControllerDevice))
                 {
                     AddError(outcome, "PLAN_HW_IOSYS_CTRL",
-                        $"IoSystem '{io.Name}' requires controllerDevice.",
+                        TextFormat.Format(CoreText.IoSystem_ControllerRequired, io.Name),
                         jPath + ".controllerDevice");
                 }
                 else if (!hasAmlImport && deviceNames.Count > 0 && !deviceNames.Contains(io.ControllerDevice))
                 {
                     AddError(outcome, "PLAN_HW_IOSYS_CTRL_REF",
-                        $"IoSystem '{io.Name}' controllerDevice '{io.ControllerDevice}' not found in hardware.devices.",
+                        TextFormat.Format(CoreText.IoSystem_ControllerNotFound, io.Name, io.ControllerDevice),
                         jPath + ".controllerDevice");
                 }
 
@@ -69,7 +71,7 @@ namespace TiaGen.Core.Planning
                 if (string.IsNullOrWhiteSpace(link.Device))
                 {
                     AddError(outcome, "PLAN_HW_IOSYS_DEV",
-                        $"IoSystem '{io.Name}' contains an ioDevice entry with empty device name.",
+                        TextFormat.Format(CoreText.IoSystem_EmptyDeviceName, io.Name),
                         jPath + ".ioDevices");
                     continue;
                 }
@@ -77,28 +79,28 @@ namespace TiaGen.Core.Planning
                 if (string.Equals(link.Device, io.ControllerDevice, StringComparison.OrdinalIgnoreCase))
                 {
                     AddError(outcome, "PLAN_HW_IOSYS_SELF",
-                        $"IoSystem '{io.Name}' cannot attach controller '{link.Device}' as its own IO-Device.",
+                        TextFormat.Format(CoreText.IoSystem_ControllerAsDevice, io.Name, link.Device),
                         jPath + ".ioDevices");
                 }
 
                 if (!seenIoDevices.Add(link.Device))
                 {
                     AddError(outcome, "PLAN_HW_IOSYS_DEV_DUP",
-                        $"Duplicate IO-Device '{link.Device}' in IoSystem '{io.Name}'.",
+                        TextFormat.Format(CoreText.IoSystem_DuplicateDevice, link.Device, io.Name),
                         jPath + ".ioDevices");
                 }
 
                 if (!hasAmlImport && deviceNames.Count > 0 && !deviceNames.Contains(link.Device))
                 {
                     AddError(outcome, "PLAN_HW_IOSYS_DEV_REF",
-                        $"IoSystem '{io.Name}' references unknown IO-Device '{link.Device}'.",
+                        TextFormat.Format(CoreText.IoSystem_UnknownDevice, io.Name, link.Device),
                         jPath + ".ioDevices");
                 }
 
                 if (link.DeviceNumber.HasValue && (link.DeviceNumber.Value < 1 || link.DeviceNumber.Value > 65535))
                 {
                     AddError(outcome, "PLAN_HW_IOSYS_DEVNUM",
-                        $"Invalid PROFINET deviceNumber {link.DeviceNumber.Value} for '{link.Device}' (expected 1..65535).",
+                        TextFormat.Format(CoreText.IoSystem_DeviceNumber, link.DeviceNumber.Value, link.Device),
                         jPath + ".ioDevices");
                 }
             }

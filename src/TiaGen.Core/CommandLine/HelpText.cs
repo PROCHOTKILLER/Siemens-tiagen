@@ -1,5 +1,7 @@
 using System.Collections.Generic;
 using System.Text;
+using TiaGen.Core.Localization;
+using TiaGen.Core.Resources;
 
 namespace TiaGen.Core.CommandLine
 {
@@ -11,13 +13,14 @@ namespace TiaGen.Core.CommandLine
         public static string Render(string version)
         {
             var text = new StringBuilder();
-            text.AppendLine($"tiagen v{version} - TIA Portal V17-V20 Project Generator, Incremental Patcher, AI Exporter & MCP Server");
-            text.AppendLine("Commands:");
+            text.AppendLine(TextFormat.Format(CoreText.Help_Title, version));
+            text.AppendLine(CoreText.Help_Commands);
             text.AppendLine("  tiagen --version | -v");
             foreach (CommandSpec command in CommandCatalog.Commands)
                 AppendWrapped(text, command.Usage);
-            text.AppendLine("Every command also accepts --tia 17..20 and --tia-api-dir <dir>.");
-            text.AppendLine("Exit codes: 0=OK, 1=Error/Guard/Timeout, 2=TIA Compiler Error, 3=Diff Found (--exit-code)");
+            text.AppendLine(CoreText.Help_CommonOptions);
+            text.AppendLine(CoreText.Help_Language);
+            text.AppendLine(CoreText.Help_ExitCodes);
             return text.ToString();
         }
 
@@ -36,7 +39,7 @@ namespace TiaGen.Core.CommandLine
             text.AppendLine(line.ToString().TrimEnd());
         }
 
-        // "[--backup <path.zap> | --no-backup]" stays on one line.
+        // [ERROR HANDLING AND EDGE CASES] "[--backup <path.zap> | --no-backup]" stays on one line.
         private static IEnumerable<string> SplitOutsideBrackets(string usage)
         {
             int depth = 0;

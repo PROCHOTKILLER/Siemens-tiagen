@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Xml.Linq;
 using TiaGen.Core.Manifest;
+using TiaGen.Core.Resources;
 using static TiaGen.Core.Hmi.HmiDocument;
 using static TiaGen.Core.Hmi.HmiTextElements;
 
@@ -18,7 +19,7 @@ namespace TiaGen.Core.Hmi
         {
             if (list == null) throw new ArgumentNullException(nameof(list));
             if (string.IsNullOrWhiteSpace(list.Name))
-                throw new ArgumentException("HMI text list name is required.", nameof(list));
+                throw new ArgumentException(CoreText.Hmi_TextListNameRequired, nameof(list));
 
             var langs = NormalizeLanguages(languages);
             int nextId = 0;

@@ -1,4 +1,4 @@
-// IMPORTANT:
+// [WARNINGS AND CONSEQUENCES]
 // 1. Never add `using Siemens.*` in Program.cs!
 // 2. Main() must NOT reference any types from TiaGen.Core, TiaGen.Openness, or Newtonsoft.Json directly,
 //    so the embedded-assembly resolver is registered BEFORE the JIT loads those dependencies.
@@ -78,18 +78,20 @@ namespace TiaGen.Cli
                 string shortName;
                 try
                 {
-                    shortName = new AssemblyName(eventArgs.Name).Name;
+                    var requested = new AssemblyName(eventArgs.Name);
+                    shortName = requested.Name;
+
+                    // A satellite assembly has the same name in every language; its culture tells them apart.
+                    if (shortName != null && shortName.EndsWith(".resources", StringComparison.OrdinalIgnoreCase))
+                        shortName = requested.CultureInfo?.Name + "." + shortName;
                 }
-                catch
+                catch (Exception ex) when (ex is IOException || ex is ArgumentException)
                 {
+                    // [ERROR HANDLING AND EDGE CASES] Not an assembly name: another resolver may still know it.
                     return null;
                 }
 
-                if (string.IsNullOrEmpty(shortName) ||
-                    shortName.EndsWith(".resources", StringComparison.OrdinalIgnoreCase))
-                    return null;
-
-                if (!EmbeddedResourceMap.TryGetValue(shortName, out string resourceName))
+                if (string.IsNullOrEmpty(shortName) || !EmbeddedResourceMap.TryGetValue(shortName, out string resourceName))
                     return null;
 
                 lock (ResolverLock)

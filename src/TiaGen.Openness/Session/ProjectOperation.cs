@@ -1,7 +1,9 @@
 using System;
 using System.IO;
 using System.Reflection;
+using TiaGen.Core.Localization;
 using TiaGen.Core.Reporting;
+using TiaGen.Core.Resources;
 
 namespace TiaGen.Openness.Session
 {
@@ -20,7 +22,7 @@ namespace TiaGen.Openness.Session
             bool withUi = false)
         {
             string file = Path.GetFullPath(projectPath);
-            return RunInSession(command, file, "TIA project file", attach, (session, result) =>
+            return RunInSession(command, file, OpennessText.Session_ProjectFileNotFound, attach, (session, result) =>
             {
                 ProjectHandle handle = ProjectHandle.Open(session, file);
                 try
@@ -39,7 +41,7 @@ namespace TiaGen.Openness.Session
         public static ToolResult RunInSession(
             string command,
             string requiredFile,
-            string fileDescription,
+            string notFoundFormat,
             bool attach,
             Action<TiaSession, ToolResult> body,
             bool withUi = false,
@@ -53,7 +55,7 @@ namespace TiaGen.Openness.Session
                 {
                     Code = "FILE_NOT_FOUND",
                     Severity = DiagnosticSeverity.Error,
-                    Message = $"{fileDescription} not found: '{requiredFile}'. (If the path contains spaces, wrap it in quotes.)",
+                    Message = TextFormat.Format(notFoundFormat, requiredFile),
                     Path = requiredFile
                 });
                 return result;
@@ -70,7 +72,7 @@ namespace TiaGen.Openness.Session
                     }
                     catch (Exception ex)
                     {
-                        // Mapped while the session is alive: the exception details belong to TIA Portal objects.
+                        // [WARNINGS AND CONSEQUENCES] Mapped while the session is alive: the exception details belong to TIA Portal objects.
                         Fail(result, OpennessExceptionMapper.Map(Unwrap(ex), context));
                     }
                     if (session.Notifications.Count > 0)

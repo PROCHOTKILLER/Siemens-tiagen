@@ -4,6 +4,8 @@ using System.IO;
 using System.Linq;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
+using TiaGen.Core.Localization;
+using TiaGen.Core.Resources;
 using static TiaGen.Core.Diff.DiffRecorder;
 
 namespace TiaGen.Core.Diff
@@ -17,9 +19,9 @@ namespace TiaGen.Core.Diff
         public static ExportDiffReport CompareDirectories(string baseDir, string targetDir)
         {
             if (string.IsNullOrWhiteSpace(baseDir) || !Directory.Exists(baseDir))
-                throw new DirectoryNotFoundException($"Base export directory not found: '{baseDir}'.");
+                throw new DirectoryNotFoundException(TextFormat.Format(CoreText.Diff_BaseDirectoryNotFound, baseDir));
             if (string.IsNullOrWhiteSpace(targetDir) || !Directory.Exists(targetDir))
-                throw new DirectoryNotFoundException($"Target export directory not found: '{targetDir}'.");
+                throw new DirectoryNotFoundException(TextFormat.Format(CoreText.Diff_TargetDirectoryNotFound, targetDir));
 
             string absBase = Path.GetFullPath(baseDir);
             string absTarget = Path.GetFullPath(targetDir);
@@ -40,7 +42,7 @@ namespace TiaGen.Core.Diff
 
             foreach (string rel in allRelPaths)
             {
-                // Skip top-level index.json (metadata envelope; individual artifacts are compared directly)
+                // [INTENT AND RATIONALE] Skip top-level index.json (metadata envelope; individual artifacts are compared directly)
                 if (string.Equals(rel, "index.json", StringComparison.OrdinalIgnoreCase))
                     continue;
 

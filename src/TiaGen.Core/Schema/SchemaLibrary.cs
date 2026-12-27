@@ -2,6 +2,8 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Text;
+using TiaGen.Core.Localization;
+using TiaGen.Core.Resources;
 
 namespace TiaGen.Core.Schema
 {
@@ -38,7 +40,7 @@ namespace TiaGen.Core.Schema
                 case "patch":
                 case "apply-patch": return "apply-patch.schema.json";
                 default:
-                    throw new ArgumentException($"Unknown schema kind '{kind}'. Allowed: manifest, lad, patch.");
+                    throw new ArgumentException(TextFormat.Format(CoreText.Schema_UnknownKind, kind));
             }
         }
     }

@@ -1,7 +1,9 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using TiaGen.Core.Localization;
 using TiaGen.Core.Manifest;
+using TiaGen.Core.Resources;
 using static TiaGen.Core.Planning.PlanningHelpers;
 
 namespace TiaGen.Core.Planning
@@ -30,7 +32,7 @@ namespace TiaGen.Core.Planning
             if (!isAmlStrategy && !isOpennessStrategy)
             {
                 AddError(outcome, "PLAN_HW_STRATEGY",
-                    $"Unsupported hardware strategy '{hwStrategy}'. Allowed: OpennessApi, Aml.",
+                    TextFormat.Format(CoreText.Plan_UnsupportedHardwareStrategy, hwStrategy),
                     "$.hardware.strategy");
             }
 
@@ -39,7 +41,7 @@ namespace TiaGen.Core.Planning
             if (isAmlStrategy && !hasAmlImport)
             {
                 AddError(outcome, "PLAN_HW_AML_REQUIRED",
-                    "hardware.amlImportFile is required when hardware.strategy is 'Aml'.",
+                    CoreText.Plan_AmlFileRequired,
                     "$.hardware.amlImportFile");
             }
             if (hasAmlImport)
@@ -48,13 +50,13 @@ namespace TiaGen.Core.Planning
                 if (!string.Equals(Path.GetExtension(amlImportAbs), ".aml", StringComparison.OrdinalIgnoreCase))
                 {
                     AddError(outcome, "PLAN_HW_AML_EXT",
-                        $"Unsupported CAx/AML file extension '{Path.GetExtension(amlImportAbs)}'. Expected '.aml'.",
+                        TextFormat.Format(CoreText.Plan_AmlExtension, Path.GetExtension(amlImportAbs)),
                         "$.hardware.amlImportFile");
                 }
                 else if (!File.Exists(amlImportAbs))
                 {
                     AddError(outcome, "PLAN_HW_AML_MISSING",
-                        $"CAx/AML file not found: {amlImportAbs}",
+                        TextFormat.Format(CoreText.Plan_AmlNotFound, amlImportAbs),
                         "$.hardware.amlImportFile");
                 }
 
@@ -64,7 +66,7 @@ namespace TiaGen.Core.Planning
                 if (!AllowedAmlImportOptions.Contains(amlOpt))
                 {
                     AddError(outcome, "PLAN_HW_AML_OPTION",
-                        $"Invalid amlImportOptions '{amlOpt}'. Allowed: OverwriteTiaDevice, RetainTiaDevice, MoveToParkingLot.",
+                        TextFormat.Format(CoreText.Plan_AmlImportOptions, amlOpt),
                         "$.hardware.amlImportOptions");
                 }
             }

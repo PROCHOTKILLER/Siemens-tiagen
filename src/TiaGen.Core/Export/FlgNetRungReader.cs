@@ -143,7 +143,7 @@ namespace TiaGen.Core.Export
             return WithCondition(cond, act);
         }
 
-        // Lists every wired pin, because a counter has several conditions (CU, CD, R, LD) instead of one.
+        // [INTENT AND RATIONALE] Lists every wired pin, because a counter has several conditions (CU, CD, R, LD) instead of one.
         private string FormatCounterRung(string uid, XElement el, string name, HashSet<string> negated)
         {
             var args = new List<string> { FlgNetFlowEvaluator.FormatInstance(el) };

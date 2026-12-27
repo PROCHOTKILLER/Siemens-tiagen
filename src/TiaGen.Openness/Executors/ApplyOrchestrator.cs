@@ -9,9 +9,11 @@ using Siemens.Engineering.SW;
 using Siemens.Engineering.SW.Blocks;
 using TiaGen.Core.Apply;
 using TiaGen.Core.Lad;
+using TiaGen.Core.Localization;
 using TiaGen.Core.Manifest;
 using TiaGen.Core.Planning;
 using TiaGen.Core.Reporting;
+using TiaGen.Core.Resources;
 using TiaGen.Core.Runtime;
 using TiaGen.Openness.Session;
 
@@ -24,7 +26,7 @@ namespace TiaGen.Openness.Executors
     /// </summary>
     public sealed class ApplyOrchestrator
     {
-        private const string NothingChanged = "The project was not changed.";
+        private static string NothingChanged => OpennessText.Apply_ProjectNotChanged;
 
         private static readonly TimeSpan TimeoutGrace = TimeSpan.FromSeconds(60);
 
@@ -64,27 +66,27 @@ namespace TiaGen.Openness.Executors
 
             handle.EnsureNoUnsavedChanges();
 
-            // Targets and guards come first: a refused change must not cost the time of a backup.
+            // [INTENT AND RATIONALE] Targets and guards come first: a refused change must not cost the time of a backup.
             Targets targets = ResolveTargets(project, plan);
             if (targets.Plc != null)
                 BlockProtectionGuard.Check(targets.Plc, plan, request.AllowProtected, request.AllowSafety);
 
-            TimeLimitedOperation.ThrowIfExpired(token, "backup", NothingChanged);
+            TimeLimitedOperation.ThrowIfExpired(token, OpennessText.Apply_PhaseBackup, NothingChanged);
             if (request.BackupEnabled)
             {
                 string backup = ProjectBackup.Create(project, request.BackupPath, result);
-                actions.Add($"Created backup archive: {Path.GetFileName(backup)}");
+                actions.Add(TextFormat.Format(OpennessText.Apply_BackupCreated, Path.GetFileName(backup)));
             }
 
-            TimeLimitedOperation.ThrowIfExpired(token, "changes", NothingChanged);
+            TimeLimitedOperation.ThrowIfExpired(token, OpennessText.Apply_PhaseChanges, NothingChanged);
             ApplyInTransaction(session, project, plan, targets, SyntheticPlanFor(project, request), token, result.Diagnostics, actions);
 
-            // From here on the changes are in the open project; the file on disk changes only with Save.
+            // [WARNINGS AND CONSEQUENCES] From here on the changes are in the open project; the file on disk changes only with Save.
             string unsavedState = handle.OpenedHere
-                ? "The project file was not changed."
-                : "The changes are in the open project in TIA Portal but not saved: check them there and save or undo them.";
+                ? OpennessText.Apply_ProjectFileNotChanged
+                : OpennessText.Apply_ChangesNotSaved;
 
-            TimeLimitedOperation.ThrowIfExpired(token, "cyclic OB timing", unsavedState);
+            TimeLimitedOperation.ThrowIfExpired(token, OpennessText.Apply_PhaseCyclicTiming, unsavedState);
             ApplyCyclicTimings(project, plan, targets, result);
 
             var compiled = targets.DeviceNames();
@@ -93,7 +95,7 @@ namespace TiaGen.Openness.Executors
             {
                 foreach (string deviceName in compiled)
                 {
-                    TimeLimitedOperation.ThrowIfExpired(token, $"compilation of '{deviceName}'", unsavedState);
+                    TimeLimitedOperation.ThrowIfExpired(token, TextFormat.Format(OpennessText.Apply_PhaseCompilation, deviceName), unsavedState);
                     Device device = DeviceFinder.Find(project, deviceName);
                     if (device != null)
                         result.Compiler = CompilerSummaryMerger.Merge(result.Compiler, ProjectCompiler.Compile(device), deviceName);
@@ -104,7 +106,7 @@ namespace TiaGen.Openness.Executors
             result.Ok = compileOk;
             result.ExitCode = compileOk ? 0 : 2;
 
-            TimeLimitedOperation.ThrowIfExpired(token, "saving", unsavedState);
+            TimeLimitedOperation.ThrowIfExpired(token, OpennessText.Apply_PhaseSaving, unsavedState);
             Save(project, request, compileOk, unsavedState, actions, result);
         }
 
@@ -115,13 +117,12 @@ namespace TiaGen.Openness.Executors
             {
                 project.Save();
                 result.Data["saved"] = true;
-                actions.Add("Saved project");
+                actions.Add(OpennessText.Apply_ProjectSaved);
                 return;
             }
 
-            actions.Add(request.Save
-                ? $"Skipped save due to compiler errors (pass --save-on-error to override). {unsavedState}"
-                : $"Skipped save (--no-save). {unsavedState}");
+            actions.Add(TextFormat.Format(
+                request.Save ? OpennessText.Apply_SaveSkippedErrors : OpennessText.Apply_SaveSkippedNoSave, unsavedState));
         }
 
         private Targets ResolveTargets(Project project, ResolvedApplyPlan plan)
@@ -132,7 +133,7 @@ namespace TiaGen.Openness.Executors
                 targets.PlcDevice = DeviceFinder.ResolveTarget(project, plan.PlcPlan?.TargetDevice ?? plan.TargetDevice, "PLC",
                     d => _plcExecutor.FindPlcSoftware(d) != null);
                 targets.Plc = _plcExecutor.FindPlcSoftware(targets.PlcDevice)
-                    ?? throw new ToolException("TARGET_DEVICE_NO_SOFTWARE", $"Device '{targets.PlcDevice.Name}' has no PlcSoftware container.");
+                    ?? throw new ToolException("TARGET_DEVICE_NO_SOFTWARE", TextFormat.Format(OpennessText.Device_NoPlcSoftware, targets.PlcDevice.Name));
             }
 
             if (plan.HasHmiChanges)
@@ -140,7 +141,7 @@ namespace TiaGen.Openness.Executors
                 targets.HmiDevice = DeviceFinder.ResolveTarget(project, plan.HmiPlan?.TargetDevice ?? plan.TargetDevice, "HMI",
                     d => _hmiExecutor.FindHmiSoftware(d) != null);
                 targets.Hmi = _hmiExecutor.FindHmiSoftware(targets.HmiDevice)
-                    ?? throw new ToolException("TARGET_DEVICE_NO_SOFTWARE", $"Device '{targets.HmiDevice.Name}' has no HMI software container.");
+                    ?? throw new ToolException("TARGET_DEVICE_NO_SOFTWARE", TextFormat.Format(OpennessText.Device_NoHmiSoftware, targets.HmiDevice.Name));
             }
             return targets;
         }
@@ -163,16 +164,16 @@ namespace TiaGen.Openness.Executors
                 {
                     DeleteBlocks(targets, plan.DeleteBlocks, actions, warnings);
                     _plcExecutor.Apply(project, targets.Plc, plan.PlcPlan, syntheticPlan, libraries: null, warnings: warnings);
-                    actions.Add($"Applied PLC changes to '{targets.PlcDevice.Name}'");
+                    actions.Add(TextFormat.Format(OpennessText.Apply_PlcChanged, targets.PlcDevice.Name));
                 }
 
                 if (targets.Hmi != null)
                 {
                     _hmiExecutor.Apply(project, targets.Hmi, plan.HmiPlan, syntheticPlan, libraries: null, warnings: warnings);
-                    actions.Add($"Applied HMI changes to '{targets.HmiDevice.Name}'");
+                    actions.Add(TextFormat.Format(OpennessText.Apply_HmiChanged, targets.HmiDevice.Name));
                 }
 
-                TimeLimitedOperation.ThrowIfExpired(token, "commit of the changes", "The changes were rolled back.");
+                TimeLimitedOperation.ThrowIfExpired(token, OpennessText.Apply_PhaseCommit, OpennessText.Apply_ChangesRolledBack);
                 tx.CommitOnDispose();
             }
         }
@@ -185,7 +186,7 @@ namespace TiaGen.Openness.Executors
                 if (existing != null)
                 {
                     existing.Delete();
-                    actions.Add($"Deleted block '{name}' on '{targets.PlcDevice.Name}'");
+                    actions.Add(TextFormat.Format(OpennessText.Apply_BlockDeleted, name, targets.PlcDevice.Name));
                     continue;
                 }
 
@@ -193,12 +194,12 @@ namespace TiaGen.Openness.Executors
                 {
                     Code = "APPLY_DELETE_NOT_FOUND",
                     Severity = DiagnosticSeverity.Warning,
-                    Message = $"Block '{name}' to delete was not found on '{targets.PlcDevice.Name}'."
+                    Message = TextFormat.Format(OpennessText.Apply_BlockToDeleteNotFound, name, targets.PlcDevice.Name)
                 });
             }
         }
 
-        // The import cannot carry the timing of cyclic OBs, and setting it must stay outside the transaction.
+        // [WARNINGS AND CONSEQUENCES] The import cannot carry the timing of cyclic OBs, and setting it must stay outside the transaction.
         private void ApplyCyclicTimings(Project project, ResolvedApplyPlan plan, Targets targets, ToolResult result)
         {
             if (targets.PlcDevice == null) return;

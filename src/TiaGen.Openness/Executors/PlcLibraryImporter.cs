@@ -6,7 +6,9 @@ using Siemens.Engineering.SW;
 using Siemens.Engineering.SW.Blocks;
 using Siemens.Engineering.SW.Tags;
 using Siemens.Engineering.SW.Types;
+using TiaGen.Core.Localization;
 using TiaGen.Core.Manifest;
+using TiaGen.Core.Resources;
 using TiaGen.Openness.Libraries;
 
 namespace TiaGen.Openness.Executors
@@ -18,7 +20,7 @@ namespace TiaGen.Openness.Executors
         {
             if (imports == null || imports.Count == 0) return;
             if (libraries == null)
-                throw new InvalidOperationException("GlobalLibraryRegistry is required when plc.libraryImports is configured.");
+                throw new InvalidOperationException(OpennessText.Library_RegistryRequired);
 
             foreach (LibraryImportSpec spec in imports)
                 Import(plc, spec, libraries);
@@ -65,7 +67,7 @@ namespace TiaGen.Openness.Executors
             {
                 if (string.Equals(spec.IfExists, "Skip", StringComparison.OrdinalIgnoreCase)) return;
                 if (string.Equals(spec.IfExists, "Fail", StringComparison.OrdinalIgnoreCase))
-                    throw new InvalidOperationException($"Target item '{name}' already exists (ifExists='Fail').");
+                    throw new InvalidOperationException(TextFormat.Format(OpennessText.Block_TargetItemExists, name));
                 delete(existing);
             }
 

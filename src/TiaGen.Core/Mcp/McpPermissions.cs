@@ -1,5 +1,7 @@
 using System.Collections.Generic;
 using Newtonsoft.Json.Linq;
+using TiaGen.Core.Localization;
+using TiaGen.Core.Resources;
 
 namespace TiaGen.Core.Mcp
 {
@@ -7,7 +9,7 @@ namespace TiaGen.Core.Mcp
     /// What the person who starts the server allows its client to do.
     /// </summary>
     /// <remarks>
-    /// The client is usually a language model. It may ask for these switches, but only a command-line
+    /// [INTENT AND RATIONALE] The client is usually a language model. It may ask for these switches, but only a command-line
     /// option of <c>tiagen mcp</c> can grant them.
     /// </remarks>
     public sealed class McpPermissions
@@ -37,6 +39,6 @@ namespace TiaGen.Core.Mcp
             arguments[name]?.Type == JTokenType.Boolean && (bool)arguments[name];
 
         private static string Refusal(string argument, string option) =>
-            $"'{argument}' is not permitted: the server was started without '{option}'. Only its operator can change that.";
+            TextFormat.Format(CoreText.Mcp_NotPermitted, argument, option);
     }
 }

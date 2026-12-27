@@ -2,7 +2,9 @@ using System;
 using System.IO;
 using System.Linq;
 using System.Text.RegularExpressions;
+using TiaGen.Core.Localization;
 using TiaGen.Core.Reporting;
+using TiaGen.Core.Resources;
 
 namespace TiaGen.Core.IO
 {
@@ -40,8 +42,7 @@ namespace TiaGen.Core.IO
             if (!LooksLikeTiaProject(folder))
             {
                 throw new ToolException("PROJECT_FOLDER_NOT_TIA",
-                    $"Folder '{folder}' exists, is not empty and is not a TIA Portal project, so it will not be overwritten. " +
-                    "Choose another project name or target directory, or move the folder.", folder);
+                    TextFormat.Format(CoreText.IO_FolderNotTiaProject, folder), folder);
             }
 
             string movedTo = $"{folder}.previous-{now:yyyyMMdd-HHmmss}";
@@ -52,7 +53,7 @@ namespace TiaGen.Core.IO
             catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
             {
                 throw new ToolException("PROJECT_FOLDER_IN_USE",
-                    $"The existing project '{folder}' could not be moved aside. Close it in TIA Portal and try again. ({ex.Message})", folder, ex);
+                    TextFormat.Format(CoreText.IO_ProjectMoveFailed, folder, ex.Message), folder, ex);
             }
             return new ExistingProjectFolder(folder, movedTo);
         }

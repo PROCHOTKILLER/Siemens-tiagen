@@ -9,7 +9,10 @@ namespace TiaGen.Core.Runtime
         /// <summary>False also for a missing number: only versions older than 4.5 do not write it.</summary>
         public static bool IsSupported(int? release) => release >= Minimum;
 
-        /// <summary>Returns the version name, e.g. "4.7.2". Windows versions use different numbers, so ranges are compared.</summary>
+        /// <summary>
+        /// Returns the version name, e.g. "4.7.2". Windows versions use different numbers, so ranges are compared.
+        /// The result is a JSON value of <c>doctor</c>, so it is never translated.
+        /// </summary>
         public static string Describe(int? release)
         {
             if (release >= 533320) return "4.8.1";

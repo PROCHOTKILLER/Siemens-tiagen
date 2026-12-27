@@ -2,12 +2,27 @@
 
 All notable changes to **TiaGen** are documented in this file.
 
+## [1.2.0] - Unreleased
+Command names, options, diagnostic codes, exit codes and existing JSON fields are unchanged. Not tested on a live TIA Portal yet.
+
+### Added
+- **Messages in English, German and Polish.** The language comes from `--lang en|de|pl`, then `TIAGEN_LANG`, then the Windows display language, then English. An unsupported `--lang` value is a usage error (exit code 1). Generated files, Markdown reports, schemas and MCP tool descriptions stay English. The translations are embedded, so `tiagen.exe` is still a single file.
+- **JSON result:** `SchemaVersion`, `Tool`, `Version` and `Language`; `capabilities` lists the supported languages.
+- **`scripts/e2e-smoke.ps1`** checks the languages in its last step and runs `tiagen` in English, so logs from different stations can be compared.
+- `CODEOWNERS`, a bug report form and a pull request template.
+
+### Changed
+- **On a German or Polish Windows** the messages are no longer English by default. Scripts should check `Code`, or set `TIAGEN_LANG=en`.
+- **`--json` with redirected output** writes characters outside ASCII as `\uXXXX`. They used to be damaged when the reading program assumed another code page.
+- **README and the guide for live tests** are in English; the guide is now `docs/live-tests-on-tia.md`. The example `demo-zbiornik` is now `demo-tank`.
+- **CI** can be started by hand, stops an outdated run and has a time limit.
+
 ## [1.1.0] - 2026-12-26
 The 1.0.0 features pass the live test on TIA Portal V17. Of the new features, `max`, `limit`, array indexes, bit slices, the startup OB, signal boards and the cyclic OB with `PID_Compact` build and compile there without errors. The generated WinCC Comfort panel (tags, text list, template, popup, two screens with buttons, I/O fields, switch, events and appearance) imports there, an export of the result contains everything the manifest declares, and the panel compiles without errors once a start screen is chosen. The changes to input checks, project safety and code structure listed below pass the same test, including the backup before `apply`.
 
 Rebuilding a project from its export is confirmed on V17 for an S7-1200 with `PID_Compact`: the rebuilt project compiles without errors, its export is complete and matches the source apart from the intended changes, and device settings are written back both from `hardware.json` and from the manifest.
 
-**Not covered by the live test:** channel attributes (V17 lists 53 channels for the S7-1200 in the test, none with a writable attribute), Windows 7, drives (`devices[].drive`), importing project graphics, `--attach`, an expired `--timeout`, replacing an existing project with `CreateOrOverwrite`, the backup before `cax import` and `build`, declining questions from TIA Portal, `SetTag`, `InvertBit`, output-only symbolic I/O fields and a cycle time other than the default 100 ms (see `docs/testy-na-zywym-tia.md`).
+**Not covered by the live test:** channel attributes (V17 lists 53 channels for the S7-1200 in the test, none with a writable attribute), Windows 7, drives (`devices[].drive`), importing project graphics, `--attach`, an expired `--timeout`, replacing an existing project with `CreateOrOverwrite`, the backup before `cax import` and `build`, declining questions from TIA Portal, `SetTag`, `InvertBit`, output-only symbolic I/O fields and a cycle time other than the default 100 ms (see `docs/live-tests-on-tia.md`).
 
 ### Added
 - **Rebuilding a project from its export:**
@@ -29,7 +44,7 @@ Rebuilding a project from its export is confirmed on V17 for an S7-1200 with `PI
 - **Tests** that plan or compile the shipped examples, check them against the JSON schemas and compare the reported version with `Directory.Build.props`.
 - **Backup** before `cax import` and before `build` on an existing project (`--backup <path>` for `cax import`, `--no-backup` for both).
 - **`doctor` reports the Windows and .NET Framework versions** (`WindowsVersion`, `DotNetFrameworkVersion`). A version older than 4.8 gives a warning and "not ready"; Windows 7 gives a warning only.
-- **Windows 7 notes** in the README and steps for a live test in `docs/testy-na-zywym-tia.md`. `scripts/e2e-smoke.ps1` states that it needs PowerShell 5.1.
+- **Windows 7 notes** in the README and steps for a live test in `docs/live-tests-on-tia.md`. `scripts/e2e-smoke.ps1` states that it needs PowerShell 5.1.
 - `SECURITY.md`, `CONTRIBUTING.md`, `CODE_OF_CONDUCT.md`, `THIRD-PARTY-NOTICES.md` and `.editorconfig`.
 
 ### Changed
@@ -46,7 +61,7 @@ Rebuilding a project from its export is confirmed on V17 for an S7-1200 with `PI
 - **Code structure:** one type per file, smaller classes, shared command handling for the CLI and MCP. Analyzer and compiler warnings are errors in `TiaGen.Core`.
 - **`scripts/e2e-smoke.ps1` rewritten:** records every step instead of stopping at the first failure, no longer depends on drive `D:`, refuses an outdated `tiagen.exe`, builds the 1.1.0 example in three variants, builds one of them again from its own export and compares the two, fails a step whose export is incomplete, and packs masked logs and exports into one ZIP. `-Only Zone` repeats just the 1.1.0 example. Between steps it waits for the TIA Portal process to exit, and it repeats a build once after a TIA Portal crash, but not after a rejected import; the first failure stays in the results. The log of a failed build also lists leftover Siemens processes and related Windows application errors.
 - **Fatal TIA Portal errors** list the exception type and inner exceptions, and failed `build` and `apply` results include the TIA Portal notifications.
-- **README** rewritten; guide for live tests added in `docs/testy-na-zywym-tia.md`.
+- **README** rewritten; guide for live tests added in `docs/live-tests-on-tia.md`.
 
 ### Security
 - Passwords from a manifest are masked in plans, logs and MCP answers.

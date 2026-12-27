@@ -6,6 +6,7 @@ using Siemens.Engineering.Library;
 using Siemens.Engineering.Library.MasterCopies;
 using Siemens.Engineering.Library.Types;
 using TiaGen.Core.Reporting;
+using TiaGen.Core.Resources;
 using TiaGen.Openness.Session;
 
 namespace TiaGen.Openness.Inspection
@@ -15,7 +16,7 @@ namespace TiaGen.Openness.Inspection
         public ToolResult InspectLibrary(string libraryPath, bool attachRunning)
         {
             string file = Path.GetFullPath(libraryPath);
-            return ProjectOperation.RunInSession("inspect-library", file, "TIA global library file", attachRunning, (session, result) =>
+            return ProjectOperation.RunInSession("inspect-library", file, OpennessText.Session_LibraryFileNotFound, attachRunning, (session, result) =>
             {
                 UserGlobalLibrary library = session.Portal.GlobalLibraries.Open(new FileInfo(file), OpenMode.ReadOnly);
                 try

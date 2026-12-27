@@ -9,7 +9,7 @@ namespace TiaGen.Core.Mcp
     /// Reads and writes MCP messages as bytes: one JSON document per line, or framed with Content-Length.
     /// </summary>
     /// <remarks>
-    /// Content-Length counts UTF-8 bytes, so a text reader (which counts characters) loses its place
+    /// [INTENT AND RATIONALE] Content-Length counts UTF-8 bytes, so a text reader (which counts characters) loses its place
     /// after the first non-ASCII letter.
     /// </remarks>
     internal sealed class McpMessageStream

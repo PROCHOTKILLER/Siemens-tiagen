@@ -1,7 +1,9 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using TiaGen.Core.Localization;
 using TiaGen.Core.Manifest;
+using TiaGen.Core.Resources;
 using static TiaGen.Core.Planning.PlanningHelpers;
 
 namespace TiaGen.Core.Planning
@@ -29,13 +31,13 @@ namespace TiaGen.Core.Planning
                 if (string.IsNullOrWhiteSpace(to.Name) || !ValidTiaNameRegex.IsMatch(to.Name))
                 {
                     AddError(outcome, "PLAN_PLC_TO_NAME",
-                        $"Invalid Technology Object name: '{to.Name}'.",
+                        TextFormat.Format(CoreText.To_InvalidName, to.Name),
                         jPath + ".name");
                 }
                 else if (!seenNames.Add(to.Name))
                 {
                     AddError(outcome, "PLAN_PLC_TO_DUP",
-                        $"Duplicate Technology Object name: '{to.Name}'.",
+                        TextFormat.Format(CoreText.To_DuplicateName, to.Name),
                         jPath + ".name");
                 }
 
@@ -46,14 +48,14 @@ namespace TiaGen.Core.Planning
                     !string.Equals(ifExists, "Update", StringComparison.OrdinalIgnoreCase))
                 {
                     AddError(outcome, "PLAN_PLC_TO_IFEXISTS",
-                        $"Invalid ifExists policy '{ifExists}' for Technology Object '{to.Name}'. Allowed: Replace, Skip, Fail, Update.",
+                        TextFormat.Format(CoreText.To_InvalidIfExists, ifExists, to.Name),
                         jPath + ".ifExists");
                 }
 
                 if (to.AutoNumber == false && (!to.Number.HasValue || to.Number.Value <= 0))
                 {
                     AddError(outcome, "PLAN_PLC_TO_NUMBER",
-                        $"Technology Object '{to.Name}' requires a positive 'number' when autoNumber is false.",
+                        TextFormat.Format(CoreText.To_NumberRequired, to.Name),
                         jPath + ".number");
                 }
 
@@ -88,13 +90,13 @@ namespace TiaGen.Core.Planning
             if (sourceCount == 0 && !isUpdateOnly)
             {
                 AddError(outcome, "PLAN_PLC_TO_SOURCE",
-                    $"Technology Object '{to.Name}' must specify one of: 'type'+'version', 'importXml', or 'fromMasterCopy' (or use ifExists: 'Update' to modify parameters of an existing TO).",
+                    TextFormat.Format(CoreText.To_SourceRequired, to.Name),
                     jPath);
             }
             else if (sourceCount > 1)
             {
                 AddError(outcome, "PLAN_PLC_TO_SOURCE_AMBIGUOUS",
-                    $"Technology Object '{to.Name}' specifies multiple creation sources; choose only one of 'type', 'importXml', or 'fromMasterCopy'.",
+                    TextFormat.Format(CoreText.To_SourceAmbiguous, to.Name),
                     jPath);
             }
             else if (hasType)
@@ -102,7 +104,7 @@ namespace TiaGen.Core.Planning
                 if (string.IsNullOrWhiteSpace(to.Version) || !Version.TryParse(to.Version, out _))
                 {
                     AddError(outcome, "PLAN_PLC_TO_VERSION",
-                        $"Technology Object '{to.Name}' ('{to.Type}') requires a valid dotted 'version' (e.g. '2.4' or '6.0', got '{to.Version}').",
+                        TextFormat.Format(CoreText.To_VersionRequired, to.Name, to.Type, to.Version),
                         jPath + ".version");
                 }
             }
@@ -112,13 +114,13 @@ namespace TiaGen.Core.Planning
                 if (!string.Equals(Path.GetExtension(absXml), ".xml", StringComparison.OrdinalIgnoreCase))
                 {
                     AddError(outcome, "PLAN_PLC_TO_XML_EXT",
-                        $"Technology Object '{to.Name}' importXml must have '.xml' extension.",
+                        TextFormat.Format(CoreText.To_ImportXmlExtension, to.Name),
                         jPath + ".importXml");
                 }
                 else if (!File.Exists(absXml))
                 {
                     AddError(outcome, "PLAN_PLC_TO_XML_MISSING",
-                        $"Technology Object XML file not found: {absXml}",
+                        TextFormat.Format(CoreText.To_XmlFileNotFound, absXml),
                         jPath + ".importXml");
                 }
             }
@@ -127,13 +129,13 @@ namespace TiaGen.Core.Planning
                 if (string.IsNullOrWhiteSpace(to.FromMasterCopy.Library) || !validAliases.Contains(to.FromMasterCopy.Library))
                 {
                     AddError(outcome, "PLAN_PLC_TO_LIB_REF",
-                        $"Technology Object '{to.Name}' references unknown library alias '{to.FromMasterCopy.Library}'.",
+                        TextFormat.Format(CoreText.To_UnknownLibraryAlias, to.Name, to.FromMasterCopy.Library),
                         jPath + ".fromMasterCopy.library");
                 }
                 if (string.IsNullOrWhiteSpace(to.FromMasterCopy.Path))
                 {
                     AddError(outcome, "PLAN_PLC_TO_LIB_PATH",
-                        $"Technology Object '{to.Name}' fromMasterCopy.path is required.",
+                        TextFormat.Format(CoreText.To_MasterCopyPathRequired, to.Name),
                         jPath + ".fromMasterCopy.path");
                 }
             }

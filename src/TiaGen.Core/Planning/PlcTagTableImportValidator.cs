@@ -2,7 +2,9 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Xml;
+using TiaGen.Core.Localization;
 using TiaGen.Core.Manifest;
+using TiaGen.Core.Resources;
 using static TiaGen.Core.Planning.PlanningHelpers;
 
 namespace TiaGen.Core.Planning
@@ -23,29 +25,29 @@ namespace TiaGen.Core.Planning
             {
                 if (string.IsNullOrWhiteSpace(import?.File))
                 {
-                    AddError(outcome, "PLAN_TAGIMPORT_FILE", "Tag table import file path is required.", path);
+                    AddError(outcome, "PLAN_TAGIMPORT_FILE", CoreText.Plc_TagImportFileRequired, path);
                     continue;
                 }
 
                 var file = ResolveAbsolute(import.File, manifestDirectory);
                 if (!string.Equals(Path.GetExtension(file), ".xml", StringComparison.OrdinalIgnoreCase))
                 {
-                    AddError(outcome, "PLAN_TAGIMPORT_EXT", $"Tag table import '{import.File}' must be a .xml (SimaticML) file.", path);
+                    AddError(outcome, "PLAN_TAGIMPORT_EXT", TextFormat.Format(CoreText.Plc_TagImportNotXml, import.File), path);
                 }
                 else if (!File.Exists(file))
                 {
-                    AddError(outcome, "PLAN_TAGIMPORT_MISSING", $"Tag table import file not found: {import.File}", path);
+                    AddError(outcome, "PLAN_TAGIMPORT_MISSING", TextFormat.Format(CoreText.Plc_TagImportNotFound, import.File), path);
                 }
                 else if (!seen.Add(file))
                 {
-                    AddError(outcome, "PLAN_TAGIMPORT_DUPLICATE", $"Tag table import '{import.File}' is listed more than once.", path);
+                    AddError(outcome, "PLAN_TAGIMPORT_DUPLICATE", TextFormat.Format(CoreText.Plc_TagImportDuplicate, import.File), path);
                 }
                 else if (!ContainsTagTable(file, out var readError))
                 {
                     AddError(outcome, "PLAN_TAGIMPORT_CONTENT",
                         readError == null
-                            ? $"File '{import.File}' does not contain an {TagTableElement} element."
-                            : $"File '{import.File}' cannot be read as XML: {readError}",
+                            ? TextFormat.Format(CoreText.Plc_TagImportNoElement, import.File, TagTableElement)
+                            : TextFormat.Format(CoreText.Plc_TagImportUnreadable, import.File, readError),
                         path);
                 }
                 else

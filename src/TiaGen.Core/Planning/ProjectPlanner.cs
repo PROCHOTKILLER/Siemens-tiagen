@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using TiaGen.Core.Manifest;
+using TiaGen.Core.Resources;
 using static TiaGen.Core.Planning.PlanningHelpers;
 
 namespace TiaGen.Core.Planning
@@ -16,11 +17,11 @@ namespace TiaGen.Core.Planning
             var outcome = new PlanOutcome();
             if (manifest == null)
             {
-                AddError(outcome, "PLAN_001", "Manifest is null.", "$");
+                AddError(outcome, "PLAN_001", CoreText.Plan_ManifestNull, "$");
                 return outcome;
             }
 
-            // Validators run in this order; it defines the order of the diagnostics.
+            // [WARNINGS AND CONSEQUENCES] Validators run in this order; it defines the order of the diagnostics.
 
             // 1-3. TIA version, project and languages
             ProjectSettingsValidator.Validate(outcome, manifest, manifestDirectory,

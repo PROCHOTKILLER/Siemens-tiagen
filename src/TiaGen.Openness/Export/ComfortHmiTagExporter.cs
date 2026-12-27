@@ -29,7 +29,7 @@ namespace TiaGen.Openness.Export
             var summaries = new List<AiHmiTagTableSummary>();
             var visited = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
-            // Include DefaultTagTable explicitly if present on TagSystemFolder
+            // [ERROR HANDLING AND EDGE CASES] Include DefaultTagTable explicitly if present on TagSystemFolder
             object defTable = tagFolder.GetType().GetProperty("DefaultTagTable")?.GetValue(tagFolder, null);
             if (defTable != null)
             {

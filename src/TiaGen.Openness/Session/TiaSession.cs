@@ -3,6 +3,8 @@ using System.Collections.Generic;
 using System.Linq;
 using Siemens.Engineering;
 using Siemens.Engineering.Settings;
+using TiaGen.Core.Localization;
+using TiaGen.Core.Resources;
 using TiaGen.Core.Runtime;
 
 namespace TiaGen.Openness.Session
@@ -73,8 +75,8 @@ namespace TiaGen.Openness.Session
             }
             catch (Exception ex)
             {
-                // Only speed depends on this setting, so the command goes on.
-                AddNotification($"[Setting] SearchInProject could not be set to {value}: {ex.Message}");
+                // [ERROR HANDLING AND EDGE CASES] Only speed depends on this setting, so the command goes on.
+                AddNotification(TextFormat.Format(OpennessText.Session_SearchInProjectNotSet, value, ex.Message));
             }
         }
 
@@ -97,14 +99,14 @@ namespace TiaGen.Openness.Session
             else if (Offers(e, ConfirmationChoices.Yes)) answer = ConfirmationResult.Yes;
             else answer = ConfirmationResult.Cancel;
 
-            AddNotification($"[Confirmation] {e.Caption}: {e.Text} -> answered '{answer}' (offered: {e.Choices})");
+            AddNotification(TextFormat.Format(OpennessText.Session_ConfirmationAnswered, e.Caption, e.Text, answer, e.Choices));
             e.Result = answer;
             e.IsHandled = true;
         }
 
         private static bool Offers(ConfirmationEventArgs e, ConfirmationChoices choice) => (e.Choices & choice) == choice;
 
-        private void OnPortalDisposed(object sender, EventArgs e) => AddNotification("[Disposed] TIA Portal instance closed.");
+        private void OnPortalDisposed(object sender, EventArgs e) => AddNotification(OpennessText.Session_PortalDisposed);
 
         private void AddNotification(string text)
         {
@@ -119,7 +121,7 @@ namespace TiaGen.Openness.Session
             if (_disposed) return;
             _disposed = true;
 
-            // The result of the command is already known here, and TIA Portal may be gone after a fatal error.
+            // [ERROR HANDLING AND EDGE CASES] The result of the command is already known here, and TIA Portal may be gone after a fatal error.
             try
             {
                 if (_searchSettingTouched)

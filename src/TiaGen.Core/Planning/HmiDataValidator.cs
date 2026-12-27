@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Generic;
+using TiaGen.Core.Localization;
 using TiaGen.Core.Manifest;
+using TiaGen.Core.Resources;
 using static TiaGen.Core.Planning.PlanningHelpers;
 
 namespace TiaGen.Core.Planning
@@ -23,9 +25,9 @@ namespace TiaGen.Core.Planning
                 var c = hmi.Connections[j];
                 string p = $"{basePath}.connections[{j}]";
                 if (string.IsNullOrWhiteSpace(c.Name))
-                    AddError(outcome, "PLAN_HMI_CONN_NAME", "HMI connection name is required.", p + ".name");
+                    AddError(outcome, "PLAN_HMI_CONN_NAME", CoreText.Hmi_ConnectionNameRequired, p + ".name");
                 else if (!seenConns.Add(c.Name))
-                    AddError(outcome, "PLAN_HMI_CONN_DUP", $"Duplicate HMI connection name: '{c.Name}'.", p + ".name");
+                    AddError(outcome, "PLAN_HMI_CONN_DUP", TextFormat.Format(CoreText.Hmi_DuplicateConnection, c.Name), p + ".name");
             }
         }
 
@@ -38,16 +40,16 @@ namespace TiaGen.Core.Planning
                 var tbl = hmi.TagTables[j];
                 string p = $"{basePath}.tagTables[{j}]";
                 if (string.IsNullOrWhiteSpace(tbl.Name))
-                    AddError(outcome, "PLAN_HMI_TAGTABLE_NAME", "HMI tag table name is required.", p + ".name");
+                    AddError(outcome, "PLAN_HMI_TAGTABLE_NAME", CoreText.Hmi_TagTableNameRequired, p + ".name");
                 else if (!seenTables.Add(tbl.Name))
-                    AddError(outcome, "PLAN_HMI_TAGTABLE_DUP", $"Duplicate HMI tag table name: '{tbl.Name}'.", p + ".name");
+                    AddError(outcome, "PLAN_HMI_TAGTABLE_DUP", TextFormat.Format(CoreText.Hmi_DuplicateTagTable, tbl.Name), p + ".name");
 
                 foreach (var tag in tbl.Tags ?? new List<HmiTagSpec>())
                 {
                     if (string.IsNullOrWhiteSpace(tag.Name) || tag.Name.Trim() != tag.Name)
-                        AddError(outcome, "PLAN_HMI_TAG_NAME", $"Invalid HMI tag name: '{tag.Name}'.", p + ".tags");
+                        AddError(outcome, "PLAN_HMI_TAG_NAME", TextFormat.Format(CoreText.Hmi_InvalidTagName, tag.Name), p + ".tags");
                     else if (!seenTags.Add(tag.Name))
-                        AddError(outcome, "PLAN_HMI_TAG_DUP", $"Duplicate HMI tag name: '{tag.Name}'.", p + ".tags");
+                        AddError(outcome, "PLAN_HMI_TAG_DUP", TextFormat.Format(CoreText.Hmi_DuplicateTag, tag.Name), p + ".tags");
                 }
             }
         }
@@ -60,9 +62,9 @@ namespace TiaGen.Core.Planning
                 var tl = hmi.TextLists[j];
                 string p = $"{basePath}.textLists[{j}]";
                 if (string.IsNullOrWhiteSpace(tl.Name))
-                    AddError(outcome, "PLAN_HMI_TEXTLIST_NAME", "HMI text list name is required.", p + ".name");
+                    AddError(outcome, "PLAN_HMI_TEXTLIST_NAME", CoreText.Hmi_TextListNameRequired, p + ".name");
                 else if (!seenTextLists.Add(tl.Name))
-                    AddError(outcome, "PLAN_HMI_TEXTLIST_DUP", $"Duplicate HMI text list name: '{tl.Name}'.", p + ".name");
+                    AddError(outcome, "PLAN_HMI_TEXTLIST_DUP", TextFormat.Format(CoreText.Hmi_DuplicateTextList, tl.Name), p + ".name");
 
                 string range = string.IsNullOrWhiteSpace(tl.ListRange) ? "Decimal" : tl.ListRange;
                 if (!string.Equals(range, "Decimal", StringComparison.OrdinalIgnoreCase) &&
@@ -70,7 +72,7 @@ namespace TiaGen.Core.Planning
                     !string.Equals(range, "BitNumber", StringComparison.OrdinalIgnoreCase))
                 {
                     AddError(outcome, "PLAN_HMI_TEXTLIST_RANGE",
-                        $"Invalid HMI text list range '{range}'. Allowed: Decimal, Binary, BitNumber.",
+                        TextFormat.Format(CoreText.Hmi_InvalidTextListRange, range),
                         p + ".listRange");
                 }
             }

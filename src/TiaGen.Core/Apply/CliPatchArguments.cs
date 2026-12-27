@@ -1,4 +1,6 @@
+using TiaGen.Core.Localization;
 using TiaGen.Core.Manifest;
+using TiaGen.Core.Resources;
 
 namespace TiaGen.Core.Apply
 {
@@ -15,14 +17,14 @@ namespace TiaGen.Core.Apply
 
             if (string.IsNullOrWhiteSpace(raw))
             {
-                error = "Empty --tag value. Expected 'Table:Name:DataType:Address' or 'Name:DataType:Address'.";
+                error = CoreText.Apply_TagEmpty;
                 return false;
             }
 
             string[] parts = raw.Split(':');
             if (parts.Length != 3 && parts.Length != 4)
             {
-                error = $"Invalid --tag syntax '{raw}'. Expected 'Table:Name:DataType:Address' or 'Name:DataType:Address'.";
+                error = TextFormat.Format(CoreText.Apply_TagSyntax, raw);
                 return false;
             }
 
@@ -37,7 +39,7 @@ namespace TiaGen.Core.Apply
 
             if (tableName.Length == 0 || tag.Name.Length == 0 || tag.DataType.Length == 0 || tag.Address.Length == 0)
             {
-                error = $"Incomplete --tag definition '{raw}'. Name, DataType, and Address are required.";
+                error = TextFormat.Format(CoreText.Apply_TagIncomplete, raw);
                 return false;
             }
             return true;
@@ -50,14 +52,14 @@ namespace TiaGen.Core.Apply
 
             if (string.IsNullOrWhiteSpace(raw))
             {
-                error = "Empty --set-start-value argument. Expected 'DbName.MemberPath=Value'.";
+                error = CoreText.Apply_StartValueEmpty;
                 return false;
             }
 
             int equals = raw.IndexOf('=');
             if (equals <= 0)
             {
-                error = $"Invalid --set-start-value syntax '{raw}'. Expected 'DbName.MemberPath=Value'.";
+                error = TextFormat.Format(CoreText.Apply_StartValueSyntax, raw);
                 return false;
             }
 
@@ -65,7 +67,7 @@ namespace TiaGen.Core.Apply
             int dot = target.IndexOf('.');
             if (dot <= 0 || dot == target.Length - 1)
             {
-                error = $"Invalid DB member path '{target}' in --set-start-value. Expected 'DbName.MemberPath=Value'.";
+                error = TextFormat.Format(CoreText.Apply_StartValuePath, target);
                 return false;
             }
 

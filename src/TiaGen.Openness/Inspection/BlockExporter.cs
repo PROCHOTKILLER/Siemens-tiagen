@@ -5,7 +5,9 @@ using System.Linq;
 using Siemens.Engineering;
 using Siemens.Engineering.SW;
 using Siemens.Engineering.SW.Blocks;
+using TiaGen.Core.Localization;
 using TiaGen.Core.Reporting;
+using TiaGen.Core.Resources;
 using TiaGen.Openness.Executors;
 using TiaGen.Openness.Export;
 using TiaGen.Openness.Session;
@@ -44,7 +46,7 @@ namespace TiaGen.Openness.Inspection
                     {
                         Code = "EXPORT_BLOCKS_SKIPPED",
                         Severity = DiagnosticSeverity.Warning,
-                        Message = $"{skipped.Count} block(s) could not be exported; existing files of these blocks were left unchanged.",
+                        Message = TextFormat.Format(OpennessText.Export_BlocksNotExported, skipped.Count),
                         Details = skipped.Select(s => $"{s["block"]}: {s["reason"]}").ToList()
                     });
                 }

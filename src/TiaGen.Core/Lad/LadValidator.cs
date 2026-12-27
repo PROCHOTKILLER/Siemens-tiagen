@@ -3,7 +3,9 @@ using System.Collections.Generic;
 using System.IO;
 using System.Text.RegularExpressions;
 using TiaGen.Core.Json;
+using TiaGen.Core.Localization;
 using TiaGen.Core.Reporting;
+using TiaGen.Core.Resources;
 
 namespace TiaGen.Core.Lad
 {
@@ -25,35 +27,35 @@ namespace TiaGen.Core.Lad
             var issues = new List<DiagnosticIssue>();
             if (spec == null)
             {
-                AddError(issues, "LAD_NULL", "LAD block specification is null.", sourcePath);
+                AddError(issues, "LAD_NULL", CoreText.Lad_SpecNull, sourcePath);
                 return issues;
             }
 
             if (string.IsNullOrWhiteSpace(spec.BlockType) || !AllowedBlockTypes.Contains(spec.BlockType))
             {
                 AddError(issues, "LAD_BLOCK_TYPE",
-                    $"Invalid LAD blockType '{spec.BlockType}'. Allowed: OB, FC, FB.",
+                    TextFormat.Format(CoreText.Lad_InvalidBlockType, spec.BlockType),
                     $"{sourcePath}.blockType");
             }
 
             if (string.IsNullOrWhiteSpace(spec.Name) || !ValidTiaNameRegex.IsMatch(spec.Name))
             {
                 AddError(issues, "LAD_BLOCK_NAME",
-                    $"Invalid TIA block name: '{spec.Name}'.",
+                    TextFormat.Format(CoreText.Lad_InvalidBlockName, spec.Name),
                     $"{sourcePath}.name");
             }
 
             if (!spec.AutoNumber && (!spec.Number.HasValue || spec.Number.Value <= 0))
             {
                 AddError(issues, "LAD_BLOCK_NUMBER",
-                    "Explicit positive 'number' is required when autoNumber is false.",
+                    CoreText.Lad_NumberRequired,
                     $"{sourcePath}.number");
             }
 
             if (spec.CyclicTimeUs.HasValue && spec.CyclicTimeUs.Value <= 0)
             {
                 AddError(issues, "LAD_CYCLIC_TIME",
-                    "cyclicTimeUs must be a positive integer (microseconds).",
+                    CoreText.Lad_CyclicTimeNotPositive,
                     $"{sourcePath}.cyclicTimeUs");
             }
 
@@ -62,7 +64,7 @@ namespace TiaGen.Core.Lad
             if (spec.Networks == null || spec.Networks.Count == 0)
             {
                 AddError(issues, "LAD_NO_NETWORKS",
-                    $"LAD block '{spec.Name}' must contain at least one network.",
+                    TextFormat.Format(CoreText.Lad_NoNetworks, spec.Name),
                     $"{sourcePath}.networks");
                 return issues;
             }
@@ -84,7 +86,7 @@ namespace TiaGen.Core.Lad
                 if (net.Outputs == null || net.Outputs.Count == 0)
                 {
                     AddError(issues, "LAD_NET_NO_OUTPUT",
-                        $"Network {i + 1} in '{spec.Name}' must have at least one output/instruction.",
+                        TextFormat.Format(CoreText.Lad_NetworkNoOutput, i + 1, spec.Name),
                         netPath + ".outputs");
                     continue;
                 }
@@ -112,7 +114,7 @@ namespace TiaGen.Core.Lad
             if (!isFb && spec.Interface.Static != null && spec.Interface.Static.Count > 0)
             {
                 AddError(issues, "LAD_STATIC_NON_FB",
-                    $"Block '{spec.Name}' of type '{spec.BlockType}' cannot declare Static interface members.",
+                    TextFormat.Format(CoreText.Lad_StaticNotInFb, spec.Name, spec.BlockType),
                     $"{sourcePath}.interface.static");
             }
         }
@@ -130,12 +132,12 @@ namespace TiaGen.Core.Lad
                 var m = members[i];
                 string mPath = $"{sourcePath}.interface.{section}[{i}]";
                 if (string.IsNullOrWhiteSpace(m.Name))
-                    AddError(issues, "LAD_MEMBER_NAME", "Interface member name is required.", mPath);
+                    AddError(issues, "LAD_MEMBER_NAME", CoreText.Lad_MemberNameRequired, mPath);
                 else if (!seenNames.Add(m.Name))
-                    AddError(issues, "LAD_MEMBER_DUP", $"Duplicate interface member name: '{m.Name}'.", mPath);
+                    AddError(issues, "LAD_MEMBER_DUP", TextFormat.Format(CoreText.Lad_DuplicateMember, m.Name), mPath);
 
                 if (string.IsNullOrWhiteSpace(m.DataType))
-                    AddError(issues, "LAD_MEMBER_TYPE", $"Interface member '{m.Name}' is missing dataType.", mPath);
+                    AddError(issues, "LAD_MEMBER_TYPE", TextFormat.Format(CoreText.Lad_MemberNoDataType, m.Name), mPath);
             }
         }
 

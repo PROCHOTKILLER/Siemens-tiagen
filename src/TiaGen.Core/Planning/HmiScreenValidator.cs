@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Generic;
+using TiaGen.Core.Localization;
 using TiaGen.Core.Manifest;
+using TiaGen.Core.Resources;
 using static TiaGen.Core.Planning.PlanningHelpers;
 
 namespace TiaGen.Core.Planning
@@ -32,12 +34,12 @@ namespace TiaGen.Core.Planning
                 var scr = list[j];
                 string p = $"{basePath}[{j}]";
                 if (string.IsNullOrWhiteSpace(scr.Name))
-                    AddError(outcome, "PLAN_HMI_SCREEN_NAME", $"HMI {kindLabel} name is required.", p + ".name");
+                    AddError(outcome, "PLAN_HMI_SCREEN_NAME", TextFormat.Format(CoreText.Hmi_ScreenNameRequired, kindLabel), p + ".name");
                 else if (!seen.Add(scr.Name))
-                    AddError(outcome, "PLAN_HMI_SCREEN_DUP", $"Duplicate HMI {kindLabel} name: '{scr.Name}'.", p + ".name");
+                    AddError(outcome, "PLAN_HMI_SCREEN_DUP", TextFormat.Format(CoreText.Hmi_DuplicateScreen, kindLabel, scr.Name), p + ".name");
 
                 if (scr.Width <= 0 || scr.Height <= 0)
-                    AddError(outcome, "PLAN_HMI_SCREEN_SIZE", $"HMI {kindLabel} '{scr.Name}' must have positive width and height.", p);
+                    AddError(outcome, "PLAN_HMI_SCREEN_SIZE", TextFormat.Format(CoreText.Hmi_ScreenSize, kindLabel, scr.Name), p);
 
                 ValidateItems(outcome, scr, p, kindLabel);
             }
@@ -53,7 +55,7 @@ namespace TiaGen.Core.Planning
                 if (!AllowedHmiItemKinds.Contains(itemKind))
                 {
                     AddError(outcome, "PLAN_HMI_ITEM_KIND",
-                        $"Unsupported HMI screen item kind '{itemKind}' on {kindLabel} '{scr.Name}'. Allowed: TextField, Rectangle, Button, IOField, SymbolicIOField, Switch.",
+                        TextFormat.Format(CoreText.Hmi_UnsupportedItemKind, itemKind, kindLabel, scr.Name),
                         ip + ".kind");
                 }
 
@@ -61,7 +63,7 @@ namespace TiaGen.Core.Planning
                     string.IsNullOrWhiteSpace(item.TextList))
                 {
                     AddError(outcome, "PLAN_HMI_SYMIO_TEXTLIST",
-                        $"SymbolicIOField '{item.Name ?? ("#" + k)}' on {kindLabel} '{scr.Name}' requires 'textList'.",
+                        TextFormat.Format(CoreText.Hmi_SymbolicIOTextList, item.Name ?? ("#" + k), kindLabel, scr.Name),
                         ip + ".textList");
                 }
 
@@ -72,7 +74,7 @@ namespace TiaGen.Core.Planning
                         if (string.IsNullOrWhiteSpace(act.Function) || !AllowedHmiEventFunctions.Contains(act.Function.Trim()))
                         {
                             AddError(outcome, "PLAN_HMI_EVENT_FUNC",
-                                $"Unsupported HMI event action '{act.Function}' on {kindLabel} '{scr.Name}'. Allowed: ActivateScreen, ShowPopupScreen, ClosePopup, SetBit, ResetBit, InvertBit, SetTag, IncreaseTag, DecreaseTag.",
+                                TextFormat.Format(CoreText.Hmi_UnsupportedEventAction, act.Function, kindLabel, scr.Name),
                                 ip + ".events");
                         }
                     }

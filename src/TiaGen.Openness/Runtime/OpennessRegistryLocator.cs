@@ -139,7 +139,7 @@ namespace TiaGen.Openness.Runtime
                 }
             }
 
-            // 2. Windows Registry lookup (prefers exact LTS API match, e.g. Portal V18/V19/V20 -> PublicAPI\V17)
+            // [INTENT AND RATIONALE] 2. Windows Registry lookup (prefers exact LTS API match, e.g. Portal V18/V19/V20 -> PublicAPI\V17)
             var candidates = ToCandidates(DiscoverInstallations());
             OpennessResolutionResult regMatch = OpennessVersionSelector.SelectBestCandidate(
                 candidates,
@@ -149,7 +149,7 @@ namespace TiaGen.Openness.Runtime
             if (regMatch != null && regMatch.IsExactAbiMatch)
                 return regMatch;
 
-            // 3. Filesystem / _InstalledSW fallback (supports non-C: install paths)
+            // [ERROR HANDLING AND EDGE CASES] 3. Filesystem / _InstalledSW fallback (supports non-C: install paths)
             string portalRoot = FindPortalInstallRoot(targetPortalMajor);
             if (!string.IsNullOrWhiteSpace(portalRoot))
             {

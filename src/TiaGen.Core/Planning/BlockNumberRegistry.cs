@@ -6,8 +6,10 @@ using System.Xml;
 using System.Xml.Linq;
 using TiaGen.Core.IO;
 using TiaGen.Core.Lad;
+using TiaGen.Core.Localization;
 using TiaGen.Core.Manifest;
 using TiaGen.Core.Reporting;
+using TiaGen.Core.Resources;
 
 namespace TiaGen.Core.Planning
 {
@@ -87,8 +89,7 @@ namespace TiaGen.Core.Planning
             block.NumberElement.Value = number.ToString(CultureInfo.InvariantCulture);
             warnings.AddWarning(
                 "BLOCK_RENUMBERED",
-                $"'{block.Name}' is imported as {block.Kind}{number}: {block.Kind}{block.Number} from the file belongs to '{owner}'. " +
-                "For fixed numbers switch the automatic numbering off.",
+                TextFormat.Format(CoreText.Plc_BlockRenumbered, block.Name, block.Kind, number, block.Number, owner),
                 file);
 
             return temp.WriteXml(
@@ -98,7 +99,7 @@ namespace TiaGen.Core.Planning
 
         private int FindFreeNumber(BlockHeader block, Dictionary<string, int> used)
         {
-            // A block that is replaced keeps its number, so references by number stay valid.
+            // [INTENT AND RATIONALE] A block that is replaced keeps its number, so references by number stay valid.
             if (used.TryGetValue(block.Name, out int current) && OtherOwner(used, block.Name, current) == null)
                 return current;
 
@@ -139,7 +140,7 @@ namespace TiaGen.Core.Planning
             }
             catch (XmlException)
             {
-                // The import of the original file reports the error with the position.
+                // [ERROR HANDLING AND EDGE CASES] The import of the original file reports the error with the position.
                 return null;
             }
         }
@@ -156,7 +157,7 @@ namespace TiaGen.Core.Planning
                     !int.TryParse(number.Value, NumberStyles.None, CultureInfo.InvariantCulture, out int value))
                     continue;
 
-                // An export without default values omits AutoNumber when it is on.
+                // [ERROR HANDLING AND EDGE CASES] An export without default values omits AutoNumber when it is on.
                 string autoNumber = attributes.Element("AutoNumber")?.Value;
                 return new BlockHeader
                 {
@@ -170,7 +171,7 @@ namespace TiaGen.Core.Planning
             return null;
         }
 
-        // The number of an OB belongs to its event, so OBs are never renumbered.
+        // [INTENT AND RATIONALE] The number of an OB belongs to its event, so OBs are never renumbered.
         private static string KindOf(string elementName)
         {
             if (elementName == "SW.Blocks.FB") return "FB";

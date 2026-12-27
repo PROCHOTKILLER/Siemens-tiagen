@@ -109,7 +109,7 @@ namespace TiaGen.Openness.Inspection
                     if (!string.IsNullOrWhiteSpace(item.TypeIdentifier) && item.PositionNumber > 0)
                         pluggedModules++;
 
-                    // Collect IO addresses (resolve outer rack module slot when Addresses live on submodule position 1)
+                    // [ERROR HANDLING AND EDGE CASES] Collect IO addresses (resolve outer rack module slot when Addresses live on submodule position 1)
                     if (item.Addresses != null && item.Addresses.Count > 0)
                     {
                         DeviceInspector.ResolveRackModuleAndSlot(item, parentMap, out string modName, out int rackSlot);

@@ -12,7 +12,8 @@ Open an issue first when a change concerns the manifest or `.lad.json` format, t
 - Compiler and analyzer warnings are errors in `TiaGen.Core`. A rule may be switched off only in `.editorconfig`, with a reason.
 - Compare strings with an explicit `StringComparison` and format numbers with `CultureInfo.InvariantCulture`.
 - Never hide a failed change: a setting that could not be applied has to appear in the result.
-- Comments are in English and explain why, not what.
+- Comments are in English and explain why, not what. Longer explanations start with a tag from [AGENTS.md](AGENTS.md), section 2.
+- A message for people is a key in `src/TiaGen.Core/Resources/` with its English, German and Polish text. Codes, options and JSON names are never translated.
 - A new manifest field needs its model, its validation, its schema in `schemas/` and a test.
 
 The rules for generated SimaticML and HMI XML are in [AGENTS.md](AGENTS.md).

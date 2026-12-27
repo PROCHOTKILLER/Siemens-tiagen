@@ -5,6 +5,8 @@ using System.Linq;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
 using Newtonsoft.Json.Serialization;
+using TiaGen.Core.Localization;
+using TiaGen.Core.Resources;
 
 namespace TiaGen.Core.Json
 {
@@ -12,7 +14,7 @@ namespace TiaGen.Core.Json
     /// Reads user-written JSON (manifest, patch, .lad.json) and rejects fields the model does not know.
     /// </summary>
     /// <remarks>
-    /// A silently ignored typo ("complie": false) changes what gets written to a PLC project.
+    /// [INTENT AND RATIONALE] A silently ignored typo ("complie": false) changes what gets written to a PLC project.
     /// Fields starting with '$' ("$schema", "$comment") are allowed anywhere.
     /// </remarks>
     public static class StrictJson
@@ -20,7 +22,7 @@ namespace TiaGen.Core.Json
         private static readonly JsonSerializerSettings SerializerSettings = new JsonSerializerSettings
         {
             ObjectCreationHandling = ObjectCreationHandling.Replace,
-            // "tags": null means the same as leaving the field out, so lists are never null.
+            // [ERROR HANDLING AND EDGE CASES] "tags": null means the same as leaving the field out, so lists are never null.
             NullValueHandling = NullValueHandling.Ignore,
             DateParseHandling = DateParseHandling.None
         };
@@ -36,10 +38,10 @@ namespace TiaGen.Core.Json
             if (problems.Count > 0)
             {
                 throw new InvalidDataException(
-                    $"'{sourceName}' contains {problems.Count} invalid field(s): {string.Join(" ", problems)}");
+                    TextFormat.Format(CoreText.Json_InvalidFields, sourceName, problems.Count, string.Join(" ", problems)));
             }
 
-            // Deserialized from the text, not from the token tree: "100.0" must not turn into "100".
+            // [WARNINGS AND CONSEQUENCES] Deserialized from the text, not from the token tree: "100.0" must not turn into "100".
             T result;
             try
             {
@@ -50,7 +52,7 @@ namespace TiaGen.Core.Json
                 throw new InvalidDataException($"'{sourceName}': {ex.Message}", ex);
             }
 
-            return result ?? throw new InvalidDataException($"'{sourceName}' is empty.");
+            return result ?? throw new InvalidDataException(TextFormat.Format(CoreText.Json_Empty, sourceName));
         }
 
         private static JToken Parse(string json, string sourceName)
@@ -70,14 +72,14 @@ namespace TiaGen.Core.Json
                     while (reader.Read())
                     {
                         if (reader.TokenType != JsonToken.Comment)
-                            throw new JsonReaderException($"Unexpected content after the JSON document, line {reader.LineNumber}.");
+                            throw new JsonReaderException(TextFormat.Format(CoreText.Json_TrailingContent, reader.LineNumber));
                     }
                     return root;
                 }
             }
             catch (JsonException ex)
             {
-                throw new InvalidDataException($"'{sourceName}' is not valid JSON: {ex.Message}", ex);
+                throw new InvalidDataException(TextFormat.Format(CoreText.Json_NotValid, sourceName, ex.Message), ex);
             }
         }
 
@@ -91,7 +93,7 @@ namespace TiaGen.Core.Json
                 foreach (JToken item in array)
                 {
                     if (item.Type == JTokenType.Null)
-                        problems.Add($"list item '{item.Path}'{Line(item)} is null.");
+                        problems.Add(TextFormat.Format(CoreText.Json_NullListItem, item.Path, Line(item)));
                     else
                         Check(item, arrayContract.CollectionItemType, problems);
                 }
@@ -124,14 +126,15 @@ namespace TiaGen.Core.Json
                     string suggestion = TextSuggestion.FindClosest(
                         property.Name,
                         contract.Properties.Where(p => !p.Ignored && p.Writable).Select(p => ToCamelCase(p.PropertyName)));
-                    problems.Add($"unknown field '{property.Path}'{Line(property)}" +
-                                 (suggestion == null ? "." : $", did you mean '{suggestion}'?"));
+                    problems.Add(suggestion == null
+                        ? TextFormat.Format(CoreText.Json_UnknownField, property.Path, Line(property))
+                        : TextFormat.Format(CoreText.Json_UnknownFieldSuggestion, property.Path, Line(property), suggestion));
                     continue;
                 }
 
                 if (!seen.Add(known.PropertyName))
                 {
-                    problems.Add($"field '{property.Path}'{Line(property)} is given more than once.");
+                    problems.Add(TextFormat.Format(CoreText.Json_DuplicateField, property.Path, Line(property)));
                     continue;
                 }
 
@@ -142,7 +145,7 @@ namespace TiaGen.Core.Json
         private static string Line(JToken token)
         {
             var info = (IJsonLineInfo)token;
-            return info.HasLineInfo() ? $" (line {info.LineNumber})" : string.Empty;
+            return info.HasLineInfo() ? TextFormat.Format(CoreText.Json_LineSuffix, info.LineNumber) : string.Empty;
         }
 
         private static string ToCamelCase(string name) =>

@@ -1,7 +1,9 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using TiaGen.Core.Localization;
 using TiaGen.Core.Manifest;
+using TiaGen.Core.Resources;
 using static TiaGen.Core.Planning.PlanningHelpers;
 
 namespace TiaGen.Core.Planning
@@ -29,13 +31,13 @@ namespace TiaGen.Core.Planning
                 if (string.IsNullOrWhiteSpace(imp.Library) || !validAliases.Contains(imp.Library))
                 {
                     AddError(outcome, "PLAN_HMI_LIB_REF",
-                        $"HMI library import references unknown library alias '{imp.Library}'.",
+                        TextFormat.Format(CoreText.Hmi_LibraryUnknownAlias, imp.Library),
                         p + ".library");
                 }
 
                 if (string.IsNullOrWhiteSpace(imp.Path))
                 {
-                    AddError(outcome, "PLAN_HMI_LIB_PATH", "HMI library import path is required.", p + ".path");
+                    AddError(outcome, "PLAN_HMI_LIB_PATH", CoreText.Hmi_LibraryPathRequired, p + ".path");
                 }
 
                 string sourceKind = string.IsNullOrWhiteSpace(imp.SourceKind) ? "MasterCopy" : imp.SourceKind;
@@ -44,7 +46,7 @@ namespace TiaGen.Core.Planning
                 if (!isMasterCopy && !isType)
                 {
                     AddError(outcome, "PLAN_HMI_LIB_SOURCEKIND",
-                        $"Invalid HMI sourceKind '{sourceKind}'. Allowed: MasterCopy, Type.",
+                        TextFormat.Format(CoreText.Hmi_LibrarySourceKind, sourceKind),
                         p + ".sourceKind");
                 }
 
@@ -52,7 +54,7 @@ namespace TiaGen.Core.Planning
                 if (!AllowedHmiLibraryTargetKinds.Contains(targetKind))
                 {
                     AddError(outcome, "PLAN_HMI_LIB_TARGETKIND",
-                        $"Invalid HMI targetKind '{targetKind}'. Allowed: TagTable, Tag, Screen, Template, Popup, Script.",
+                        TextFormat.Format(CoreText.Hmi_LibraryTargetKind, targetKind),
                         p + ".targetKind");
                 }
                 else if (isType &&
@@ -60,7 +62,7 @@ namespace TiaGen.Core.Planning
                          !string.Equals(targetKind, "Script", StringComparison.OrdinalIgnoreCase))
                 {
                     AddError(outcome, "PLAN_HMI_LIB_TYPE_TARGET",
-                        $"HMI 'Type' imports support only targetKind 'Screen' or 'Script' (got '{targetKind}').",
+                        TextFormat.Format(CoreText.Hmi_LibraryTypeTarget, targetKind),
                         p + ".targetKind");
                 }
 
@@ -70,7 +72,7 @@ namespace TiaGen.Core.Planning
                     !Version.TryParse(imp.Version, out _))
                 {
                     AddError(outcome, "PLAN_HMI_LIB_VER",
-                        $"Invalid HMI library type version '{imp.Version}'.",
+                        TextFormat.Format(CoreText.Hmi_LibraryVersion, imp.Version),
                         p + ".version");
                 }
 
@@ -78,14 +80,14 @@ namespace TiaGen.Core.Planning
                 if (!AllowedIfExistsPolicies.Contains(ifExists))
                 {
                     AddError(outcome, "PLAN_HMI_LIB_IFEXISTS",
-                        $"Invalid ifExists policy '{ifExists}'. Allowed: Replace, Skip, Fail.",
+                        TextFormat.Format(CoreText.Lib_InvalidIfExists, ifExists),
                         p + ".ifExists");
                 }
 
                 resolvedLibs.Add(imp);
             }
 
-            // Deterministic order: TagTable -> Tag -> Template -> Popup -> Screen -> Script
+            // [ALGORITHM AND MATH] Deterministic order: TagTable -> Tag -> Template -> Popup -> Screen -> Script
             return resolvedLibs.OrderBy(x => HmiTargetOrderRank(x.TargetKind)).ToList();
         }
 

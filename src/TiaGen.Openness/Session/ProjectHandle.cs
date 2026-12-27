@@ -1,7 +1,9 @@
 using System;
 using System.IO;
 using Siemens.Engineering;
+using TiaGen.Core.Localization;
 using TiaGen.Core.Reporting;
+using TiaGen.Core.Resources;
 using TiaGen.Core.Runtime;
 
 namespace TiaGen.Openness.Session
@@ -45,7 +47,7 @@ namespace TiaGen.Openness.Session
             if (OpenedHere || !Project.IsModified) return;
 
             throw new ToolException("TIA_PROJECT_MODIFIED",
-                $"Project '{Project.Name}' has unsaved changes in the attached TIA Portal. Save or discard them, then run the command again.",
+                TextFormat.Format(OpennessText.Session_UnsavedChanges, Project.Name),
                 Project.Path?.FullName);
         }
 
@@ -62,7 +64,7 @@ namespace TiaGen.Openness.Session
                 {
                     Code = "TIA_PROJECT_CLOSE_FAILED",
                     Severity = DiagnosticSeverity.Warning,
-                    Message = "The project could not be closed: " + ex.Message
+                    Message = TextFormat.Format(OpennessText.Session_ProjectCloseFailed, ex.Message)
                 });
             }
         }

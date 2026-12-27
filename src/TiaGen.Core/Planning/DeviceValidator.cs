@@ -1,7 +1,9 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using TiaGen.Core.Localization;
 using TiaGen.Core.Manifest;
+using TiaGen.Core.Resources;
 using static TiaGen.Core.Planning.PlanningHelpers;
 
 namespace TiaGen.Core.Planning
@@ -33,11 +35,11 @@ namespace TiaGen.Core.Planning
             {
                 if (string.IsNullOrWhiteSpace(dev.Name) || !ValidTiaNameRegex.IsMatch(dev.Name))
                 {
-                    AddError(outcome, "PLAN_HW_DEV_NAME", $"Invalid device name: '{dev.Name}'.", "$.hardware.devices");
+                    AddError(outcome, "PLAN_HW_DEV_NAME", TextFormat.Format(CoreText.Device_InvalidName, dev.Name), "$.hardware.devices");
                 }
                 else if (!deviceNames.Add(dev.Name))
                 {
-                    AddError(outcome, "PLAN_HW_DEV_DUP", $"Duplicate device name: '{dev.Name}'.", "$.hardware.devices");
+                    AddError(outcome, "PLAN_HW_DEV_DUP", TextFormat.Format(CoreText.Device_DuplicateName, dev.Name), "$.hardware.devices");
                 }
 
                 if (!string.IsNullOrWhiteSpace(dev.Group))
@@ -46,7 +48,7 @@ namespace TiaGen.Core.Planning
                     if (segments.Length == 0 || segments.Any(seg => !ValidTiaNameRegex.IsMatch(seg.Trim())))
                     {
                         AddError(outcome, "PLAN_HW_DEV_GROUP",
-                            $"Invalid device group path '{dev.Group}' on device '{dev.Name}'.",
+                            TextFormat.Format(CoreText.Device_InvalidGroupPath, dev.Group, dev.Name),
                             $"$.hardware.devices[{dev.Name}].group");
                     }
                 }
@@ -56,7 +58,7 @@ namespace TiaGen.Core.Planning
                 if (!hasTypeId && !hasMasterCopy && !hasAmlImport)
                 {
                     AddError(outcome, "PLAN_HW_TYPEID",
-                        $"Device '{dev.Name}' must specify either typeIdentifier or fromMasterCopy.",
+                        TextFormat.Format(CoreText.Device_SourceRequired, dev.Name),
                         $"$.hardware.devices[{dev.Name}]");
                 }
                 else if (hasMasterCopy)
@@ -64,13 +66,13 @@ namespace TiaGen.Core.Planning
                     if (string.IsNullOrWhiteSpace(dev.FromMasterCopy.Library) || !libraryAliases.Contains(dev.FromMasterCopy.Library))
                     {
                         AddError(outcome, "PLAN_HW_LIB_REF",
-                            $"Device '{dev.Name}' references unknown library alias '{dev.FromMasterCopy.Library}'.",
+                            TextFormat.Format(CoreText.Device_UnknownLibraryAlias, dev.Name, dev.FromMasterCopy.Library),
                             $"$.hardware.devices[{dev.Name}].fromMasterCopy.library");
                     }
                     if (string.IsNullOrWhiteSpace(dev.FromMasterCopy.Path))
                     {
                         AddError(outcome, "PLAN_HW_LIB_PATH",
-                            $"Device '{dev.Name}' fromMasterCopy.path is required.",
+                            TextFormat.Format(CoreText.Device_MasterCopyPathRequired, dev.Name),
                             $"$.hardware.devices[{dev.Name}].fromMasterCopy.path");
                     }
                 }
@@ -78,7 +80,7 @@ namespace TiaGen.Core.Planning
                 if (dev.Ip != null && !string.IsNullOrWhiteSpace(dev.Ip.Subnet) && !subnetNames.Contains(dev.Ip.Subnet) && !hasAmlImport)
                 {
                     AddError(outcome, "PLAN_HW_SUBNET_REF",
-                        $"Device '{dev.Name}' references undefined subnet '{dev.Ip.Subnet}'.",
+                        TextFormat.Format(CoreText.Device_UndefinedSubnet, dev.Name, dev.Ip.Subnet),
                         $"$.hardware.devices[{dev.Name}].ip.subnet");
                 }
 
@@ -105,7 +107,7 @@ namespace TiaGen.Core.Planning
                 if (!usedSlots.Add($"{slotParent}:{mod.Slot}"))
                 {
                     AddError(outcome, "PLAN_HW_SLOT_CONFLICT",
-                        $"Duplicate slot {mod.Slot} (parent '{slotParent}') on device '{dev.Name}' (module '{mod.Name}').",
+                        TextFormat.Format(CoreText.Device_DuplicateSlot, mod.Slot, slotParent, dev.Name, mod.Name),
                         $"$.hardware.devices[{dev.Name}].modules");
                 }
 
@@ -121,8 +123,8 @@ namespace TiaGen.Core.Planning
                 }
             }
 
-            CheckAddressOverlaps(outcome, dev.Name, "Input", inputRanges);
-            CheckAddressOverlaps(outcome, dev.Name, "Output", outputRanges);
+            CheckAddressOverlaps(outcome, dev.Name, CoreText.Device_InputOverlap, inputRanges);
+            CheckAddressOverlaps(outcome, dev.Name, CoreText.Device_OutputOverlap, outputRanges);
         }
 
         private static void ValidateDeviceSecurity(PlanOutcome outcome, DeviceSpec dev)
@@ -132,7 +134,7 @@ namespace TiaGen.Core.Planning
             if (!AccessLevels.Contains(access))
             {
                 AddError(outcome, "PLAN_HW_SEC_LEVEL",
-                    $"Device '{dev.Name}' uses unknown accessLevel '{access}'. Allowed: {string.Join(", ", AccessLevels)}.",
+                    TextFormat.Format(CoreText.Device_UnknownAccessLevel, dev.Name, access, string.Join(", ", AccessLevels)),
                     $"$.hardware.devices[{dev.Name}].security.accessLevel");
                 return;
             }
@@ -140,7 +142,7 @@ namespace TiaGen.Core.Planning
             if (!string.IsNullOrWhiteSpace(sec.MasterSecretMode) && !MasterSecretModes.Contains(sec.MasterSecretMode))
             {
                 AddError(outcome, "PLAN_HW_MASTER_SECRET_MODE",
-                    $"Device '{dev.Name}' uses unknown masterSecretMode '{sec.MasterSecretMode}'. Allowed: {string.Join(", ", MasterSecretModes)}.",
+                    TextFormat.Format(CoreText.Device_UnknownMasterSecretMode, dev.Name, sec.MasterSecretMode, string.Join(", ", MasterSecretModes)),
                     $"$.hardware.devices[{dev.Name}].security.masterSecretMode");
             }
 
@@ -151,7 +153,7 @@ namespace TiaGen.Core.Planning
             if (!isOpenAccess && string.IsNullOrWhiteSpace(sec.FullAccessPassword))
             {
                 AddError(outcome, "PLAN_HW_SEC_PWD",
-                    $"Device '{dev.Name}' uses accessLevel '{access}', which requires a non-empty fullAccessPassword in TIA Portal V17-V20.",
+                    TextFormat.Format(CoreText.Device_FullAccessPasswordRequired, dev.Name, access),
                     $"$.hardware.devices[{dev.Name}].security.fullAccessPassword");
             }
 
@@ -159,7 +161,7 @@ namespace TiaGen.Core.Planning
                 string.IsNullOrWhiteSpace(sec.MasterSecretPassword))
             {
                 AddError(outcome, "PLAN_HW_MASTER_SECRET_PWD",
-                    $"Device '{dev.Name}' uses masterSecretMode 'Protect', which requires a non-empty masterSecretPassword.",
+                    TextFormat.Format(CoreText.Device_MasterSecretPasswordRequired, dev.Name),
                     $"$.hardware.devices[{dev.Name}].security.masterSecretPassword");
             }
         }
@@ -167,7 +169,7 @@ namespace TiaGen.Core.Planning
         private static void CheckAddressOverlaps(
             PlanOutcome outcome,
             string deviceName,
-            string direction,
+            string overlapText,
             List<(int start, int end, string module)> ranges)
         {
             var sorted = ranges.OrderBy(r => r.start).ToList();
@@ -178,7 +180,7 @@ namespace TiaGen.Core.Planning
                 if (curr.start <= prev.end)
                 {
                     AddError(outcome, "PLAN_HW_IO_OVERLAP",
-                        $"Overlapping {direction} IO address on '{deviceName}': '{prev.module}' ({prev.start}..{prev.end}) overlaps '{curr.module}' ({curr.start}..{curr.end}).",
+                        TextFormat.Format(overlapText, deviceName, prev.module, prev.start, prev.end, curr.module, curr.start, curr.end),
                         $"$.hardware.devices[{deviceName}].modules");
                 }
             }

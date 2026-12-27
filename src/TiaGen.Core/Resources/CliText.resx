@@ -1,0 +1,61 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <resheader name="resmimetype"><value>text/microsoft-resx</value></resheader>
+  <resheader name="version"><value>2.0</value></resheader>
+  <resheader name="reader"><value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
+  <resheader name="writer"><value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
+
+  <data name="Status_Ok" xml:space="preserve"><value>OK</value></data>
+  <data name="Status_Failed" xml:space="preserve"><value>FAILED</value></data>
+  <data name="Severity_Info" xml:space="preserve"><value>Info</value></data>
+  <data name="Severity_Warning" xml:space="preserve"><value>Warning</value></data>
+  <data name="Severity_Error" xml:space="preserve"><value>Error</value></data>
+
+  <data name="Usage_AmlRequired" xml:space="preserve"><value>Option '--aml' is required. Usage: {0}</value></data>
+  <data name="Usage_BackupConflict" xml:space="preserve"><value>Use either '--backup' or '--no-backup', not both.</value></data>
+
+  <data name="Schema_WroteAll" xml:space="preserve"><value>wrote {0} JSON schemas to {1}</value></data>
+  <data name="Schema_WroteFile" xml:space="preserve"><value>wrote {0}</value></data>
+
+  <data name="Doctor_Versions" xml:space="preserve"><value>Target TIA: V{0} | Compiled API: V{1} | Installed V17-V20: {2}</value></data>
+  <data name="Doctor_NoneInstalled" xml:space="preserve"><value>none</value></data>
+  <data name="Doctor_System" xml:space="preserve"><value>System    : {0} | .NET Framework: {1}</value></data>
+  <data name="Doctor_PublicApi" xml:space="preserve"><value>PublicAPI : {0}</value></data>
+  <data name="Doctor_PublicApiCompatibility" xml:space="preserve"><value>PublicAPI : {0} (LTS V{1} API compatibility mode)</value></data>
+  <data name="Doctor_PublicApiNotFound" xml:space="preserve"><value>(not found)</value></data>
+  <data name="Doctor_Whitelist" xml:space="preserve"><value>Whitelist : {0} | Openness Group: {1}</value></data>
+  <data name="Doctor_WhitelistValid" xml:space="preserve"><value>Valid</value></data>
+  <data name="Doctor_WhitelistMissing" xml:space="preserve"><value>Missing/Stale</value></data>
+  <data name="Doctor_Yes" xml:space="preserve"><value>Yes</value></data>
+  <data name="Doctor_No" xml:space="preserve"><value>No</value></data>
+
+  <data name="Whitelist_NoInstallation" xml:space="preserve"><value>No supported TIA Portal installations (V17-V20) were found.</value></data>
+  <data name="Whitelist_Added" xml:space="preserve"><value>V{0}: Whitelisted</value></data>
+  <data name="Whitelist_Failed" xml:space="preserve"><value>V{0}: Failed</value></data>
+
+  <data name="DryRun_Project" xml:space="preserve"><value>Dry-run OK for project '{0}' (targetDevice: {1})</value></data>
+  <data name="DryRun_AutoDetect" xml:space="preserve"><value>auto-detect</value></data>
+  <data name="DryRun_Changes" xml:space="preserve"><value>PLC changes: {0} | HMI changes: {1}</value></data>
+  <data name="DryRun_Blocks" xml:space="preserve"><value>Affected blocks ({0}): {1}</value></data>
+  <data name="DryRun_Types" xml:space="preserve"><value>Affected UDTs ({0}): {1}</value></data>
+
+  <data name="Export_Project" xml:space="preserve"><value>Project: {0} | Format: {1} | Scopes: {2}</value></data>
+  <data name="Export_Stats" xml:space="preserve"><value>Matched devices: {0} | PLC: {1} tagTables ({2} tags), {3} UDTs, {4} blocks, {5} TOs | HMI: {6} tagTables ({7} tags), {8} screens, {9} conns, {10} scripts | VFD: {11} DOs ({12} params) | Skipped: {13}</value></data>
+
+  <data name="Report_Compiler" xml:space="preserve"><value>Compiler: {0} (Errors: {1}, Warnings: {2})</value></data>
+  <data name="Report_Artifact" xml:space="preserve"><value>Artifact: {0}</value></data>
+
+  <data name="Topology_Project" xml:space="preserve"><value>Project: {0} (Depth: {1})</value></data>
+  <data name="Topology_Subnets" xml:space="preserve"><value>Subnets:</value></data>
+  <data name="Topology_IoSystems" xml:space="preserve"><value>PROFINET IO-Systems:</value></data>
+  <data name="Topology_IoSystem" xml:space="preserve"><value>{0} [Controller: {1}] -&gt; IO-Devices: {2}</value></data>
+  <data name="Topology_Devices" xml:space="preserve"><value>Devices ({0}):</value></data>
+  <data name="Topology_DeviceGroup" xml:space="preserve"><value>[Group: {0}]</value></data>
+  <data name="Topology_IoController" xml:space="preserve"><value>IO-Controller={0}</value></data>
+  <data name="Topology_Plc" xml:space="preserve"><value>PLC: {0} blocks, {1} UDTs, {2} tag tables ({3} tags), {4} TOs</value></data>
+  <data name="Topology_BlockGroup" xml:space="preserve"><value>BlockGroup: {0} ({1})</value></data>
+  <data name="Topology_Hmi" xml:space="preserve"><value>HMI ({0}): screens={1}, templates={2}, popups={3}, tagTables={4}, connections={5}, scripts={6}, textLists={7}</value></data>
+  <data name="Topology_HmiWithAlarms" xml:space="preserve"><value>HMI ({0}): screens={1}, templates={2}, popups={3}, tagTables={4}, connections={5}, scripts={6}, textLists={7}, alarms={8}</value></data>
+  <data name="Topology_Drive" xml:space="preserve"><value>VFD: {0} drive objects, {1} telegrams</value></data>
+  <data name="Topology_Telegram" xml:space="preserve"><value>Telegram: {0}</value></data>
+</root>

@@ -393,6 +393,43 @@ function Test-RebuildSettings {
     $Notes | Where-Object { $_ } | ForEach-Object { Write-Host "    $_" -ForegroundColor Yellow }
 }
 
+# The translations are embedded in tiagen.exe, so CI cannot check them. Each language must return its own
+# text, both from the option and from the environment, and an unsupported code must be refused.
+function Test-Language {
+    $watch = [System.Diagnostics.Stopwatch]::StartNew()
+    $lines = @()
+    $passed = $true
+    $texts = @{}
+    foreach ($code in 'en', 'de', 'pl') {
+        $texts[$code] = (& $ExePath --lang $code --help) -join "`n"
+        $result = ((& $ExePath capabilities --lang $code --json) -join "`n") | ConvertFrom-Json
+        $lines += "--lang ${code}: exit $LASTEXITCODE, Language '$($result.Language)', help $($texts[$code].Length) characters"
+        if ($LASTEXITCODE -ne 0 -or $result.Language -ne $code -or -not $texts[$code]) { $passed = $false }
+    }
+    if (@($texts.Values | Sort-Object -Unique).Count -ne 3) {
+        $lines += 'The help text is the same in two languages.'
+        $passed = $false
+    }
+
+    $env:TIAGEN_LANG = 'de'
+    $fromEnvironment = (& $ExePath --help) -join "`n"
+    $env:TIAGEN_LANG = 'en'
+    $lines += "TIAGEN_LANG=de gives the German help: $($fromEnvironment -eq $texts['de'])"
+    if ($fromEnvironment -ne $texts['de']) { $passed = $false }
+
+    $refused = ((& $ExePath capabilities --lang xx --json) -join "`n") | ConvertFrom-Json
+    $refusedExit = $LASTEXITCODE
+    $refusedCode = @($refused.Diagnostics)[0].Code
+    $lines += "--lang xx: exit $refusedExit, $refusedCode"
+    if ($refusedExit -ne 1 -or $refusedCode -ne 'CLI_USAGE') { $passed = $false }
+
+    $log = '{0:00}-languages.log' -f ($steps.Count + 1)
+    [System.IO.File]::WriteAllText((Join-Path $logDir $log), ($lines -join [Environment]::NewLine), $utf8)
+    $status = if ($passed) { 'PASS' } else { 'FAIL' }
+    Add-StepResult -Name 'Languages' -Status $status -ExitCode $null -Seconds $watch.Elapsed.TotalSeconds -Log $log
+    if (-not $passed) { $lines | ForEach-Object { Write-Host "    $_" -ForegroundColor Red } }
+}
+
 function Write-MaskedPackage {
     $maskedDir = Join-Path $runDir 'package'
     $pairs = @()
@@ -423,8 +460,11 @@ function Write-MaskedPackage {
 }
 
 $previousEncoding = [Console]::OutputEncoding
+$previousLanguage = $env:TIAGEN_LANG
 try {
     [Console]::OutputEncoding = $utf8
+    # English logs from every station; Invoke-Build also reads an English message.
+    $env:TIAGEN_LANG = 'en'
     Write-Host "TiaGen $expectedVersion, TIA Portal V$TiaVersion, results: $runDir"
 
     # The examples are copied because the variants below change the manifests.
@@ -531,9 +571,13 @@ try {
             Skip-Step 'Check rebuild settings'
         }
     }
+
+    # Offline, but last, so the numbers of the steps above stay as they are in older results.
+    Test-Language
 }
 finally {
     [Console]::OutputEncoding = $previousEncoding
+    $env:TIAGEN_LANG = $previousLanguage
 }
 
 $failed = @($steps | Where-Object { $_.Status -ne 'PASS' })

@@ -8,8 +8,10 @@ using Siemens.Engineering;
 using Siemens.Engineering.HW;
 using Siemens.Engineering.MC.Drives;
 using TiaGen.Core.Hardware;
+using TiaGen.Core.Localization;
 using TiaGen.Core.Manifest;
 using TiaGen.Core.Reporting;
+using TiaGen.Core.Resources;
 
 namespace TiaGen.Openness.Executors
 {
@@ -21,14 +23,12 @@ namespace TiaGen.Openness.Executors
             List<DriveObject> drives = FindDriveObjects(device);
             if (drives.Count == 0)
             {
-                throw new InvalidOperationException(
-                    $"Device '{device.Name}' has a 'drive' section but no Startdrive drive object " +
-                    "(is Startdrive installed and is this a drive, not a GSD device?).");
+                throw new InvalidOperationException(TextFormat.Format(OpennessText.Drive_NoDriveObject, device.Name));
             }
             if (drives.Count > 1)
             {
                 warnings.AddWarning("DRIVE_OBJECT_AMBIGUOUS",
-                    $"Device '{device.Name}' has {drives.Count} drive objects; the 'drive' section was not written.");
+                    TextFormat.Format(OpennessText.Drive_MultipleDriveObjects, device.Name, drives.Count));
                 return;
             }
 
@@ -66,7 +66,7 @@ namespace TiaGen.Openness.Executors
             Telegram telegram = FindMainTelegram(drive);
             if (telegram == null)
             {
-                warnings.AddWarning("DRIVE_TELEGRAM_NOT_SET", $"Device '{deviceName}': the drive has no telegram.");
+                warnings.AddWarning("DRIVE_TELEGRAM_NOT_SET", TextFormat.Format(OpennessText.Drive_NoTelegram, deviceName));
                 return;
             }
 
@@ -76,7 +76,7 @@ namespace TiaGen.Openness.Executors
                 if (error != null)
                 {
                     warnings.AddWarning("DRIVE_TELEGRAM_NOT_SET",
-                        $"Device '{deviceName}': telegram {spec.Number} was not set ({error}); addresses were not changed.");
+                        TextFormat.Format(OpennessText.Drive_TelegramNotSet, deviceName, spec.Number, error));
                     return;
                 }
                 telegram = FindMainTelegram(drive);
@@ -92,7 +92,7 @@ namespace TiaGen.Openness.Executors
             if (!start.HasValue) return;
 
             Address address = telegram?.Addresses.Cast<Address>().FirstOrDefault(a => a.IoType == ioType);
-            string error = address == null ? $"the telegram has no {ioType} address" : null;
+            string error = address == null ? TextFormat.Format(OpennessText.Drive_TelegramNoAddress, ioType) : null;
             if (address != null && address.StartAddress != start.Value)
             {
                 try
@@ -108,7 +108,7 @@ namespace TiaGen.Openness.Executors
             if (error != null)
             {
                 warnings.AddWarning("DRIVE_TELEGRAM_NOT_SET",
-                    $"Device '{deviceName}': {ioType} start address {start} was not set ({error}).");
+                    TextFormat.Format(OpennessText.Drive_StartAddressNotSet, deviceName, ioType, start, error));
             }
         }
 
@@ -128,15 +128,15 @@ namespace TiaGen.Openness.Executors
                 else
                 {
                     warnings.AddWarning("DRIVE_PARAMETER_NOT_FOUND",
-                        $"Device '{deviceName}': drive parameter '{spec.Name}' does not exist.");
+                        TextFormat.Format(OpennessText.Drive_ParameterNotFound, deviceName, spec.Name));
                 }
             }
 
-            // One parameter can unlock or re-range another, hence several passes.
+            // [ALGORITHM AND MATH] One parameter can unlock or re-range another, hence several passes.
             foreach (var failed in MultiPass.Run(present, spec => Write(byName[spec.Name], spec.Value)))
             {
                 warnings.AddWarning("DRIVE_PARAMETER_NOT_SET",
-                    $"Device '{deviceName}': '{failed.Key.Name}' = '{failed.Key.Value}' was not set ({failed.Value}).");
+                    TextFormat.Format(OpennessText.Drive_ParameterNotSet, deviceName, failed.Key.Name, failed.Key.Value, failed.Value));
             }
         }
 

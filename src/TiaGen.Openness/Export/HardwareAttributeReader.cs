@@ -3,6 +3,8 @@ using System.Collections.Generic;
 using Siemens.Engineering;
 using Siemens.Engineering.HW;
 using TiaGen.Core.Hardware;
+using TiaGen.Core.Localization;
+using TiaGen.Core.Resources;
 
 namespace TiaGen.Openness.Export
 {
@@ -35,14 +37,14 @@ namespace TiaGen.Openness.Export
                         ["ioType"] = channel.IoType.ToString()
                     };
                     Dictionary<string, object> attributes = ReadAttributes(
-                        (IEngineeringObject)channel, $"{path}, channel {channel.Number}", reportValues: true);
+                        (IEngineeringObject)channel, TextFormat.Format(OpennessText.Export_HardwareChannel, path, channel.Number), reportValues: true);
                     if (attributes.Count > 0) entry["attributes"] = attributes;
                     channels.Add(entry);
                 }
             }
             catch (Exception ex) when (!(ex is NonRecoverableException))
             {
-                Failures.Add($"{path}, channels: {ex.Message}");
+                Failures.Add(TextFormat.Format(OpennessText.Export_HardwareChannels, path, ex.Message));
             }
             return channels;
         }

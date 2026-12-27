@@ -16,7 +16,7 @@ namespace TiaGen.Core.IO
             string directory = Path.GetDirectoryName(target);
             if (!string.IsNullOrEmpty(directory)) Directory.CreateDirectory(directory);
 
-            // Next to the target, so the final step is a rename on the same volume.
+            // [INTENT AND RATIONALE] Next to the target, so the final step is a rename on the same volume.
             string temporary = target + "." + Path.GetRandomFileName() + ".tmp";
             var stream = new FileStream(temporary, FileMode.CreateNew, FileAccess.Write, FileShare.None);
             try

@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Xml.Linq;
 using TiaGen.Core.Manifest;
+using TiaGen.Core.Resources;
 using static TiaGen.Core.Hmi.HmiDocument;
 using static TiaGen.Core.Hmi.HmiTextElements;
 
@@ -19,7 +20,7 @@ namespace TiaGen.Core.Hmi
         {
             if (screen == null) throw new ArgumentNullException(nameof(screen));
             if (string.IsNullOrWhiteSpace(screen.Name))
-                throw new ArgumentException($"HMI {containerKind} name is required.", nameof(screen));
+                throw new ArgumentException(NameRequiredMessage(containerKind), nameof(screen));
 
             var langs = NormalizeLanguages(languages);
             int nextId = 0;
@@ -109,6 +110,15 @@ namespace TiaGen.Core.Hmi
 
             screenEl.Add(rootObjects);
             return SerializeDocument(screenEl, tiaMajorVersion);
+        }
+
+        private static string NameRequiredMessage(string containerKind)
+        {
+            if (string.Equals(containerKind, "Popup", StringComparison.OrdinalIgnoreCase))
+                return CoreText.Hmi_XmlPopupNameRequired;
+            if (string.Equals(containerKind, "Template", StringComparison.OrdinalIgnoreCase))
+                return CoreText.Hmi_XmlTemplateNameRequired;
+            return CoreText.Hmi_XmlScreenNameRequired;
         }
     }
 }

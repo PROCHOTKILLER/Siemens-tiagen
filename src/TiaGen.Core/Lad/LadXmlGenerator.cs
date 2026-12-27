@@ -54,7 +54,7 @@ namespace TiaGen.Core.Lad
                 attrList.Add(new XElement("AutoNumber", spec.AutoNumber ? "true" : "false"));
             }
 
-            // CyclicTime and PhaseOffset are left out on purpose, see CyclicInterruptTiming.
+            // [INTENT AND RATIONALE] CyclicTime and PhaseOffset are left out on purpose, see CyclicInterruptTiming.
             attrList.Add(new XElement("Interface", LadInterfaceWriter.BuildInterfaceSections(spec, langs)));
             attrList.Add(new XElement("MemoryLayout", spec.OptimizedAccess ? "Optimized" : "Standard"));
             attrList.Add(new XElement("Name", spec.Name));

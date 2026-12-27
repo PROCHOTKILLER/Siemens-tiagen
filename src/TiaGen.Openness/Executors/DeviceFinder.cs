@@ -3,7 +3,9 @@ using System.Collections.Generic;
 using System.Linq;
 using Siemens.Engineering;
 using Siemens.Engineering.HW;
+using TiaGen.Core.Localization;
 using TiaGen.Core.Reporting;
+using TiaGen.Core.Resources;
 using TiaGen.Openness.Inspection;
 
 namespace TiaGen.Openness.Executors
@@ -28,7 +30,7 @@ namespace TiaGen.Openness.Executors
             if (!string.IsNullOrWhiteSpace(requestedName))
             {
                 return Find(project, requestedName)
-                    ?? throw new ToolException("TARGET_DEVICE_NOT_FOUND", $"Target {kind} device '{requestedName}' not found in project '{project.Name}'.");
+                    ?? throw new ToolException("TARGET_DEVICE_NOT_FOUND", TextFormat.Format(OpennessText.Device_TargetNotFound, kind, requestedName, project.Name));
             }
 
             List<Device> candidates = ProjectTopologyService.EnumerateAllDevices(project)
@@ -40,10 +42,10 @@ namespace TiaGen.Openness.Executors
 
             if (candidates.Count == 1) return candidates[0];
             if (candidates.Count == 0)
-                throw new ToolException("TARGET_DEVICE_NOT_FOUND", $"No {kind} devices found in project '{project.Name}'.");
+                throw new ToolException("TARGET_DEVICE_NOT_FOUND", TextFormat.Format(OpennessText.Device_NoneFound, kind, project.Name));
 
             throw new ToolException("TARGET_DEVICE_AMBIGUOUS",
-                $"Project '{project.Name}' contains multiple {kind} devices ({string.Join(", ", candidates.Select(d => d.Name))}). Specify --device <name>.");
+                TextFormat.Format(OpennessText.Device_Multiple, project.Name, kind, string.Join(", ", candidates.Select(d => d.Name))));
         }
     }
 }

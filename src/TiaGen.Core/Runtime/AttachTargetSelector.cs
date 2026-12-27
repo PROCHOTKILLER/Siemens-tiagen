@@ -2,7 +2,9 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using TiaGen.Core.Localization;
 using TiaGen.Core.Reporting;
+using TiaGen.Core.Resources;
 
 namespace TiaGen.Core.Runtime
 {
@@ -15,7 +17,7 @@ namespace TiaGen.Core.Runtime
         public static int Select(IReadOnlyList<string> openProjects, string requestedFile)
         {
             if (openProjects == null || openProjects.Count == 0)
-                throw new ToolException("TIA_ATTACH_NO_INSTANCE", "No running TIA Portal instance found to attach to.");
+                throw new ToolException("TIA_ATTACH_NO_INSTANCE", CoreText.Runtime_AttachNoInstance);
 
             for (int i = 0; i < openProjects.Count; i++)
             {
@@ -25,10 +27,9 @@ namespace TiaGen.Core.Runtime
 
             if (openProjects.Count == 1) return 0;
 
-            string list = string.Join(", ", openProjects.Select(p => string.IsNullOrWhiteSpace(p) ? "(no project open)" : $"'{p}'"));
+            string list = string.Join(", ", openProjects.Select(p => string.IsNullOrWhiteSpace(p) ? CoreText.Runtime_NoProjectOpen : $"'{p}'"));
             throw new ToolException("TIA_ATTACH_AMBIGUOUS",
-                $"{openProjects.Count} TIA Portal instances are running and none has '{requestedFile}' open: {list}. " +
-                "Open the project in one of them, close the others, or run without --attach.", requestedFile);
+                TextFormat.Format(CoreText.Runtime_AttachAmbiguous, openProjects.Count, requestedFile, list), requestedFile);
         }
 
         public static bool IsSameFile(string left, string right)

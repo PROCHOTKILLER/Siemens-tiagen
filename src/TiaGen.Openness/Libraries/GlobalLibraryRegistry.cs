@@ -7,8 +7,10 @@ using Siemens.Engineering;
 using Siemens.Engineering.Library;
 using Siemens.Engineering.Library.MasterCopies;
 using Siemens.Engineering.Library.Types;
+using TiaGen.Core.Localization;
 using TiaGen.Core.Planning;
 using TiaGen.Core.Reporting;
+using TiaGen.Core.Resources;
 
 namespace TiaGen.Openness.Libraries
 {
@@ -56,7 +58,7 @@ namespace TiaGen.Openness.Libraries
         public ILibrary GetLibrary(string alias)
         {
             if (string.IsNullOrWhiteSpace(alias) || !_libraries.TryGetValue(alias, out ILibrary lib))
-                throw new InvalidOperationException($"Library alias '{alias}' is not registered or opened.");
+                throw new InvalidOperationException(TextFormat.Format(OpennessText.Library_AliasNotOpened, alias));
             return lib;
         }
 
@@ -65,7 +67,7 @@ namespace TiaGen.Openness.Libraries
             ILibrary library = GetLibrary(alias);
             string[] segments = SplitPath(slashPath);
             if (segments.Length == 0)
-                throw new InvalidOperationException($"Empty MasterCopy path for library '{alias}'.");
+                throw new InvalidOperationException(TextFormat.Format(OpennessText.Library_EmptyMasterCopyPath, alias));
 
             MasterCopyFolder current = library.MasterCopyFolder;
             for (int i = 0; i < segments.Length - 1; i++)
@@ -74,7 +76,7 @@ namespace TiaGen.Openness.Libraries
                 if (current == null)
                 {
                     throw new InvalidOperationException(
-                        $"MasterCopy folder '{segments[i]}' not found in path '{slashPath}' of library '{alias}'.");
+                        TextFormat.Format(OpennessText.Library_MasterCopyFolderNotFound, segments[i], slashPath, alias));
                 }
             }
 
@@ -83,7 +85,7 @@ namespace TiaGen.Openness.Libraries
             if (copy == null)
             {
                 throw new InvalidOperationException(
-                    $"MasterCopy '{leaf}' not found at '{slashPath}' in library '{alias}'.");
+                    TextFormat.Format(OpennessText.Library_MasterCopyNotFound, leaf, slashPath, alias));
             }
 
             return copy;
@@ -94,7 +96,7 @@ namespace TiaGen.Openness.Libraries
             ILibrary library = GetLibrary(alias);
             string[] segments = SplitPath(slashPath);
             if (segments.Length == 0)
-                throw new InvalidOperationException($"Empty LibraryType path for library '{alias}'.");
+                throw new InvalidOperationException(TextFormat.Format(OpennessText.Library_EmptyTypePath, alias));
 
             LibraryTypeFolder current = library.TypeFolder;
             for (int i = 0; i < segments.Length - 1; i++)
@@ -103,7 +105,7 @@ namespace TiaGen.Openness.Libraries
                 if (current == null)
                 {
                     throw new InvalidOperationException(
-                        $"Library Type folder '{segments[i]}' not found in path '{slashPath}' of library '{alias}'.");
+                        TextFormat.Format(OpennessText.Library_TypeFolderNotFound, segments[i], slashPath, alias));
                 }
             }
 
@@ -112,14 +114,14 @@ namespace TiaGen.Openness.Libraries
             if (libType == null)
             {
                 throw new InvalidOperationException(
-                    $"Library Type '{leaf}' not found at '{slashPath}' in library '{alias}'.");
+                    TextFormat.Format(OpennessText.Library_TypeNotFound, leaf, slashPath, alias));
             }
 
             var versions = libType.Versions.Cast<LibraryTypeVersion>().ToList();
             if (versions.Count == 0)
             {
                 throw new InvalidOperationException(
-                    $"Library Type '{slashPath}' in library '{alias}' has no published versions.");
+                    TextFormat.Format(OpennessText.Library_TypeNotPublished, slashPath, alias));
             }
 
             if (string.IsNullOrWhiteSpace(requestedVersion) ||
@@ -134,7 +136,7 @@ namespace TiaGen.Openness.Libraries
             {
                 string available = string.Join(", ", versions.OrderBy(v => v.VersionNumber).Select(v => v.VersionNumber.ToString()));
                 throw new InvalidOperationException(
-                    $"Version '{requestedVersion}' of Library Type '{slashPath}' not found in '{alias}'. Available: [{available}].");
+                    TextFormat.Format(OpennessText.Library_VersionNotFound, requestedVersion, slashPath, alias, available));
             }
 
             return exact;
@@ -160,8 +162,7 @@ namespace TiaGen.Openness.Libraries
             if (method == null)
             {
                 throw new InvalidOperationException(
-                    $"Target composition '{targetComposition.GetType().Name}' does not support CreateFrom({versionType.Name}). " +
-                    "Verify that targetKind matches the library type (e.g. 'Block' for FB/FC types, 'Udt' for PLC data types).");
+                    TextFormat.Format(OpennessText.Library_NoCreateFrom, targetComposition.GetType().Name, versionType.Name));
             }
 
             try
@@ -215,7 +216,7 @@ namespace TiaGen.Openness.Libraries
                     {
                         Code = "LIBRARY_CLOSE_FAILED",
                         Severity = DiagnosticSeverity.Warning,
-                        Message = "A global library could not be closed: " + ex.Message
+                        Message = TextFormat.Format(OpennessText.Library_CloseFailed, ex.Message)
                     });
                 }
             }

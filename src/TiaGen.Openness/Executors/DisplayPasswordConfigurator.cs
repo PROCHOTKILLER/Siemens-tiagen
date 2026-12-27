@@ -5,6 +5,8 @@ using System.Security;
 using Siemens.Engineering;
 using Siemens.Engineering.HW;
 using Siemens.Engineering.HW.Features;
+using TiaGen.Core.Localization;
+using TiaGen.Core.Resources;
 
 namespace TiaGen.Openness.Executors
 {
@@ -36,8 +38,8 @@ namespace TiaGen.Openness.Executors
                     .ToList();
 
                 throw new InvalidOperationException(
-                    $"DisplayProtection.SetPassword failed on '{item.Name}': {ex.Message} | " +
-                    $"ServiceMembers=[{serviceMembers}] | ItemSecurityAttrs=[{string.Join(", ", itemAttrs)}]",
+                    TextFormat.Format(OpennessText.Hardware_DisplayPasswordFailed,
+                        item.Name, ex.Message, serviceMembers, string.Join(", ", itemAttrs)),
                     ex);
             }
         }
@@ -108,7 +110,7 @@ namespace TiaGen.Openness.Executors
                 }
                 catch
                 {
-                    // Skip non-boolean or read-restricted attributes and continue probing
+                    // [ERROR HANDLING AND EDGE CASES] Skip non-boolean or read-restricted attributes and continue probing
                 }
             }
 

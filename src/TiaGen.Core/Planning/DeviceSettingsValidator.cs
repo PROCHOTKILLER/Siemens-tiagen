@@ -1,8 +1,10 @@
 using System.Collections.Generic;
 using System.IO;
 using TiaGen.Core.Hardware;
+using TiaGen.Core.Localization;
 using TiaGen.Core.Manifest;
 using TiaGen.Core.Reporting;
+using TiaGen.Core.Resources;
 using static TiaGen.Core.Planning.PlanningHelpers;
 
 namespace TiaGen.Core.Planning
@@ -32,7 +34,7 @@ namespace TiaGen.Core.Planning
                 else if (!string.IsNullOrWhiteSpace(device.ItemSettingsDevice))
                 {
                     AddError(outcome, "PLAN_HW_SETTINGS_DEVICE",
-                        "itemSettingsDevice has no effect without itemSettingsFile.", path + ".itemSettingsDevice");
+                        CoreText.Device_SettingsDeviceWithoutFile, path + ".itemSettingsDevice");
                 }
 
                 if (settings.InlineItems.Count > 0 || settings.FileItems.Count > 0)
@@ -48,14 +50,14 @@ namespace TiaGen.Core.Planning
             if (!File.Exists(file))
             {
                 AddError(outcome, "PLAN_HW_SETTINGS_FILE",
-                    $"Item settings file not found: {device.ItemSettingsFile}", path + ".itemSettingsFile");
+                    TextFormat.Format(CoreText.Device_SettingsFileNotFound, device.ItemSettingsFile), path + ".itemSettingsFile");
                 return;
             }
 
             var source = string.IsNullOrWhiteSpace(device.ItemSettingsDevice) ? device.Name : device.ItemSettingsDevice;
             if (!HardwareExportReader.TryRead(file, source, out var items, out var error))
             {
-                AddError(outcome, "PLAN_HW_SETTINGS_FILE", $"Item settings: {error}.", path + ".itemSettingsFile");
+                AddError(outcome, "PLAN_HW_SETTINGS_FILE", TextFormat.Format(CoreText.Device_SettingsReadError, error), path + ".itemSettingsFile");
                 return;
             }
 
@@ -65,7 +67,7 @@ namespace TiaGen.Core.Planning
             if (items.Count == 0)
             {
                 outcome.Diagnostics.AddWarning("PLAN_HW_SETTINGS_EMPTY",
-                    $"Device '{source}' in the item settings file has no item attributes (exported by an older version?).",
+                    TextFormat.Format(CoreText.Device_SettingsNoAttributes, source),
                     path + ".itemSettingsFile");
             }
         }
@@ -74,7 +76,7 @@ namespace TiaGen.Core.Planning
         {
             if (string.IsNullOrWhiteSpace(item?.Item))
             {
-                AddError(outcome, "PLAN_HW_SETTINGS_ITEM", "itemSettings entry requires 'item'.", path);
+                AddError(outcome, "PLAN_HW_SETTINGS_ITEM", CoreText.Device_SettingsItemRequired, path);
                 return false;
             }
 
@@ -84,7 +86,7 @@ namespace TiaGen.Core.Planning
                 if (channel?.Number == null || channel.Number < 0)
                 {
                     AddError(outcome, "PLAN_HW_SETTINGS_CHANNEL",
-                        $"Every channel of item '{item.Item}' requires a 'number' of 0 or more.", path);
+                        TextFormat.Format(CoreText.Device_SettingsChannelNumber, item.Item), path);
                     valid = false;
                     continue;
                 }
@@ -101,13 +103,13 @@ namespace TiaGen.Core.Planning
                 if (ItemSettingsExclusions.IsSecret(pair.Key))
                 {
                     AddError(outcome, "PLAN_HW_SETTINGS_SECRET",
-                        $"Attribute '{pair.Key}' is not allowed in itemSettings; use devices[].security.", path);
+                        TextFormat.Format(CoreText.Device_SettingsSecretAttribute, pair.Key), path);
                     valid = false;
                 }
                 else if (!IsScalar(pair.Value))
                 {
                     AddError(outcome, "PLAN_HW_SETTINGS_VALUE",
-                        $"Attribute '{pair.Key}' requires a boolean, number or string value.", path);
+                        TextFormat.Format(CoreText.Device_SettingsAttributeValue, pair.Key), path);
                     valid = false;
                 }
             }

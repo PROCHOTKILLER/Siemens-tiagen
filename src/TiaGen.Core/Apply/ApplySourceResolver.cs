@@ -3,8 +3,10 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using TiaGen.Core.Lad;
+using TiaGen.Core.Localization;
 using TiaGen.Core.Manifest;
 using TiaGen.Core.Planning;
+using TiaGen.Core.Resources;
 
 namespace TiaGen.Core.Apply
 {
@@ -33,7 +35,7 @@ namespace TiaGen.Core.Apply
             {
                 if (string.IsNullOrWhiteSpace(source.File))
                 {
-                    outcome.AddError("APPLY_SRC_EMPTY", "Source file path is empty.", jsonPath);
+                    outcome.AddError("APPLY_SRC_EMPTY", CoreText.Apply_SourcePathEmpty, jsonPath);
                     continue;
                 }
 
@@ -43,14 +45,14 @@ namespace TiaGen.Core.Apply
                 if (!AllowedSourceExts.Contains(ext) || (string.Equals(ext, ".json", StringComparison.OrdinalIgnoreCase) && !isLad))
                 {
                     outcome.AddError("APPLY_SRC_EXT",
-                        $"Unsupported source extension '{ext}' for '{source.File}'. Allowed: .scl, .udt, .db, .awl, .xml, .lad.json.",
+                        TextFormat.Format(CoreText.Apply_SourceExtensionUnsupported, ext, source.File),
                         jsonPath);
                     continue;
                 }
 
                 if (!File.Exists(file))
                 {
-                    outcome.AddError("APPLY_SRC_MISSING", $"Source file not found: {file}", jsonPath);
+                    outcome.AddError("APPLY_SRC_MISSING", TextFormat.Format(CoreText.Apply_SourceNotFound, file), jsonPath);
                     continue;
                 }
 
@@ -63,15 +65,15 @@ namespace TiaGen.Core.Apply
                 }
                 catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException || ex is InvalidDataException)
                 {
-                    // Without the block names the protection guards cannot check anything.
+                    // [WARNINGS AND CONSEQUENCES] Without the block names the protection guards cannot check anything.
                     outcome.AddError(isLad ? "APPLY_LAD_PARSE" : "APPLY_SRC_UNREADABLE",
-                        $"Cannot determine which blocks '{file}' changes: {ex.Message}", jsonPath);
+                        TextFormat.Format(CoreText.Apply_SourceBlocksUnknown, file, ex.Message), jsonPath);
                     continue;
                 }
 
                 if (SourceKinds.IsDataBlockImport(source.Kind) && !string.Equals(ext, ".xml", StringComparison.OrdinalIgnoreCase))
                 {
-                    outcome.AddError("APPLY_SRC_EXT", $"Source '{source.File}' of kind 'XmlDb' must be a .xml (SimaticML) file.", jsonPath);
+                    outcome.AddError("APPLY_SRC_EXT", TextFormat.Format(CoreText.Apply_XmlDbNotXml, source.File), jsonPath);
                     continue;
                 }
 
@@ -108,7 +110,7 @@ namespace TiaGen.Core.Apply
                     xml = Resolve(baseDir, spec.ImportXml);
                     if (!File.Exists(xml))
                     {
-                        outcome.AddError("APPLY_TO_XML_MISSING", $"Technology Object XML not found: {xml}", jsonPath);
+                        outcome.AddError("APPLY_TO_XML_MISSING", TextFormat.Format(CoreText.Apply_ToXmlNotFound, xml), jsonPath);
                     }
                     else
                     {
@@ -120,7 +122,7 @@ namespace TiaGen.Core.Apply
                         catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException || ex is InvalidDataException)
                         {
                             outcome.AddError("APPLY_TO_XML_UNREADABLE",
-                                $"Cannot determine which Technology Object '{xml}' changes: {ex.Message}", jsonPath);
+                                TextFormat.Format(CoreText.Apply_ToUnknown, xml, ex.Message), jsonPath);
                         }
                     }
                 }
@@ -138,7 +140,7 @@ namespace TiaGen.Core.Apply
             LadBlockSpec block = LadValidator.LoadFromFile(file);
             outcome.Diagnostics.AddRange(LadValidator.Validate(block, Path.GetFileName(file)));
             if (string.IsNullOrWhiteSpace(block.Name))
-                throw new InvalidDataException("the block has no name.");
+                throw new InvalidDataException(CoreText.Apply_BlockWithoutName);
 
             affectedBlocks.Add(block.Name.Trim());
             return string.Equals(block.BlockType, "OB", StringComparison.OrdinalIgnoreCase) ? "LadOb" : "Lad";

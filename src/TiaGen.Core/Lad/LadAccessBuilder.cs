@@ -131,7 +131,7 @@ namespace TiaGen.Core.Lad
 
                     foreach (string idxExpr in LadSymbolParser.SplitTopLevelCommas(indexInner))
                     {
-                        // Nested array index Access has NO UId attribute in TIA Portal FlgNet/v4
+                        // [WARNINGS AND CONSEQUENCES] Nested array index Access has NO UId attribute in TIA Portal FlgNet/v4
                         compEl.Add(BuildAccessElement(idxExpr.Trim(), "DInt", uid: null));
                     }
 

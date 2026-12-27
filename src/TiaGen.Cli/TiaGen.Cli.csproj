@@ -24,6 +24,16 @@
       <EmbeddedResource Include="@(_EmbedDlls)">
         <LogicalName>TiaGen.Embedded.%(Filename)%(Extension)</LogicalName>
       </EmbeddedResource>
+
+      <!-- Translations: ...\de\TiaGen.Core.resources.dll becomes TiaGen.Embedded.de.TiaGen.Core.resources.dll.
+           Program.cs looks them up by this name. -->
+      <_EmbedSatellites Include="@(ReferenceCopyLocalPaths)"
+                        Condition="'%(ReferenceCopyLocalPaths.Filename)%(ReferenceCopyLocalPaths.Extension)' == 'TiaGen.Core.resources.dll'" />
+      <EmbeddedResource Include="@(_EmbedSatellites)" WithCulture="false">
+        <LogicalName>TiaGen.Embedded.$([System.String]::Copy('%(_EmbedSatellites.DestinationSubDirectory)').TrimEnd('\/')).%(Filename)%(Extension)</LogicalName>
+      </EmbeddedResource>
     </ItemGroup>
+    <Error Condition="'@(_EmbedSatellites->Count())' != '2'"
+           Text="Expected the de and pl satellite assemblies of TiaGen.Core, found: @(_EmbedSatellites)." />
   </Target>
 </Project>

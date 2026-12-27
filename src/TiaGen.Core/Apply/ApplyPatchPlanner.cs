@@ -4,8 +4,10 @@ using System.IO;
 using System.Linq;
 using System.Text.RegularExpressions;
 using TiaGen.Core.Json;
+using TiaGen.Core.Localization;
 using TiaGen.Core.Manifest;
 using TiaGen.Core.Planning;
+using TiaGen.Core.Resources;
 
 namespace TiaGen.Core.Apply
 {
@@ -25,19 +27,19 @@ namespace TiaGen.Core.Apply
             var outcome = new ApplyPlanOutcome();
             if (request == null)
             {
-                outcome.AddError("APPLY_001", "Apply request is null.", "$");
+                outcome.AddError("APPLY_001", CoreText.Apply_RequestNull, "$");
                 return outcome;
             }
 
             if (string.IsNullOrWhiteSpace(request.ProjectPath))
             {
-                outcome.AddError("APPLY_PROJECT", "Project path (.ap17) is required.", "$.projectPath");
+                outcome.AddError("APPLY_PROJECT", CoreText.Apply_ProjectPathRequired, "$.projectPath");
                 return outcome;
             }
 
             string absProject = Path.GetFullPath(request.ProjectPath);
             if (!File.Exists(absProject))
-                outcome.AddError("APPLY_PROJECT_MISSING", $"TIA project file not found: {absProject}", "$.projectPath");
+                outcome.AddError("APPLY_PROJECT_MISSING", TextFormat.Format(CoreText.Apply_ProjectNotFound, absProject), "$.projectPath");
 
             if (!TryLoadPatch(request, outcome, out ApplyPatchDocument doc, out string baseDir))
                 return outcome;
@@ -85,7 +87,7 @@ namespace TiaGen.Core.Apply
             if (!hasPlc && hmi == null && !outcome.HasErrors)
             {
                 outcome.AddError("APPLY_EMPTY",
-                    "No changes specified. Provide --patch <file.json> and/or --file, --tag, --set-start-value, or --delete-block.",
+                    CoreText.Apply_NoChanges,
                     "$");
             }
 
@@ -131,7 +133,7 @@ namespace TiaGen.Core.Apply
             string absPatch = Path.GetFullPath(request.PatchFile);
             if (!File.Exists(absPatch))
             {
-                outcome.AddError("APPLY_PATCH_MISSING", $"Patch file not found: {absPatch}", "$.patchFile");
+                outcome.AddError("APPLY_PATCH_MISSING", TextFormat.Format(CoreText.Apply_PatchNotFound, absPatch), "$.patchFile");
                 return false;
             }
 
@@ -143,7 +145,7 @@ namespace TiaGen.Core.Apply
             }
             catch (InvalidDataException ex)
             {
-                outcome.AddError("APPLY_PATCH_PARSE", $"Failed to parse patch file '{absPatch}': {ex.Message}", "$.patchFile");
+                outcome.AddError("APPLY_PATCH_PARSE", TextFormat.Format(CoreText.Apply_PatchParseFailed, absPatch, ex.Message), "$.patchFile");
                 return false;
             }
         }
@@ -198,7 +200,7 @@ namespace TiaGen.Core.Apply
             if (OrEmpty(hmi.LibraryImports).Count > 0)
             {
                 outcome.AddError("APPLY_HMI_LIBRARY",
-                    "hmi.libraryImports is available only in a build manifest; a patch cannot open libraries.",
+                    CoreText.Apply_HmiLibraryImportsNotAllowed,
                     "$.hmi.libraryImports");
             }
 
@@ -208,7 +210,7 @@ namespace TiaGen.Core.Apply
                 string file = string.IsNullOrWhiteSpace(import.File) ? null : ApplySourceResolver.Resolve(baseDir, import.File);
                 if (file == null || !File.Exists(file))
                 {
-                    outcome.AddError("APPLY_HMI_XML_MISSING", $"HMI XML not found: {file ?? "(empty path)"}", "$.hmi.xmlImports");
+                    outcome.AddError("APPLY_HMI_XML_MISSING", TextFormat.Format(CoreText.Apply_HmiXmlNotFound, file ?? CoreText.Apply_EmptyPath), "$.hmi.xmlImports");
                     continue;
                 }
                 imports.Add(new ResolvedHmiXmlImport

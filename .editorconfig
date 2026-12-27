@@ -9,7 +9,7 @@ indent_style = space
 [*.{cs,ps1}]
 indent_size = 4
 
-[*.{csproj,props,json,yml,xml}]
+[*.{csproj,props,json,yml,xml,resx}]
 indent_size = 2
 
 [*.md]

@@ -37,13 +37,13 @@ namespace TiaGen.Openness.Inspection
                     }
                     catch
                     {
-                        // Ignore optional telegram access errors
+                        // [ERROR HANDLING AND EDGE CASES] Ignore optional telegram access errors
                     }
                 }
             }
             catch
             {
-                // Startdrive option not installed or item has no DriveObjectContainer service
+                // [ERROR HANDLING AND EDGE CASES] Startdrive option not installed or item has no DriveObjectContainer service
             }
         }
 
@@ -62,7 +62,7 @@ namespace TiaGen.Openness.Inspection
             }
             catch
             {
-                // Ignore if DFI service is unavailable
+                // [ERROR HANDLING AND EDGE CASES] Ignore if DFI service is unavailable
             }
 
             return !string.IsNullOrWhiteSpace(fallbackOwnerName)

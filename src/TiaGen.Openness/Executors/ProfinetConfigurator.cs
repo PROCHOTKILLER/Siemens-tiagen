@@ -4,8 +4,10 @@ using System.Linq;
 using Siemens.Engineering;
 using Siemens.Engineering.HW;
 using Siemens.Engineering.HW.Features;
+using TiaGen.Core.Localization;
 using TiaGen.Core.Manifest;
 using TiaGen.Core.Reporting;
+using TiaGen.Core.Resources;
 
 namespace TiaGen.Openness.Executors
 {
@@ -20,7 +22,7 @@ namespace TiaGen.Openness.Executors
                 .FirstOrDefault(n => n.NodeType == NetType.Ethernet);
             if (node == null)
             {
-                warnings.AddWarning("DEVICE_IP_NOT_SET", $"Device '{device.Name}' has no Ethernet interface; its 'ip' settings were not applied.");
+                warnings.AddWarning("DEVICE_IP_NOT_SET", TextFormat.Format(OpennessText.Network_NoEthernetInterface, device.Name));
                 return;
             }
 
@@ -34,7 +36,7 @@ namespace TiaGen.Openness.Executors
         {
             if (!subnets.TryGetValue(subnetName, out Subnet subnet))
             {
-                warnings.AddWarning("DEVICE_SUBNET_NOT_CONNECTED", $"Device '{device.Name}': subnet '{subnetName}' does not exist; the interface was not connected.");
+                warnings.AddWarning("DEVICE_SUBNET_NOT_CONNECTED", TextFormat.Format(OpennessText.Network_SubnetDoesNotExist, device.Name, subnetName));
             }
             else if (node.ConnectedSubnet == null)
             {
@@ -43,7 +45,7 @@ namespace TiaGen.Openness.Executors
             else if (!string.Equals(node.ConnectedSubnet.Name, subnet.Name, StringComparison.OrdinalIgnoreCase))
             {
                 warnings.AddWarning("DEVICE_SUBNET_NOT_CONNECTED",
-                    $"Device '{device.Name}' is already connected to subnet '{node.ConnectedSubnet.Name}'; it was not moved to '{subnet.Name}'.");
+                    TextFormat.Format(OpennessText.Network_AlreadyConnected, device.Name, node.ConnectedSubnet.Name, subnet.Name));
             }
         }
 
@@ -56,16 +58,15 @@ namespace TiaGen.Openness.Executors
         {
             foreach (IoSystemSpec spec in hardware.IoSystems ?? new List<IoSystemSpec>())
             {
-                string owner = $"PROFINET IoSystem '{spec.Name}'";
                 Device controller = ResolveDevice(project, devices, spec.ControllerDevice)
-                    ?? throw new InvalidOperationException($"{owner}: controller device '{spec.ControllerDevice}' not found.");
+                    ?? throw new InvalidOperationException(TextFormat.Format(OpennessText.Network_ControllerNotFound, spec.Name, spec.ControllerDevice));
                 Subnet subnet = ResolveSubnet(project, subnets, spec);
 
                 IoSystem ioSystem = EnsureIoSystem(controller, subnet, spec, warnings);
                 foreach (IoDeviceLinkSpec link in spec.IoDevices ?? new List<IoDeviceLinkSpec>())
                 {
                     Device ioDevice = ResolveDevice(project, devices, link.Device)
-                        ?? throw new InvalidOperationException($"{owner}: IO-Device '{link.Device}' not found.");
+                        ?? throw new InvalidOperationException(TextFormat.Format(OpennessText.Network_IoDeviceNotFound, spec.Name, link.Device));
                     AttachIoDevice(ioDevice, ioSystem, ioSystem.Subnet ?? subnet, link, warnings);
                 }
             }
@@ -77,26 +78,25 @@ namespace TiaGen.Openness.Executors
             if (subnets.TryGetValue(spec.Subnet, out Subnet subnet)) return subnet;
 
             return project.Subnets.Find(spec.Subnet)
-                ?? throw new InvalidOperationException($"PROFINET IoSystem '{spec.Name}': subnet '{spec.Subnet}' not found.");
+                ?? throw new InvalidOperationException(TextFormat.Format(OpennessText.Network_SubnetNotFound, spec.Name, spec.Subnet));
         }
 
         private static IoSystem EnsureIoSystem(Device controllerDevice, Subnet subnet, IoSystemSpec spec, List<DiagnosticIssue> warnings)
         {
             NetworkInterface netIf = NetworkInterfaces(controllerDevice).FirstOrDefault(n => n.IoControllers != null && n.IoControllers.Count > 0)
                 ?? throw new InvalidOperationException(
-                    $"Device '{controllerDevice.Name}' has no PROFINET IoController interface for IoSystem '{spec.Name}'.");
+                    TextFormat.Format(OpennessText.Network_NoIoController, controllerDevice.Name, spec.Name));
 
-            // CreateIoSystem needs a controller interface that is already connected to an Ethernet subnet.
+            // [WARNINGS AND CONSEQUENCES] CreateIoSystem needs a controller interface that is already connected to an Ethernet subnet.
             ConnectIfFree(FindEthernetNode(netIf), subnet);
 
             IoController controller = netIf.IoControllers.First();
             IoSystem ioSystem = controller.IoSystem ?? controller.CreateIoSystem(spec.Name)
                 ?? throw new InvalidOperationException(
-                    $"Failed to create PROFINET IoSystem '{spec.Name}' on controller '{controllerDevice.Name}'. " +
-                    "Ensure the controller interface is connected to an Ethernet subnet.");
+                    TextFormat.Format(OpennessText.Network_IoSystemNotCreated, spec.Name, controllerDevice.Name));
 
             if (!string.IsNullOrWhiteSpace(spec.Name) && !string.Equals(ioSystem.Name, spec.Name, StringComparison.Ordinal))
-                EngineeringAttributes.SetOrWarn(ioSystem, "Name", spec.Name, $"IoSystem '{ioSystem.Name}'", warnings);
+                EngineeringAttributes.SetOrWarn(ioSystem, "Name", spec.Name, TextFormat.Format(OpennessText.Network_IoSystemOwner, ioSystem.Name), warnings);
 
             return ioSystem;
         }
@@ -106,7 +106,7 @@ namespace TiaGen.Openness.Executors
         {
             NetworkInterface netIf = NetworkInterfaces(device).FirstOrDefault(n => n.IoConnectors != null && n.IoConnectors.Count > 0)
                 ?? throw new InvalidOperationException(
-                    $"Device '{device.Name}' has no PROFINET IoConnector interface to attach to IoSystem '{ioSystem.Name}'.");
+                    TextFormat.Format(OpennessText.Network_NoIoConnector, device.Name, ioSystem.Name));
 
             Node node = FindEthernetNode(netIf);
             ConnectIfFree(node, subnet);
@@ -122,17 +122,17 @@ namespace TiaGen.Openness.Executors
 
             if (!string.IsNullOrWhiteSpace(link.PnDeviceName)) SetPnDeviceName(device, node, connector, link.PnDeviceName, warnings);
             if (link.DeviceNumber.HasValue)
-                EngineeringAttributes.SetOrWarn(connector, "PnDeviceNumber", link.DeviceNumber.Value, $"Device '{device.Name}'", warnings);
+                EngineeringAttributes.SetOrWarn(connector, "PnDeviceNumber", link.DeviceNumber.Value, TextFormat.Format(OpennessText.Network_DeviceOwner, device.Name), warnings);
         }
 
-        // Depending on the device, the name belongs to the node or to the connector.
+        // [ERROR HANDLING AND EDGE CASES] Depending on the device, the name belongs to the node or to the connector.
         private static void SetPnDeviceName(Device device, Node node, IoConnector connector, string name, List<DiagnosticIssue> warnings)
         {
             EngineeringAttributes.TrySet(node, "PnDeviceNameAutoGeneration", false, out _);
             EngineeringAttributes.TrySet(connector, "PnDeviceNameAutoGeneration", false, out _);
 
             if (!EngineeringAttributes.TrySet(node, "PnDeviceName", name, out _))
-                EngineeringAttributes.SetOrWarn(connector, "PnDeviceName", name, $"Device '{device.Name}'", warnings);
+                EngineeringAttributes.SetOrWarn(connector, "PnDeviceName", name, TextFormat.Format(OpennessText.Network_DeviceOwner, device.Name), warnings);
         }
 
         private static void ConnectIfFree(Node node, Subnet subnet)

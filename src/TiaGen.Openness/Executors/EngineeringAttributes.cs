@@ -1,7 +1,9 @@
 using System;
 using System.Collections.Generic;
 using Siemens.Engineering;
+using TiaGen.Core.Localization;
 using TiaGen.Core.Reporting;
+using TiaGen.Core.Resources;
 
 namespace TiaGen.Openness.Executors
 {
@@ -14,7 +16,7 @@ namespace TiaGen.Openness.Executors
             error = null;
             if (target == null)
             {
-                error = "the object does not exist";
+                error = OpennessText.Object_DoesNotExist;
                 return false;
             }
 
@@ -40,7 +42,7 @@ namespace TiaGen.Openness.Executors
         public static void WarnNotSet(
             string name, object value, string owner, string error, List<DiagnosticIssue> warnings)
         {
-            warnings.AddWarning("ATTRIBUTE_NOT_SET", $"{owner}: '{name}' = '{value}' was not set ({error}).");
+            warnings.AddWarning("ATTRIBUTE_NOT_SET", TextFormat.Format(OpennessText.Object_AttributeNotSet, owner, name, value, error));
         }
     }
 }

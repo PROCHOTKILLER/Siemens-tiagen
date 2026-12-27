@@ -31,7 +31,7 @@ namespace TiaGen.Openness.Export
                     string file = Path.Combine(directory, fileName + ".xml");
                     if (File.Exists(file)) File.Delete(file);
 
-                    // The XML refers to the picture files by relative path, so it is written in place.
+                    // [INTENT AND RATIONALE] The XML refers to the picture files by relative path, so it is written in place.
                     graphic.Export(new FileInfo(file), ExportOptions.WithDefaults);
 
                     index.GraphicsFiles.Add($"graphics/{fileName}.xml");

@@ -1,7 +1,9 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using TiaGen.Core.Localization;
 using TiaGen.Core.Manifest;
+using TiaGen.Core.Resources;
 using static TiaGen.Core.Planning.PlanningHelpers;
 
 namespace TiaGen.Core.Planning
@@ -31,14 +33,14 @@ namespace TiaGen.Core.Planning
                 if (string.IsNullOrWhiteSpace(imp.Library) || !validAliases.Contains(imp.Library))
                 {
                     AddError(outcome, "PLAN_PLC_LIB_REF",
-                        $"Library import references unknown library alias '{imp.Library}'.",
+                        TextFormat.Format(CoreText.Plc_LibraryUnknownAlias, imp.Library),
                         jsonPath + ".library");
                 }
 
                 if (string.IsNullOrWhiteSpace(imp.Path))
                 {
                     AddError(outcome, "PLAN_PLC_LIB_PATH",
-                        "Library import path is required.",
+                        CoreText.Plc_LibraryPathRequired,
                         jsonPath + ".path");
                 }
 
@@ -48,7 +50,7 @@ namespace TiaGen.Core.Planning
                 if (!isMasterCopy && !isType)
                 {
                     AddError(outcome, "PLAN_PLC_LIB_SOURCEKIND",
-                        $"Invalid sourceKind '{sourceKind}'. Allowed: MasterCopy, Type.",
+                        TextFormat.Format(CoreText.Plc_LibrarySourceKind, sourceKind),
                         jsonPath + ".sourceKind");
                 }
 
@@ -56,7 +58,7 @@ namespace TiaGen.Core.Planning
                 if (!AllowedLibraryTargetKinds.Contains(targetKind))
                 {
                     AddError(outcome, "PLAN_PLC_LIB_TARGETKIND",
-                        $"Invalid targetKind '{targetKind}'. Allowed: Udt, TagTable, BlockGroup, Block.",
+                        TextFormat.Format(CoreText.Plc_LibraryTargetKind, targetKind),
                         jsonPath + ".targetKind");
                 }
                 else if (isType &&
@@ -64,7 +66,7 @@ namespace TiaGen.Core.Planning
                          !string.Equals(targetKind, "Block", StringComparison.OrdinalIgnoreCase))
                 {
                     AddError(outcome, "PLAN_PLC_LIB_TYPE_TARGET",
-                        $"Library 'Type' imports support only targetKind 'Udt' or 'Block' (got '{targetKind}').",
+                        TextFormat.Format(CoreText.Plc_LibraryTypeTarget, targetKind),
                         jsonPath + ".targetKind");
                 }
 
@@ -74,7 +76,7 @@ namespace TiaGen.Core.Planning
                     !Version.TryParse(imp.Version, out _))
                 {
                     AddError(outcome, "PLAN_PLC_LIB_VER",
-                        $"Invalid library type version '{imp.Version}'. Use 'latest' or a dotted version like '1.0.0'.",
+                        TextFormat.Format(CoreText.Plc_LibraryVersion, imp.Version),
                         jsonPath + ".version");
                 }
 
@@ -82,14 +84,14 @@ namespace TiaGen.Core.Planning
                 if (!AllowedIfExistsPolicies.Contains(ifExists))
                 {
                     AddError(outcome, "PLAN_PLC_LIB_IFEXISTS",
-                        $"Invalid ifExists policy '{ifExists}'. Allowed: Replace, Skip, Fail.",
+                        TextFormat.Format(CoreText.Lib_InvalidIfExists, ifExists),
                         jsonPath + ".ifExists");
                 }
 
                 valid.Add(imp);
             }
 
-            // Deterministic dependency order: Udt -> TagTable -> BlockGroup -> Block
+            // [ALGORITHM AND MATH] Deterministic dependency order: Udt -> TagTable -> BlockGroup -> Block
             return valid.OrderBy(i => LibraryTargetOrderRank(i.TargetKind)).ToList();
         }
 

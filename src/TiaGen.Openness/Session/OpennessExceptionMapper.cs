@@ -1,7 +1,9 @@
 using System;
 using System.Collections.Generic;
 using Siemens.Engineering;
+using TiaGen.Core.Localization;
 using TiaGen.Core.Reporting;
+using TiaGen.Core.Resources;
 
 namespace TiaGen.Openness.Session
 {
@@ -45,7 +47,7 @@ namespace TiaGen.Openness.Session
                 {
                     Code = "TIA_FATAL_001",
                     Severity = DiagnosticSeverity.Error,
-                    Message = "TIA Portal non-recoverable error (session closed): " + fatalEx.Message,
+                    Message = TextFormat.Format(OpennessText.Session_NonRecoverable, fatalEx.Message),
                     Path = contextPath,
                     Details = DescribeChain(fatalEx)
                 };
@@ -61,7 +63,7 @@ namespace TiaGen.Openness.Session
             };
         }
 
-        // The mapper reads DetailMessageData only from EngineeringException; here the exception chain is reported.
+        // [INTENT AND RATIONALE] The mapper reads DetailMessageData only from EngineeringException; here the exception chain is reported.
         private static List<string> DescribeChain(Exception ex)
         {
             var details = new List<string> { $"{ex.GetType().FullName} (HRESULT 0x{ex.HResult:X8})" };

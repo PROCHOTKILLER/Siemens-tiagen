@@ -35,7 +35,7 @@ namespace TiaGen.Core.IO
             }
             catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
             {
-                // TIA Portal may still hold a file; leftovers in the temp folder must not fail a finished import.
+                // [ERROR HANDLING AND EDGE CASES] TIA Portal may still hold a file; leftovers in the temp folder must not fail a finished import.
             }
         }
     }

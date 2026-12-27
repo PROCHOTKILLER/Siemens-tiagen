@@ -4,7 +4,9 @@ using System.IO;
 using System.Linq;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
+using TiaGen.Core.Localization;
 using TiaGen.Core.Reporting;
+using TiaGen.Core.Resources;
 using TiaGen.Core.Runtime;
 
 namespace TiaGen.Core.Mcp
@@ -75,7 +77,7 @@ namespace TiaGen.Core.Mcp
                 id.Type != JTokenType.Integer && id.Type != JTokenType.Float)
                 return BuildErrorResponse(null, InvalidRequest, "Invalid Request: 'id' must be a string or a number.");
 
-            // Notifications get no answer, so nothing is executed for them either.
+            // [INTENT AND RATIONALE] Notifications get no answer, so nothing is executed for them either.
             if (id == null || id.Type == JTokenType.Null) return null;
 
             if (request["method"]?.Type != JTokenType.String || string.IsNullOrWhiteSpace((string)request["method"]))
@@ -142,7 +144,7 @@ namespace TiaGen.Core.Mcp
             });
         }
 
-        // Refusals are tool results, not protocol errors: the client's model can read and correct them.
+        // [ARCHITECTURE AND ADR] Refusals are tool results, not protocol errors: the client's model can read and correct them.
         private ToolResult Execute(McpToolDefinition tool, JObject arguments)
         {
             List<string> problems = McpArgumentValidator.Validate(tool.InputSchema, arguments);
@@ -154,7 +156,7 @@ namespace TiaGen.Core.Mcp
             try
             {
                 return _toolDispatcher(tool.Name, arguments)
-                    ?? Refuse(tool.Name, "MCP_TOOL_EXCEPTION", new[] { $"Tool '{tool.Name}' returned no result." });
+                    ?? Refuse(tool.Name, "MCP_TOOL_EXCEPTION", new[] { TextFormat.Format(CoreText.Mcp_ToolNoResult, tool.Name) });
             }
             catch (Exception ex)
             {
@@ -179,7 +181,7 @@ namespace TiaGen.Core.Mcp
 
         private static JToken Parse(string rawJson)
         {
-            // Without DateParseHandling.None a string that looks like a date stops being a string.
+            // [ERROR HANDLING AND EDGE CASES] Without DateParseHandling.None a string that looks like a date stops being a string.
             using (var reader = new JsonTextReader(new StringReader(rawJson)) { DateParseHandling = DateParseHandling.None })
             {
                 JToken root = JToken.Load(reader, new JsonLoadSettings

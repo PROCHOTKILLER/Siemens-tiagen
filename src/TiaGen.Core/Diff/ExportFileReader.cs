@@ -6,6 +6,8 @@ using System.Text;
 using System.Text.RegularExpressions;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
+using TiaGen.Core.Localization;
+using TiaGen.Core.Resources;
 
 namespace TiaGen.Core.Diff
 {
@@ -54,9 +56,9 @@ namespace TiaGen.Core.Diff
             var result = new Dictionary<string, JObject>(StringComparer.OrdinalIgnoreCase);
             ReadJson(rel, root =>
             {
-                // The exporter writes camelCase keys, so the lookup ignores case.
+                // [ERROR HANDLING AND EDGE CASES] The exporter writes camelCase keys, so the lookup ignores case.
                 if (!(RequireObject(root).GetValue("devices", StringComparison.OrdinalIgnoreCase) is JArray arr))
-                    throw new FormatException("expected array 'devices' is missing");
+                    throw new FormatException(TextFormat.Format(CoreText.Diff_ExpectedArrayMissing, "devices"));
 
                 foreach (var item in arr.OfType<JObject>())
                 {
@@ -195,7 +197,7 @@ namespace TiaGen.Core.Diff
                 }
                 catch (JsonException)
                 {
-                    // Not valid JSON: still comparable as plain text.
+                    // [ERROR HANDLING AND EDGE CASES] Not valid JSON: still comparable as plain text.
                 }
             }
             else if (string.Equals(ext, ".xml", StringComparison.OrdinalIgnoreCase))
@@ -253,7 +255,7 @@ namespace TiaGen.Core.Diff
 
         private static JObject RequireObject(JToken root)
         {
-            return root as JObject ?? throw new FormatException("expected a JSON object");
+            return root as JObject ?? throw new FormatException(CoreText.Diff_ExpectedObject);
         }
 
         private static JArray RequireArray(JToken root, params string[] keys)
@@ -264,7 +266,7 @@ namespace TiaGen.Core.Diff
                 if (obj[key] is JArray arr)
                     return arr;
             }
-            throw new FormatException($"expected array '{keys[0]}' is missing");
+            throw new FormatException(TextFormat.Format(CoreText.Diff_ExpectedArrayMissing, keys[0]));
         }
 
         private static Dictionary<string, string> EnumerateRelativeFiles(string rootDir)

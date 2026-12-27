@@ -2,8 +2,10 @@ using System;
 using System.Collections.Generic;
 using TiaGen.Core.Hmi;
 using TiaGen.Core.IO;
+using TiaGen.Core.Localization;
 using TiaGen.Core.Manifest;
 using TiaGen.Core.Planning;
+using TiaGen.Core.Resources;
 
 namespace TiaGen.Openness.Executors
 {
@@ -17,7 +19,7 @@ namespace TiaGen.Openness.Executors
             List<string> languages = rootPlan?.Manifest?.Project?.Languages?.Active;
             int version = rootPlan?.TiaMajorVersion ?? 17;
 
-            // Screens refer to tags, text lists, templates and popups, so they are imported last.
+            // [INTENT AND RATIONALE] Screens refer to tags, text lists, templates and popups, so they are imported last.
             Import(hmi, "TagTable", options.TagTables, t => t.Name, t => t.TargetFolder, t => HmiXmlGenerator.GenerateTagTableXml(t, version, languages));
             Import(hmi, "TextList", options.TextLists, t => t.Name, t => null, t => HmiXmlGenerator.GenerateTextListXml(t, version, languages));
             Import(hmi, "Template", options.Templates, s => s.Name, s => s.TargetFolder, s => HmiXmlGenerator.GenerateTemplateXml(s, version, languages));
@@ -40,16 +42,14 @@ namespace TiaGen.Openness.Executors
             }
         }
 
-        // Openness V17 cannot create a connection on an HmiTarget; it has to come from an XML import or a device template.
+        // [WARNINGS AND CONSEQUENCES] Openness V17 cannot create a connection on an HmiTarget; it has to come from an XML import or a device template.
         private static void RequireConnections(object hmi, List<HmiConnectionSpec> connections)
         {
             foreach (HmiConnectionSpec spec in connections ?? new List<HmiConnectionSpec>())
             {
                 if (HmiReflection.Find(HmiReflection.GetProperty(hmi, "Connections"), spec.Name) != null) continue;
 
-                throw new NotSupportedException(
-                    $"WinCC Comfort/Advanced HmiTarget does not support programmatic creation of HMI connection '{spec.Name}' without XML. " +
-                    "Export a connection XML from TIA Portal and reference it in hmis[].xmlImports (kind: 'Connection'), or use WinCC Unified.");
+                throw new NotSupportedException(TextFormat.Format(OpennessText.Hmi_ComfortConnectionNotSupported, spec.Name));
             }
         }
     }

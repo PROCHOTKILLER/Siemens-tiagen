@@ -3,6 +3,8 @@ using System.Collections.Generic;
 using System.Linq;
 using Newtonsoft.Json.Linq;
 using TiaGen.Core.Json;
+using TiaGen.Core.Localization;
+using TiaGen.Core.Resources;
 
 namespace TiaGen.Core.Mcp
 {
@@ -10,7 +12,7 @@ namespace TiaGen.Core.Mcp
     /// Checks tool arguments against the schema the server itself publishes.
     /// </summary>
     /// <remarks>
-    /// Supports only what <see cref="McpToolCatalog"/> uses: flat objects with string, integer, boolean and
+    /// [ARCHITECTURE AND ADR] Supports only what <see cref="McpToolCatalog"/> uses: flat objects with string, integer, boolean and
     /// string-array properties, enum (case-insensitive), minimum and maximum. JSON null means "not given".
     /// </remarks>
     public static class McpArgumentValidator
@@ -25,8 +27,9 @@ namespace TiaGen.Core.Mcp
                 if (!(properties[argument.Name] is JObject definition))
                 {
                     string suggestion = TextSuggestion.FindClosest(argument.Name, properties.Properties().Select(p => p.Name));
-                    problems.Add($"Unknown argument '{argument.Name}'" +
-                                 (suggestion == null ? "." : $", did you mean '{suggestion}'?"));
+                    problems.Add(suggestion == null
+                        ? TextFormat.Format(CoreText.Mcp_UnknownArgument, argument.Name)
+                        : TextFormat.Format(CoreText.Mcp_UnknownArgumentSuggestion, argument.Name, suggestion));
                     continue;
                 }
 
@@ -39,7 +42,7 @@ namespace TiaGen.Core.Mcp
                 JToken value = arguments[name];
                 if (value == null || value.Type == JTokenType.Null ||
                     (value.Type == JTokenType.String && string.IsNullOrWhiteSpace((string)value)))
-                    problems.Add($"Argument '{name}' is required.");
+                    problems.Add(TextFormat.Format(CoreText.Mcp_ArgumentRequired, name));
             }
 
             return problems;
@@ -50,7 +53,7 @@ namespace TiaGen.Core.Mcp
             string type = (string)definition["type"];
             if (!HasType(value, type))
             {
-                problems.Add($"Argument '{name}' must be of type {type}.");
+                problems.Add(TextFormat.Format(CoreText.Mcp_ArgumentType, name, type));
                 return;
             }
 
@@ -63,19 +66,19 @@ namespace TiaGen.Core.Mcp
 
             if (definition["enum"] is JArray allowed &&
                 !allowed.Values<string>().Contains((string)value, StringComparer.OrdinalIgnoreCase))
-                problems.Add($"Argument '{name}' has the value '{value}'. Allowed: {string.Join(", ", allowed.Values<string>())}.");
+                problems.Add(TextFormat.Format(CoreText.Mcp_ArgumentValue, name, value, string.Join(", ", allowed.Values<string>())));
 
             if (type == "integer") CheckRange(name, value, definition, problems);
         }
 
         private static void CheckRange(string name, JToken value, JObject definition, List<string> problems)
         {
-            // Compared as double: an integer literal can be larger than long.
+            // [ERROR HANDLING AND EDGE CASES] Compared as double: an integer literal can be larger than long.
             double number = (double)value;
             if (definition["minimum"] != null && number < (double)definition["minimum"])
-                problems.Add($"Argument '{name}' must be at least {definition["minimum"]}.");
+                problems.Add(TextFormat.Format(CoreText.Mcp_ArgumentMinimum, name, definition["minimum"]));
             if (definition["maximum"] != null && number > (double)definition["maximum"])
-                problems.Add($"Argument '{name}' must be at most {definition["maximum"]}.");
+                problems.Add(TextFormat.Format(CoreText.Mcp_ArgumentMaximum, name, definition["maximum"]));
         }
 
         private static bool HasType(JToken value, string type)

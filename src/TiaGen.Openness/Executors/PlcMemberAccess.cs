@@ -39,7 +39,7 @@ namespace TiaGen.Openness.Executors
             return Convert.ToString(value, CultureInfo.InvariantCulture);
         }
 
-        // The property has different names in the supported TIA Portal versions.
+        // [ERROR HANDLING AND EDGE CASES] The property has different names in the supported TIA Portal versions.
         private static MemberComposition SubMembers(Member member)
         {
             Type type = member.GetType();

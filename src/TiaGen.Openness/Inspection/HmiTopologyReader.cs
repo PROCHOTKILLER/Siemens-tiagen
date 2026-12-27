@@ -80,7 +80,7 @@ namespace TiaGen.Openness.Inspection
             }
             catch
             {
-                // Ignore optional HMI API differences across Classic vs Unified
+                // [ERROR HANDLING AND EDGE CASES] Ignore optional HMI API differences across Classic vs Unified
             }
 
             return info;
@@ -141,7 +141,7 @@ namespace TiaGen.Openness.Inspection
             }
             catch
             {
-                // Ignore optional WinCC Unified API differences across TIA versions
+                // [ERROR HANDLING AND EDGE CASES] Ignore optional WinCC Unified API differences across TIA versions
             }
 
             return info;

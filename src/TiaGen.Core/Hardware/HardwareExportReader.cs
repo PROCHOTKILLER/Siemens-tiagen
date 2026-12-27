@@ -4,7 +4,9 @@ using System.IO;
 using System.Linq;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
+using TiaGen.Core.Localization;
 using TiaGen.Core.Manifest;
+using TiaGen.Core.Resources;
 
 namespace TiaGen.Core.Hardware
 {
@@ -31,7 +33,7 @@ namespace TiaGen.Core.Hardware
             }
             catch (Exception ex) when (ex is JsonException || ex is IOException || ex is UnauthorizedAccessException)
             {
-                error = $"cannot read '{file}': {ex.Message}";
+                error = TextFormat.Format(CoreText.Hw_CannotReadFile, file, ex.Message);
                 return false;
             }
 
@@ -39,7 +41,7 @@ namespace TiaGen.Core.Hardware
                 .FirstOrDefault(d => string.Equals(Text(d["name"]), deviceName, StringComparison.OrdinalIgnoreCase));
             if (device == null)
             {
-                error = $"device '{deviceName}' is not in '{file}'";
+                error = TextFormat.Format(CoreText.Hw_DeviceNotInFile, deviceName, file);
                 return false;
             }
 

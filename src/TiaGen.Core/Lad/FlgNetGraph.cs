@@ -67,7 +67,7 @@ namespace TiaGen.Core.Lad
                 new XElement(NsFlgNet + "IdentCon", new XAttribute("UId", accessUid))));
         }
 
-        // A wire lists its source first: OpenCon precedes an unconnected input pin
+        // [ALGORITHM AND MATH] A wire lists its source first: OpenCon precedes an unconnected input pin
         // and follows an unconnected output pin.
         public void ConnectOpenConToPin(int partUid, string pinName)
         {

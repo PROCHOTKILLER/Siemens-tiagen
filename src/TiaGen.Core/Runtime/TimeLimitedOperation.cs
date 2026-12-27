@@ -1,6 +1,9 @@
 using System;
+using System.Globalization;
 using System.Threading;
+using TiaGen.Core.Localization;
 using TiaGen.Core.Reporting;
+using TiaGen.Core.Resources;
 
 namespace TiaGen.Core.Runtime
 {
@@ -16,7 +19,7 @@ namespace TiaGen.Core.Runtime
         /// <param name="grace">Extra time to reach the next safe point after the limit.</param>
         public static ToolResult Run(string command, Func<CancellationToken, ToolResult> work, TimeSpan limit, TimeSpan grace)
         {
-            // Not disposed: after an abandoned wait the worker still reads the token.
+            // [WARNINGS AND CONSEQUENCES] Not disposed: after an abandoned wait the worker still reads the token.
             var cancellation = new CancellationTokenSource();
             ToolResult finished = null;
             Exception failure = null;
@@ -26,7 +29,7 @@ namespace TiaGen.Core.Runtime
                 try { finished = work(cancellation.Token); }
                 catch (Exception ex) { failure = ex; }
             });
-            // Openness expects an STA thread on Windows; other systems only run the unit tests.
+            // [INTENT AND RATIONALE] Openness expects an STA thread on Windows; other systems only run the unit tests.
             if (Environment.OSVersion.Platform == PlatformID.Win32NT) thread.SetApartmentState(ApartmentState.STA);
             thread.IsBackground = true;
             thread.Start();
@@ -54,7 +57,7 @@ namespace TiaGen.Core.Runtime
                 {
                     Code = TimeoutCode,
                     Severity = DiagnosticSeverity.Warning,
-                    Message = $"The operation finished, but it took longer than the limit of {limit.TotalSeconds:0} s."
+                    Message = TextFormat.Format(CoreText.Runtime_FinishedOverLimit, Seconds(limit))
                 });
             }
             return finished;
@@ -65,7 +68,7 @@ namespace TiaGen.Core.Runtime
         public static void ThrowIfExpired(CancellationToken token, string nextPhase, string stateLeft)
         {
             if (token.IsCancellationRequested)
-                throw new ToolException(TimeoutCode, $"The time limit was reached; stopped before: {nextPhase}. {stateLeft}");
+                throw new ToolException(TimeoutCode, TextFormat.Format(CoreText.Runtime_StoppedAtLimit, nextPhase, stateLeft));
         }
 
         private static ToolResult StillRunning(string command, TimeSpan limit, TimeSpan grace)
@@ -74,10 +77,11 @@ namespace TiaGen.Core.Runtime
             {
                 Code = TimeoutCode,
                 Severity = DiagnosticSeverity.Error,
-                Message = $"TIA Portal did not answer within {limit.TotalSeconds:0} s plus {grace.TotalSeconds:0} s of waiting for a safe point. " +
-                          "The state of the project is unknown: open it in TIA Portal and check it, or restore the backup."
+                Message = TextFormat.Format(CoreText.Runtime_NoAnswer, Seconds(limit), Seconds(grace))
             });
         }
+
+        private static string Seconds(TimeSpan span) => span.TotalSeconds.ToString("0", CultureInfo.InvariantCulture);
 
         private static ToolResult Failed(string command, DiagnosticIssue issue)
         {

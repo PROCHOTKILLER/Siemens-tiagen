@@ -3,8 +3,10 @@ using System.Globalization;
 using Siemens.Engineering;
 using Siemens.Engineering.SW;
 using Siemens.Engineering.SW.Tags;
+using TiaGen.Core.Localization;
 using TiaGen.Core.Manifest;
 using TiaGen.Core.Reporting;
+using TiaGen.Core.Resources;
 
 namespace TiaGen.Openness.Executors
 {
@@ -47,7 +49,7 @@ namespace TiaGen.Openness.Executors
                     item.Text = text.Value;
                 else
                     warnings.AddWarning("PLC_COMMENT_LANGUAGE_INACTIVE",
-                        $"Tag '{tag.Name}': the comment in '{text.Key}' was not set because the language is not active in the project.");
+                        TextFormat.Format(OpennessText.Block_TagCommentLanguageInactive, tag.Name, text.Key));
             }
         }
     }

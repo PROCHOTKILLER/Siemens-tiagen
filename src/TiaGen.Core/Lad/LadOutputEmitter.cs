@@ -1,5 +1,7 @@
 using System;
 using System.Xml.Linq;
+using TiaGen.Core.Localization;
+using TiaGen.Core.Resources;
 using static TiaGen.Core.Lad.LadXmlNamespaces;
 
 namespace TiaGen.Core.Lad
@@ -160,7 +162,7 @@ namespace TiaGen.Core.Lad
                 }
 
                 default:
-                    throw new NotSupportedException($"Unsupported LAD output op: '{node.Op}'.");
+                    throw new NotSupportedException(TextFormat.Format(CoreText.Lad_UnsupportedOutputOp, node.Op));
             }
 
             if (chainExit.HasValue && node.Then != null && node.Then.Count > 0)

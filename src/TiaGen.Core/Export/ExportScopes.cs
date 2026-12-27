@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using TiaGen.Core.Localization;
+using TiaGen.Core.Resources;
 
 namespace TiaGen.Core.Export
 {
@@ -42,7 +44,7 @@ namespace TiaGen.Core.Export
                 Action<ExportRequest> enable = Scopes
                     .Where(s => string.Equals(s.Key, name, StringComparison.OrdinalIgnoreCase))
                     .Select(s => s.Value).FirstOrDefault()
-                    ?? throw new ArgumentException($"Unknown export scope '{name}'. Allowed: {string.Join(", ", Names)}.");
+                    ?? throw new ArgumentException(TextFormat.Format(CoreText.Export_UnknownScope, name, string.Join(", ", Names)));
                 enable(request);
             }
         }

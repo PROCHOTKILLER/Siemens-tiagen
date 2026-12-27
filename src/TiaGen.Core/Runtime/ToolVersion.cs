@@ -13,7 +13,7 @@ namespace TiaGen.Core.Runtime
             string version = assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion
                 ?? assembly.GetName().Version.ToString(3);
 
-            // The SDK may append "+<commit>".
+            // [ERROR HANDLING AND EDGE CASES] The SDK may append "+<commit>".
             int plus = version.IndexOf('+');
             return plus < 0 ? version : version.Substring(0, plus);
         }

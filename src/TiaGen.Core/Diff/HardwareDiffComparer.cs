@@ -74,7 +74,7 @@ namespace TiaGen.Core.Diff
             }
         }
 
-        // Device keys are camelCase in real exports, so every lookup ignores case.
+        // [ERROR HANDLING AND EDGE CASES] Device keys are camelCase in real exports, so every lookup ignores case.
         private static string DeviceField(JObject d, string name)
         {
             return d.GetValue(name, StringComparison.OrdinalIgnoreCase)?.ToString();

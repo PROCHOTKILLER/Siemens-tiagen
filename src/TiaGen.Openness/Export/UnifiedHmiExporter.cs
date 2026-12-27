@@ -78,7 +78,7 @@ namespace TiaGen.Openness.Export
                     }
                 }
 
-                // Include root-level Tags if exposed directly on HmiSoftware
+                // [ERROR HANDLING AND EDGE CASES] Include root-level Tags if exposed directly on HmiSoftware
                 var rootTags = ExtractUnifiedTags(t.GetProperty("Tags")?.GetValue(hmi, null) as IEnumerable, index);
                 if (rootTags.Count > 0 && tablesOut.Count == 0)
                 {

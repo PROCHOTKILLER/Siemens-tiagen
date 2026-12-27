@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Generic;
+using TiaGen.Core.Localization;
 using TiaGen.Core.Reporting;
+using TiaGen.Core.Resources;
 
 namespace TiaGen.Core.Lad
 {
@@ -14,7 +16,7 @@ namespace TiaGen.Core.Lad
         public const string CyclicTimeAttribute = "CyclicTime";
         public const string PhaseOffsetAttribute = "PhaseOffset";
 
-        // Milliseconds range from 1 to 60000; no CPU accepts a cycle below 250 microseconds.
+        // [ALGORITHM AND MATH] Milliseconds range from 1 to 60000; no CPU accepts a cycle below 250 microseconds.
         private const long LowestCycleUs = 250;
         private const long HighestCycleMs = 60000;
 
@@ -65,16 +67,14 @@ namespace TiaGen.Core.Lad
             if (reading.ActualUs.HasValue)
             {
                 return Warning("TIA_OB_TIMING_MISMATCH",
-                    $"OB '{reading.Block}': {reading.Attribute} is {reading.ActualUs} us, requested {reading.RequestedUs} us. " +
-                    "Set it in the OB properties in TIA Portal.",
+                    TextFormat.Format(CoreText.Lad_TimingMismatch, reading.Block, reading.Attribute, reading.ActualUs, reading.RequestedUs),
                     reading.Block);
             }
 
-            string raw = reading.RawValue.HasValue ? $" TIA Portal returned {reading.RawValue}, unit unknown." : string.Empty;
-            return Warning("TIA_OB_TIMING_UNVERIFIED",
-                $"OB '{reading.Block}': {reading.Attribute} could not be verified, requested {reading.RequestedUs} us.{raw} " +
-                "Check it in the OB properties in TIA Portal.",
-                reading.Block);
+            string message = reading.RawValue.HasValue
+                ? TextFormat.Format(CoreText.Lad_TimingUnverifiedRaw, reading.Block, reading.Attribute, reading.RequestedUs, reading.RawValue)
+                : TextFormat.Format(CoreText.Lad_TimingUnverified, reading.Block, reading.Attribute, reading.RequestedUs);
+            return Warning("TIA_OB_TIMING_UNVERIFIED", message, reading.Block);
         }
 
         /// <summary>Warning for output that is imported without TiaGen; null when the block requests no timing.</summary>
@@ -82,8 +82,7 @@ namespace TiaGen.Core.Lad
         {
             if (!IsRequested(spec)) return null;
             return Warning("LAD_TIMING_NOT_IN_XML",
-                $"OB '{spec.Name}': the XML does not contain cyclicTimeUs and phaseOffsetUs, because TIA Portal does not import them. " +
-                "Use 'build' or 'apply', or set them in the OB properties.",
+                TextFormat.Format(CoreText.Lad_TimingNotInXml, spec.Name),
                 spec.Name);
         }
 

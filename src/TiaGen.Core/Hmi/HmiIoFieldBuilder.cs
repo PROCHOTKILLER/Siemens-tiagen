@@ -166,7 +166,7 @@ namespace TiaGen.Core.Hmi
             objs.Add(BuildMultiLingualFont("Font", item.FontFamily, item.FontSize ?? 16, item.FontStyle ?? "Bold", langs, allocId));
             objs.Add(BuildMultilingualText("HelpText", null, langs, allocId, wrapXhtmlParagraph: false));
             AddProcessValueTagBinding(objs, item.Tag, allocId);
-            // Exports always list both texts with these defaults, also when a text list is used.
+            // [INTENT AND RATIONALE] Exports always list both texts with these defaults, also when a text list is used.
             objs.Add(BuildMultilingualText("TextOff", langs.ToDictionary(l => l, l => "0"), langs, allocId, wrapXhtmlParagraph: true));
             objs.Add(BuildMultilingualText("TextOn", langs.ToDictionary(l => l, l => "1"), langs, allocId, wrapXhtmlParagraph: true));
             el.Add(objs);

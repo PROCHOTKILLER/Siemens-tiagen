@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Generic;
 using System.Security.Principal;
+using TiaGen.Core.Localization;
+using TiaGen.Core.Resources;
 using TiaGen.Core.Runtime;
 
 namespace TiaGen.Openness.Runtime
@@ -23,19 +25,19 @@ namespace TiaGen.Openness.Runtime
 
                 var warnings = new List<string>();
                 if (!dotNetOk)
-                    warnings.Add($".NET Framework 4.8 or newer is required, but version {DotNetFrameworkRelease.Describe(dotNetRelease)} is installed. Install the .NET Framework 4.8 Runtime and restart Windows.");
+                    warnings.Add(TextFormat.Format(OpennessText.Doctor_DotNetTooOld, DotNetFrameworkRelease.Describe(dotNetRelease)));
                 if (HostSystemInfo.IsWindows7OrOlder)
-                    warnings.Add("Windows 7 / Server 2008 R2: tiagen has not been tested with TIA Portal on this Windows version. Run 'scripts/e2e-smoke.ps1' before working on real projects.");
+                    warnings.Add(OpennessText.Doctor_Windows7);
                 if (!inGroup)
-                    warnings.Add("Current Windows user is NOT in local group 'Siemens TIA Openness'. Add user and re-logon.");
+                    warnings.Add(OpennessText.Doctor_NotInUserGroup);
                 if (string.IsNullOrWhiteSpace(resolvedDir))
-                    warnings.Add($"TIA Portal V{majorVersion} Openness PublicAPI not found in Registry or install directory.");
+                    warnings.Add(TextFormat.Format(OpennessText.Doctor_ApiNotFound, majorVersion));
                 else if (!abiOk)
-                    warnings.Add($"ABI version mismatch: tiagen is compiled against Openness V{compiledApi}, but resolved '{resolvedDir}' ({resolution?.ResolvedPublicApiVersion}). Install TIA Portal V{majorVersion} Openness LTS V{compiledApi} API or rebuild tiagen with '-p:TiaPortalMajorVersion={majorVersion}'.");
+                    warnings.Add(TextFormat.Format(OpennessText.Doctor_AbiMismatch, compiledApi, resolvedDir, resolution?.ResolvedPublicApiVersion, majorVersion));
                 if (!whitelist.IsValid)
-                    warnings.Add($"Executable is not whitelisted for V{majorVersion} (or hash changed after rebuild). Run 'tiagen setup whitelist --tia {majorVersion}' (or '--tia all') as Admin for headless mode.");
+                    warnings.Add(TextFormat.Format(OpennessText.Doctor_NotWhitelisted, majorVersion));
                 if (OpennessRegistryLocator.HasTiaV21OrNewerInstalled())
-                    warnings.Add("TIA Portal V21 detected: V21 uses modular PublicAPI\\V21\\net48 assemblies without V17-V20 LTS APIs. TiaGen targets TIA Portal V17-V20.");
+                    warnings.Add(OpennessText.Doctor_V21Installed);
 
                 return new DoctorReport
                 {
@@ -68,7 +70,7 @@ namespace TiaGen.Openness.Runtime
             }
             catch (SystemException)
             {
-                // The group lookup fails when it does not exist or the domain is unreachable; both mean "not a member".
+                // [ERROR HANDLING AND EDGE CASES] The group lookup fails when it does not exist or the domain is unreachable; both mean "not a member".
                 return false;
             }
         }

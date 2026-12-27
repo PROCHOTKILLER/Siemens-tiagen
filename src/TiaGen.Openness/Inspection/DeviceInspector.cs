@@ -34,7 +34,7 @@ namespace TiaGen.Openness.Inspection
             out string moduleName,
             out int slot)
         {
-            // If item itself has a catalog TypeIdentifier (e.g. direct module), use it;
+            // [ALGORITHM AND MATH] If item itself has a catalog TypeIdentifier (e.g. direct module), use it;
             // otherwise climb up to the enclosing module that has a TypeIdentifier (excluding Rail_0 at slot 0).
             DeviceItem curr = item;
             while (curr != null)

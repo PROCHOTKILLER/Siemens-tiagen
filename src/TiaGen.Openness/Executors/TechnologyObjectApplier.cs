@@ -8,9 +8,11 @@ using Siemens.Engineering.SW;
 using Siemens.Engineering.SW.Blocks.Interface;
 using Siemens.Engineering.SW.TechnologicalObjects;
 using TiaGen.Core.IO;
+using TiaGen.Core.Localization;
 using TiaGen.Core.Manifest;
 using TiaGen.Core.Planning;
 using TiaGen.Core.Reporting;
+using TiaGen.Core.Resources;
 using TiaGen.Openness.Libraries;
 
 namespace TiaGen.Openness.Executors
@@ -24,7 +26,7 @@ namespace TiaGen.Openness.Executors
             if (items == null || items.Count == 0) return;
 
             TechnologicalInstanceDBComposition composition = plc.TechnologicalObjectGroup?.TechnologicalObjects
-                ?? throw new NotSupportedException("PlcSoftware.TechnologicalObjectGroup is not available on this PLC.");
+                ?? throw new NotSupportedException(OpennessText.TechObject_GroupNotAvailable);
 
             foreach (ResolvedTechnologyObjectSpec item in items)
             {
@@ -36,7 +38,7 @@ namespace TiaGen.Openness.Executors
                 {
                     if (IsPolicy(spec, "Skip")) continue;
                     if (IsPolicy(spec, "Fail"))
-                        throw new InvalidOperationException($"Technology Object '{spec.Name}' already exists (ifExists='Fail').");
+                        throw new InvalidOperationException(TextFormat.Format(OpennessText.TechObject_Exists, spec.Name));
                     existing.Delete();
                     existing = null;
                 }
@@ -51,7 +53,7 @@ namespace TiaGen.Openness.Executors
             }
         }
 
-        // The numbers are read again for every import, because technology objects may just have been deleted or created.
+        // [INTENT AND RATIONALE] The numbers are read again for every import, because technology objects may just have been deleted or created.
         private static TechnologicalInstanceDB Import(
             PlcSoftware plc, TechnologicalInstanceDBComposition composition, ResolvedTechnologyObjectSpec item, ResolvedPlcPlan plan, List<DiagnosticIssue> warnings)
         {
@@ -70,15 +72,15 @@ namespace TiaGen.Openness.Executors
             if (spec.FromMasterCopy != null)
             {
                 if (libraries == null)
-                    throw new InvalidOperationException("GlobalLibraryRegistry is required when technologyObject.fromMasterCopy is used.");
+                    throw new InvalidOperationException(OpennessText.TechObject_RegistryRequired);
                 return Rename(composition.CreateFrom(libraries.ResolveMasterCopy(spec.FromMasterCopy.Library, spec.FromMasterCopy.Path)), spec);
             }
 
             if (string.IsNullOrWhiteSpace(spec.Type) || string.IsNullOrWhiteSpace(spec.Version))
             {
                 throw new InvalidOperationException(update
-                    ? $"Technology Object '{spec.Name}' was not found for ifExists='Update' and no creation source (type/version, importXml, or fromMasterCopy) was provided."
-                    : $"Technology Object '{spec.Name}' has no creation source (type/version, importXml, or fromMasterCopy).");
+                    ? TextFormat.Format(OpennessText.TechObject_UpdateWithoutSource, spec.Name)
+                    : TextFormat.Format(OpennessText.TechObject_NoCreationSource, spec.Name));
             }
 
             try
@@ -88,14 +90,14 @@ namespace TiaGen.Openness.Executors
             catch (Exception ex) when (!(ex is NonRecoverableException))
             {
                 throw new InvalidOperationException(
-                    $"Failed to create Technology Object '{spec.Name}' of type '{spec.Type}' version '{spec.Version}': {ex.Message}", ex);
+                    TextFormat.Format(OpennessText.TechObject_CreateFailed, spec.Name, spec.Type, spec.Version, ex.Message), ex);
             }
         }
 
         private static TechnologicalInstanceDB Rename(TechnologicalInstanceDB created, TechnologyObjectSpec spec)
         {
             if (created == null)
-                throw new InvalidOperationException($"Technology Object '{spec.Name}' could not be created or resolved.");
+                throw new InvalidOperationException(TextFormat.Format(OpennessText.TechObject_NotResolved, spec.Name));
             if (!string.IsNullOrWhiteSpace(spec.Name) && !string.Equals(created.Name, spec.Name, StringComparison.Ordinal))
                 created.SetAttribute("Name", spec.Name);
             return created;
@@ -109,7 +111,7 @@ namespace TiaGen.Openness.Executors
             if (!spec.AutoNumber.Value && spec.Number > 0) target.Number = spec.Number.Value;
         }
 
-        // Configuration parameters come first; other values are start values of interface members such as Retain.CtrlParams.Gain.
+        // [INTENT AND RATIONALE] Configuration parameters come first; other values are start values of interface members such as Retain.CtrlParams.Gain.
         private static void ApplyParameter(TechnologicalInstanceDB target, string name, object value)
         {
             TechnologicalParameter parameter = target.Parameters.Find(name);
@@ -121,7 +123,7 @@ namespace TiaGen.Openness.Executors
 
             Member member = PlcMemberAccess.Find(target.Interface?.Members, name)
                 ?? throw new InvalidOperationException(
-                    $"Parameter or interface member '{name}' not found on Technology Object '{target.Name}' ({target.OfSystemLibElement} V{target.OfSystemLibVersion}).");
+                    TextFormat.Format(OpennessText.TechObject_ParameterNotFound, name, target.Name, target.OfSystemLibElement, target.OfSystemLibVersion));
             member.SetAttribute("StartValue", PlcMemberAccess.FormatStartValue(value));
         }
 
@@ -134,7 +136,7 @@ namespace TiaGen.Openness.Executors
             }
             catch (EngineeringException)
             {
-                // Without a readable value the type is unknown; TIA Portal then checks the value as given.
+                // [ERROR HANDLING AND EDGE CASES] Without a readable value the type is unknown; TIA Portal then checks the value as given.
                 current = null;
             }
 
@@ -145,7 +147,7 @@ namespace TiaGen.Openness.Executors
             }
             catch (EngineeringException)
             {
-                // Some parameters accept only the attribute. A value that is really wrong fails here as well.
+                // [ERROR HANDLING AND EDGE CASES] Some parameters accept only the attribute. A value that is really wrong fails here as well.
                 parameter.SetAttribute("Value", converted);
             }
         }
@@ -165,7 +167,7 @@ namespace TiaGen.Openness.Executors
             }
             catch (Exception ex) when (ex is FormatException || ex is InvalidCastException || ex is OverflowException)
             {
-                // TIA Portal refuses the original value with a message that names the allowed range.
+                // [ERROR HANDLING AND EDGE CASES] TIA Portal refuses the original value with a message that names the allowed range.
                 return value;
             }
         }

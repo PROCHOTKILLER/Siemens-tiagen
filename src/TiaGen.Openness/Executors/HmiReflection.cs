@@ -4,7 +4,9 @@ using System.IO;
 using System.Reflection;
 using System.Runtime.ExceptionServices;
 using Siemens.Engineering;
+using TiaGen.Core.Localization;
 using TiaGen.Core.Reporting;
+using TiaGen.Core.Resources;
 
 namespace TiaGen.Openness.Executors
 {
@@ -25,20 +27,20 @@ namespace TiaGen.Openness.Executors
         }
 
         /// <summary>The existing item with this name, or a new one.</summary>
-        public static object FindOrCreate(object collection, string name, string description)
+        public static object FindOrCreate(object collection, string name, string notCreatedFormat)
         {
             object existing = Find(collection, name);
             if (existing != null) return existing;
 
             MethodInfo create = collection.GetType().GetMethod("Create", new[] { typeof(string) });
             return (create == null ? null : Invoke(create, collection, name))
-                ?? throw new InvalidOperationException($"Failed to create or find {description} '{name}'.");
+                ?? throw new InvalidOperationException(TextFormat.Format(notCreatedFormat, name));
         }
 
         public static void ImportXml(object collection, string xmlFile)
         {
             MethodInfo import = collection.GetType().GetMethod("Import", new[] { typeof(FileInfo), typeof(ImportOptions) })
-                ?? throw new NotSupportedException($"Collection '{collection.GetType().Name}' does not support Import(FileInfo, ImportOptions).");
+                ?? throw new NotSupportedException(TextFormat.Format(OpennessText.Hmi_NoImport, collection.GetType().Name));
             Invoke(import, collection, new FileInfo(xmlFile), ImportOptions.Override);
         }
 
@@ -57,12 +59,12 @@ namespace TiaGen.Openness.Executors
                 }
                 catch (Exception ex) when (!(ex.InnerException is NonRecoverableException))
                 {
-                    // The attribute may still accept the value, for example for enumerations given as text.
+                    // [ERROR HANDLING AND EDGE CASES] The attribute may still accept the value, for example for enumerations given as text.
                 }
             }
 
             if (EngineeringAttributes.TrySet(target as IEngineeringObject, name, value, out string error)) return;
-            warnings.AddWarning("HMI_VALUE_NOT_SET", $"{owner}: '{name}' = '{value}' was not set ({error}).");
+            warnings.AddWarning("HMI_VALUE_NOT_SET", TextFormat.Format(OpennessText.Object_AttributeNotSet, owner, name, value, error));
         }
 
         /// <summary>Calls a method and throws the exception of TIA Portal instead of the reflection wrapper.</summary>

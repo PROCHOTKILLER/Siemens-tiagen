@@ -3,7 +3,9 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using TiaGen.Core.Lad;
+using TiaGen.Core.Localization;
 using TiaGen.Core.Manifest;
+using TiaGen.Core.Resources;
 using static TiaGen.Core.Planning.PlanningHelpers;
 
 namespace TiaGen.Core.Planning
@@ -33,14 +35,14 @@ namespace TiaGen.Core.Planning
                 if (!AllowedSourceExts.Contains(ext) || (string.Equals(ext, ".json", StringComparison.OrdinalIgnoreCase) && !isLadJson))
                 {
                     AddError(outcome, "PLAN_SRC_EXT",
-                        $"Unsupported source file '{src.File}'. Allowed: .scl, .udt, .db, .awl (ExternalSources), .xml (SimaticML), .lad.json (TiaGen LAD).",
+                        TextFormat.Format(CoreText.Plc_UnsupportedSourceFile, src.File),
                         basePath + ".sources");
                     continue;
                 }
                 if (!File.Exists(absFile))
                 {
                     AddError(outcome, "PLAN_SRC_MISSING",
-                        $"Source file not found: {absFile}",
+                        TextFormat.Format(CoreText.Apply_SourceNotFound, absFile),
                         basePath + ".sources");
                     continue;
                 }
@@ -54,7 +56,7 @@ namespace TiaGen.Core.Planning
                 if (SourceKinds.IsDataBlockImport(effectiveKind) && !isXml)
                 {
                     AddError(outcome, "PLAN_SRC_EXT",
-                        $"Source '{src.File}' of kind 'XmlDb' must be a .xml (SimaticML) file.",
+                        TextFormat.Format(CoreText.Apply_XmlDbNotXml, src.File),
                         basePath + ".sources");
                     continue;
                 }
@@ -76,7 +78,7 @@ namespace TiaGen.Core.Planning
                     catch (Exception ex)
                     {
                         AddError(outcome, "PLAN_LAD_PARSE",
-                            $"Failed to parse LAD JSON '{src.File}': {ex.Message}",
+                            TextFormat.Format(CoreText.Plc_LadParseFailed, src.File, ex.Message),
                             basePath + ".sources");
                         continue;
                     }
@@ -93,7 +95,7 @@ namespace TiaGen.Core.Planning
                 });
             }
 
-            // Ensure UDTs are generated before DBs, SCL/AWL/LAD blocks and finally OBs
+            // [INTENT AND RATIONALE] Ensure UDTs are generated before DBs, SCL/AWL/LAD blocks and finally OBs
             return resolvedSources
                 .OrderBy(s => SourceKinds.OrderRank(s.Kind))
                 .ToList();

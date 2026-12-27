@@ -1,7 +1,9 @@
 using System;
 using System.Collections.Generic;
 using System.Text.RegularExpressions;
+using TiaGen.Core.Localization;
 using TiaGen.Core.Manifest;
+using TiaGen.Core.Resources;
 using static TiaGen.Core.Planning.PlanningHelpers;
 
 namespace TiaGen.Core.Planning
@@ -22,9 +24,9 @@ namespace TiaGen.Core.Planning
                 if (telegram != null)
                 {
                     if (telegram.Number <= 0)
-                        AddError(outcome, "PLAN_DRIVE_TELEGRAM", "Telegram number must be greater than 0.", path + ".telegram.number");
+                        AddError(outcome, "PLAN_DRIVE_TELEGRAM", CoreText.Drive_TelegramNumber, path + ".telegram.number");
                     if (telegram.StartAddressIn < 0 || telegram.StartAddressOut < 0)
-                        AddError(outcome, "PLAN_DRIVE_ADDRESS", "Telegram start addresses must be 0 or more.", path + ".telegram");
+                        AddError(outcome, "PLAN_DRIVE_ADDRESS", CoreText.Drive_TelegramAddress, path + ".telegram");
                 }
 
                 var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -34,17 +36,17 @@ namespace TiaGen.Core.Planning
                     if (name == null || !ParameterName.IsMatch(name))
                     {
                         AddError(outcome, "PLAN_DRIVE_PARAM_NAME",
-                            $"Invalid drive parameter '{name}': expected a writable parameter such as p1082 or p640[0].",
+                            TextFormat.Format(CoreText.Drive_InvalidParameter, name),
                             path + ".parameters");
                     }
                     else if (!seen.Add(name))
                     {
-                        AddError(outcome, "PLAN_DRIVE_PARAM_DUP", $"Drive parameter '{name}' is listed more than once.", path + ".parameters");
+                        AddError(outcome, "PLAN_DRIVE_PARAM_DUP", TextFormat.Format(CoreText.Drive_DuplicateParameter, name), path + ".parameters");
                     }
                     else if (!IsScalar(parameter.Value))
                     {
                         AddError(outcome, "PLAN_DRIVE_PARAM_VALUE",
-                            $"Drive parameter '{name}' requires a boolean, number or string value.", path + ".parameters");
+                            TextFormat.Format(CoreText.Drive_ParameterValue, name), path + ".parameters");
                     }
                 }
             }

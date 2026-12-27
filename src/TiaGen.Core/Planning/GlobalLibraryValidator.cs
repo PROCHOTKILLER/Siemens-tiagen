@@ -1,7 +1,9 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using TiaGen.Core.Localization;
 using TiaGen.Core.Manifest;
+using TiaGen.Core.Resources;
 using static TiaGen.Core.Planning.PlanningHelpers;
 
 namespace TiaGen.Core.Planning
@@ -30,21 +32,21 @@ namespace TiaGen.Core.Planning
             {
                 if (string.IsNullOrWhiteSpace(lib.Alias))
                 {
-                    AddError(outcome, "PLAN_LIB_ALIAS", "Library alias is required.", "$.libraries");
+                    AddError(outcome, "PLAN_LIB_ALIAS", CoreText.Lib_AliasRequired, "$.libraries");
                     continue;
                 }
 
                 if (string.Equals(lib.Alias, ProjectPlanner.ProjectLibraryAlias, StringComparison.OrdinalIgnoreCase))
                 {
                     AddError(outcome, "PLAN_LIB_ALIAS_RESERVED",
-                        $"Library alias '{ProjectPlanner.ProjectLibraryAlias}' is reserved for the active project's built-in ProjectLibrary.",
+                        TextFormat.Format(CoreText.Lib_AliasReserved, ProjectPlanner.ProjectLibraryAlias),
                         "$.libraries");
                     continue;
                 }
 
                 if (!libraryAliases.Add(lib.Alias))
                 {
-                    AddError(outcome, "PLAN_LIB_ALIAS_DUP", $"Duplicate library alias: '{lib.Alias}'.", "$.libraries");
+                    AddError(outcome, "PLAN_LIB_ALIAS_DUP", TextFormat.Format(CoreText.Lib_DuplicateAlias, lib.Alias), "$.libraries");
                     continue;
                 }
 
@@ -53,13 +55,13 @@ namespace TiaGen.Core.Planning
                     !string.Equals(openMode, "ReadWrite", StringComparison.OrdinalIgnoreCase))
                 {
                     AddError(outcome, "PLAN_LIB_OPENMODE",
-                        $"Unsupported library openMode '{openMode}' for '{lib.Alias}'. Allowed: ReadOnly, ReadWrite.",
+                        TextFormat.Format(CoreText.Lib_UnsupportedOpenMode, openMode, lib.Alias),
                         $"$.libraries[{lib.Alias}].openMode");
                 }
 
                 if (string.IsNullOrWhiteSpace(lib.Path))
                 {
-                    AddError(outcome, "PLAN_LIB_PATH", $"Library '{lib.Alias}' is missing path.", $"$.libraries[{lib.Alias}].path");
+                    AddError(outcome, "PLAN_LIB_PATH", TextFormat.Format(CoreText.Lib_PathMissing, lib.Alias), $"$.libraries[{lib.Alias}].path");
                     continue;
                 }
 
@@ -68,7 +70,7 @@ namespace TiaGen.Core.Planning
                 if (!AllowedLibraryExts.Contains(libExt))
                 {
                     AddError(outcome, "PLAN_LIB_EXT",
-                        $"Unsupported global library extension '{libExt}' for '{lib.Alias}'. Use an unpacked TIA library file (e.g. .al17); extract .zal17 archives first.",
+                        TextFormat.Format(CoreText.Lib_UnsupportedExtension, libExt, lib.Alias),
                         $"$.libraries[{lib.Alias}].path");
                     continue;
                 }
@@ -76,7 +78,7 @@ namespace TiaGen.Core.Planning
                 if (!File.Exists(absLibPath))
                 {
                     AddError(outcome, "PLAN_LIB_MISSING",
-                        $"Global library file not found: {absLibPath}",
+                        TextFormat.Format(CoreText.Lib_FileNotFound, absLibPath),
                         $"$.libraries[{lib.Alias}].path");
                     continue;
                 }

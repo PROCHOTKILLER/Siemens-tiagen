@@ -65,7 +65,7 @@ namespace TiaGen.Core.Export
                     _pinSource[PinKey(dst.UId, dst.Pin)] = src;
                     if (src.Kind == "PIN")
                     {
-                        // Do NOT mark ENO-chained action boxes (Move, Math, MB_SERVER, etc.) as consumed;
+                        // [WARNINGS AND CONSEQUENCES] Do NOT mark ENO-chained action boxes (Move, Math, MB_SERVER, etc.) as consumed;
                         // they must still be emitted as standalone rungs even when their 'eno' feeds the next box!
                         if (!string.Equals(src.Pin, "eno", StringComparison.OrdinalIgnoreCase))
                             _consumedParts.Add(src.UId);

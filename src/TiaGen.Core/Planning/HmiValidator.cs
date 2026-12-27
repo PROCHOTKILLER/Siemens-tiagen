@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Generic;
+using TiaGen.Core.Localization;
 using TiaGen.Core.Manifest;
+using TiaGen.Core.Resources;
 using static TiaGen.Core.Planning.PlanningHelpers;
 
 namespace TiaGen.Core.Planning
@@ -30,7 +32,7 @@ namespace TiaGen.Core.Planning
                 if (string.IsNullOrWhiteSpace(hmi.TargetDevice))
                 {
                     AddError(outcome, "PLAN_HMI_TARGET_REQUIRED",
-                        "HMI configuration requires 'targetDevice'.",
+                        CoreText.Hmi_TargetDeviceRequired,
                         basePath + ".targetDevice");
                 }
                 else
@@ -38,14 +40,14 @@ namespace TiaGen.Core.Planning
                     if (!seenTargets.Add(hmi.TargetDevice))
                     {
                         AddError(outcome, "PLAN_HMI_DUP_TARGET",
-                            $"Duplicate HMI configuration for targetDevice '{hmi.TargetDevice}'.",
+                            TextFormat.Format(CoreText.Hmi_DuplicateTargetDevice, hmi.TargetDevice),
                             basePath + ".targetDevice");
                     }
 
                     if (!hasAmlImport && deviceNames.Count > 0 && !deviceNames.Contains(hmi.TargetDevice))
                     {
                         AddError(outcome, "PLAN_HMI_TARGET",
-                            $"HMI targetDevice '{hmi.TargetDevice}' not found in hardware.devices.",
+                            TextFormat.Format(CoreText.Hmi_TargetDeviceNotFound, hmi.TargetDevice),
                             basePath + ".targetDevice");
                     }
                 }
@@ -60,9 +62,9 @@ namespace TiaGen.Core.Planning
                 HmiDataValidator.Validate(outcome, hmi, basePath);
 
                 // 6. Validate declarative HMI templates, popups, and screens
-                HmiScreenValidator.Validate(outcome, hmi.Templates, basePath + ".templates", "template");
-                HmiScreenValidator.Validate(outcome, hmi.Popups, basePath + ".popups", "popup");
-                HmiScreenValidator.Validate(outcome, hmi.Screens, basePath + ".screens", "screen");
+                HmiScreenValidator.Validate(outcome, hmi.Templates, basePath + ".templates", CoreText.Hmi_KindTemplate);
+                HmiScreenValidator.Validate(outcome, hmi.Popups, basePath + ".popups", CoreText.Hmi_KindPopup);
+                HmiScreenValidator.Validate(outcome, hmi.Screens, basePath + ".screens", CoreText.Hmi_KindScreen);
 
                 resolved.Add(new ResolvedHmiPlan
                 {

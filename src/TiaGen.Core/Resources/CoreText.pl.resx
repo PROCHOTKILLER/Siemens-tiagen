@@ -1,0 +1,295 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <resheader name="resmimetype"><value>text/microsoft-resx</value></resheader>
+  <resheader name="version"><value>2.0</value></resheader>
+  <resheader name="reader"><value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
+  <resheader name="writer"><value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
+
+  <data name="Language_Unsupported" xml:space="preserve"><value>Nieobsługiwany język '{0}'. Obsługiwane języki: {1}.</value></data>
+
+  <data name="Help_Title" xml:space="preserve"><value>tiagen v{0} - generator projektów, zmiany przyrostowe, eksport dla AI i serwer MCP dla TIA Portal V17-V20</value></data>
+  <data name="Help_Commands" xml:space="preserve"><value>Polecenia:</value></data>
+  <data name="Help_CommonOptions" xml:space="preserve"><value>Każde polecenie przyjmuje też --tia 17..20, --tia-api-dir &lt;dir&gt; i --lang en|de|pl.</value></data>
+  <data name="Help_Language" xml:space="preserve"><value>Język komunikatów: --lang, potem TIAGEN_LANG, potem język wyświetlania Windows, potem angielski.</value></data>
+  <data name="Help_ExitCodes" xml:space="preserve"><value>Kody wyjścia: 0=OK, 1=błąd/blokada/limit czasu, 2=błąd kompilatora TIA, 3=znaleziono różnice (--exit-code)</value></data>
+
+  <data name="Cli_OptionRepeated" xml:space="preserve"><value>Opcja '{0}' została podana więcej niż raz.</value></data>
+  <data name="Cli_OptionNeedsValue" xml:space="preserve"><value>Opcja '{0}' wymaga wartości.</value></data>
+  <data name="Cli_MissingArgument" xml:space="preserve"><value>Brak argumentu. Użycie: {0}</value></data>
+  <data name="Cli_UnexpectedArgument" xml:space="preserve"><value>Nieoczekiwany argument '{0}'. Ścieżkę ze spacjami ujmij w cudzysłów. Użycie: {1}</value></data>
+  <data name="Cli_NeedsSubcommand" xml:space="preserve"><value>Polecenie '{0}' wymaga podpolecenia: {1}.</value></data>
+  <data name="Cli_UnknownCommand" xml:space="preserve"><value>Nieznane polecenie '{0}'. Uruchom 'tiagen --help'.</value></data>
+  <data name="Cli_UnknownCommandSuggestion" xml:space="preserve"><value>Nieznane polecenie '{0}', czy chodziło o '{1}'? Uruchom 'tiagen --help'.</value></data>
+  <data name="Cli_UnknownOption" xml:space="preserve"><value>Nieznana opcja '{0}' polecenia '{1}'. Użycie: {2}</value></data>
+  <data name="Cli_UnknownOptionSuggestion" xml:space="preserve"><value>Nieznana opcja '{0}' polecenia '{1}', czy chodziło o '{3}'? Użycie: {2}</value></data>
+  <data name="Cli_NumberOutOfRange" xml:space="preserve"><value>Opcja '{0}' wymaga liczby całkowitej od {1} do {2}, a podano '{3}'.</value></data>
+  <data name="Cli_InvalidChoice" xml:space="preserve"><value>Niepoprawna wartość '{0}' opcji '{1}'. Dozwolone: {2}.</value></data>
+
+  <data name="Apply_RequestNull" xml:space="preserve"><value>Żądanie zmiany ma wartość null.</value></data>
+  <data name="Apply_ProjectPathRequired" xml:space="preserve"><value>Wymagana jest ścieżka projektu (.ap17).</value></data>
+  <data name="Apply_ProjectNotFound" xml:space="preserve"><value>Nie znaleziono pliku projektu TIA: {0}</value></data>
+  <data name="Apply_NoChanges" xml:space="preserve"><value>Nie podano żadnych zmian. Podaj --patch &lt;file.json&gt; i/lub --file, --tag, --set-start-value albo --delete-block.</value></data>
+  <data name="Apply_PatchNotFound" xml:space="preserve"><value>Nie znaleziono pliku patch: {0}</value></data>
+  <data name="Apply_PatchParseFailed" xml:space="preserve"><value>Nie udało się odczytać pliku patch '{0}': {1}</value></data>
+  <data name="Apply_HmiLibraryImportsNotAllowed" xml:space="preserve"><value>hmi.libraryImports jest dostępne tylko w manifeście budowania; patch nie może otwierać bibliotek.</value></data>
+  <data name="Apply_HmiXmlNotFound" xml:space="preserve"><value>Nie znaleziono pliku XML HMI: {0}</value></data>
+  <data name="Apply_EmptyPath" xml:space="preserve"><value>(pusta ścieżka)</value></data>
+  <data name="Apply_SourcePathEmpty" xml:space="preserve"><value>Ścieżka pliku źródłowego jest pusta.</value></data>
+  <data name="Apply_SourceExtensionUnsupported" xml:space="preserve"><value>Nieobsługiwane rozszerzenie źródła '{0}' pliku '{1}'. Dozwolone: .scl, .udt, .db, .awl, .xml, .lad.json.</value></data>
+  <data name="Apply_SourceNotFound" xml:space="preserve"><value>Nie znaleziono pliku źródłowego: {0}</value></data>
+  <data name="Apply_SourceBlocksUnknown" xml:space="preserve"><value>Nie można ustalić, które bloki zmienia '{0}': {1}</value></data>
+  <data name="Apply_XmlDbNotXml" xml:space="preserve"><value>Źródło '{0}' rodzaju 'XmlDb' musi być plikiem .xml (SimaticML).</value></data>
+  <data name="Apply_ToXmlNotFound" xml:space="preserve"><value>Nie znaleziono pliku XML obiektu technologicznego: {0}</value></data>
+  <data name="Apply_ToUnknown" xml:space="preserve"><value>Nie można ustalić, który obiekt technologiczny zmienia '{0}': {1}</value></data>
+  <data name="Apply_BlockWithoutName" xml:space="preserve"><value>blok nie ma nazwy.</value></data>
+  <data name="Apply_TagEmpty" xml:space="preserve"><value>Pusta wartość --tag. Oczekiwano 'Table:Name:DataType:Address' lub 'Name:DataType:Address'.</value></data>
+  <data name="Apply_TagSyntax" xml:space="preserve"><value>Niepoprawna składnia --tag '{0}'. Oczekiwano 'Table:Name:DataType:Address' lub 'Name:DataType:Address'.</value></data>
+  <data name="Apply_TagIncomplete" xml:space="preserve"><value>Niepełna definicja --tag '{0}'. Wymagane są Name, DataType i Address.</value></data>
+  <data name="Apply_StartValueEmpty" xml:space="preserve"><value>Pusty argument --set-start-value. Oczekiwano 'DbName.MemberPath=Value'.</value></data>
+  <data name="Apply_StartValueSyntax" xml:space="preserve"><value>Niepoprawna składnia --set-start-value '{0}'. Oczekiwano 'DbName.MemberPath=Value'.</value></data>
+  <data name="Apply_StartValuePath" xml:space="preserve"><value>Niepoprawna ścieżka elementu DB '{0}' w --set-start-value. Oczekiwano 'DbName.MemberPath=Value'.</value></data>
+  <data name="Apply_NoDefinitionFound" xml:space="preserve"><value>W '{0}' nie znaleziono definicji bloku ani typu.</value></data>
+  <data name="Apply_UnreadableName" xml:space="preserve"><value>'{0}' zawiera nazwę bloku z nieczytelnymi znakami. Zapisz plik jako UTF-8.</value></data>
+  <data name="Apply_InvalidXml" xml:space="preserve"><value>'{0}' nie jest poprawnym XML: {1}</value></data>
+  <data name="Apply_ElementWithoutName" xml:space="preserve"><value>'{0}': element {1} nie ma Name.</value></data>
+
+  <data name="Diff_ConsoleCouldNotCompare" xml:space="preserve"><value>Nie można porównać (porównanie jest niepełne):</value></data>
+  <data name="Diff_ConsoleBase" xml:space="preserve"><value>Baza  : {0} ({1})</value></data>
+  <data name="Diff_ConsoleTarget" xml:space="preserve"><value>Cel   : {0} ({1})</value></data>
+  <data name="Diff_ConsoleUnknown" xml:space="preserve"><value>(nieznany)</value></data>
+  <data name="Diff_ConsoleNoDifferencesInReadable" xml:space="preserve"><value>Wynik: brak różnic w plikach, które udało się odczytać.</value></data>
+  <data name="Diff_ConsoleNoDifferences" xml:space="preserve"><value>Wynik: nie wykryto różnic.</value></data>
+  <data name="Diff_ConsoleChanges" xml:space="preserve"><value>Zmiany: +{0} dodane, -{1} usunięte, ~{2} zmienione</value></data>
+  <data name="Diff_ConsoleDeviceChange" xml:space="preserve"><value>[{0}] Urządzenie {1}: {2}</value></data>
+  <data name="Diff_ConsoleDriveChange" xml:space="preserve"><value>[{0}] Napęd {1}/{2}: {3}</value></data>
+  <data name="Diff_BaseDirectoryNotFound" xml:space="preserve"><value>Nie znaleziono bazowego katalogu eksportu: '{0}'.</value></data>
+  <data name="Diff_TargetDirectoryNotFound" xml:space="preserve"><value>Nie znaleziono docelowego katalogu eksportu: '{0}'.</value></data>
+  <data name="Diff_ExpectedArrayMissing" xml:space="preserve"><value>brak oczekiwanej tablicy '{0}'</value></data>
+  <data name="Diff_ExpectedObject" xml:space="preserve"><value>oczekiwano obiektu JSON</value></data>
+
+  <data name="Plan_ManifestNull" xml:space="preserve"><value>Manifest ma wartość null.</value></data>
+  <data name="Plan_TiaV21NotSupported" xml:space="preserve"><value>TIA Portal V21 używa osobnego, modułowego SDK Openness (PublicAPI\V21\net48) i nie jest obsługiwany przez TiaGen (obsługiwane: V17-V20).</value></data>
+  <data name="Plan_TiaVersionNotSupported" xml:space="preserve"><value>Główna wersja TIA Portal V{0} nie jest obsługiwana (obsługiwane: V17-V20).</value></data>
+  <data name="Plan_InvalidProjectName" xml:space="preserve"><value>Niepoprawna nazwa projektu TIA: '{0}'.</value></data>
+  <data name="Plan_TargetDirectoryRequired" xml:space="preserve"><value>Wymagane jest TargetDirectory.</value></data>
+  <data name="Plan_TemplateNotFound" xml:space="preserve"><value>Nie znaleziono archiwum szablonu: {0}</value></data>
+  <data name="Plan_LanguageRequired" xml:space="preserve"><value>Wymagany jest co najmniej jeden aktywny język projektu.</value></data>
+  <data name="Plan_GraphicsDirectoryNotFound" xml:space="preserve"><value>Nie znaleziono katalogu grafik: {0}</value></data>
+  <data name="Plan_GraphicsDirectoryEmpty" xml:space="preserve"><value>Katalog grafik nie zawiera plików *.xml: {0}</value></data>
+  <data name="Plan_UnsupportedHardwareStrategy" xml:space="preserve"><value>Nieobsługiwana strategia sprzętowa '{0}'. Dozwolone: OpennessApi, Aml.</value></data>
+  <data name="Plan_AmlFileRequired" xml:space="preserve"><value>Pole hardware.amlImportFile jest wymagane, gdy hardware.strategy ma wartość 'Aml'.</value></data>
+  <data name="Plan_AmlExtension" xml:space="preserve"><value>Nieobsługiwane rozszerzenie pliku CAx/AML '{0}'. Oczekiwano '.aml'.</value></data>
+  <data name="Plan_AmlNotFound" xml:space="preserve"><value>Nie znaleziono pliku CAx/AML: {0}</value></data>
+  <data name="Plan_AmlImportOptions" xml:space="preserve"><value>Niepoprawne amlImportOptions '{0}'. Dozwolone: OverwriteTiaDevice, RetainTiaDevice, MoveToParkingLot.</value></data>
+
+  <data name="Device_InvalidName" xml:space="preserve"><value>Niepoprawna nazwa urządzenia: '{0}'.</value></data>
+  <data name="Device_DuplicateName" xml:space="preserve"><value>Powtórzona nazwa urządzenia: '{0}'.</value></data>
+  <data name="Device_InvalidGroupPath" xml:space="preserve"><value>Niepoprawna ścieżka grupy urządzeń '{0}' urządzenia '{1}'.</value></data>
+  <data name="Device_SourceRequired" xml:space="preserve"><value>Urządzenie '{0}' musi mieć podane typeIdentifier albo fromMasterCopy.</value></data>
+  <data name="Device_UnknownLibraryAlias" xml:space="preserve"><value>Urządzenie '{0}' odwołuje się do nieznanego aliasu biblioteki '{1}'.</value></data>
+  <data name="Device_MasterCopyPathRequired" xml:space="preserve"><value>Urządzenie '{0}': wymagane jest fromMasterCopy.path.</value></data>
+  <data name="Device_UndefinedSubnet" xml:space="preserve"><value>Urządzenie '{0}' odwołuje się do niezdefiniowanej podsieci '{1}'.</value></data>
+  <data name="Device_DuplicateSlot" xml:space="preserve"><value>Powtórzony slot {0} (parent '{1}') w urządzeniu '{2}' (moduł '{3}').</value></data>
+  <data name="Device_InputOverlap" xml:space="preserve"><value>Nakładające się adresy wejść w '{0}': '{1}' ({2}..{3}) nakłada się na '{4}' ({5}..{6}).</value></data>
+  <data name="Device_OutputOverlap" xml:space="preserve"><value>Nakładające się adresy wyjść w '{0}': '{1}' ({2}..{3}) nakłada się na '{4}' ({5}..{6}).</value></data>
+  <data name="Device_UnknownAccessLevel" xml:space="preserve"><value>Urządzenie '{0}' używa nieznanego accessLevel '{1}'. Dozwolone: {2}.</value></data>
+  <data name="Device_UnknownMasterSecretMode" xml:space="preserve"><value>Urządzenie '{0}' używa nieznanego masterSecretMode '{1}'. Dozwolone: {2}.</value></data>
+  <data name="Device_FullAccessPasswordRequired" xml:space="preserve"><value>Urządzenie '{0}' używa accessLevel '{1}', który w TIA Portal V17-V20 wymaga niepustego fullAccessPassword.</value></data>
+  <data name="Device_MasterSecretPasswordRequired" xml:space="preserve"><value>Urządzenie '{0}' używa masterSecretMode 'Protect', który wymaga niepustego masterSecretPassword.</value></data>
+  <data name="Device_SettingsDeviceWithoutFile" xml:space="preserve"><value>itemSettingsDevice nie działa bez itemSettingsFile.</value></data>
+  <data name="Device_SettingsFileNotFound" xml:space="preserve"><value>Nie znaleziono pliku ustawień elementów: {0}</value></data>
+  <data name="Device_SettingsReadError" xml:space="preserve"><value>Ustawienia elementów: {0}.</value></data>
+  <data name="Device_SettingsNoAttributes" xml:space="preserve"><value>Urządzenie '{0}' w pliku ustawień elementów nie ma atrybutów elementów (eksport ze starszej wersji?).</value></data>
+  <data name="Device_SettingsItemRequired" xml:space="preserve"><value>Wpis itemSettings wymaga pola 'item'.</value></data>
+  <data name="Device_SettingsChannelNumber" xml:space="preserve"><value>Każdy kanał elementu '{0}' wymaga pola 'number' o wartości 0 lub większej.</value></data>
+  <data name="Device_SettingsSecretAttribute" xml:space="preserve"><value>Atrybut '{0}' jest niedozwolony w itemSettings; użyj devices[].security.</value></data>
+  <data name="Device_SettingsAttributeValue" xml:space="preserve"><value>Atrybut '{0}' wymaga wartości logicznej, liczby albo tekstu.</value></data>
+
+  <data name="Drive_TelegramNumber" xml:space="preserve"><value>Numer telegramu musi być większy od 0.</value></data>
+  <data name="Drive_TelegramAddress" xml:space="preserve"><value>Adresy początkowe telegramu muszą wynosić 0 lub więcej.</value></data>
+  <data name="Drive_InvalidParameter" xml:space="preserve"><value>Niepoprawny parametr napędu '{0}': oczekiwano zapisywalnego parametru, np. p1082 lub p640[0].</value></data>
+  <data name="Drive_DuplicateParameter" xml:space="preserve"><value>Parametr napędu '{0}' występuje więcej niż raz.</value></data>
+  <data name="Drive_ParameterValue" xml:space="preserve"><value>Parametr napędu '{0}' wymaga wartości logicznej, liczby albo tekstu.</value></data>
+
+  <data name="Lib_AliasRequired" xml:space="preserve"><value>Wymagany jest alias biblioteki.</value></data>
+  <data name="Lib_AliasReserved" xml:space="preserve"><value>Alias biblioteki '{0}' jest zarezerwowany dla wbudowanej ProjectLibrary aktywnego projektu.</value></data>
+  <data name="Lib_DuplicateAlias" xml:space="preserve"><value>Powtórzony alias biblioteki: '{0}'.</value></data>
+  <data name="Lib_UnsupportedOpenMode" xml:space="preserve"><value>Nieobsługiwany openMode '{0}' biblioteki '{1}'. Dozwolone: ReadOnly, ReadWrite.</value></data>
+  <data name="Lib_PathMissing" xml:space="preserve"><value>Biblioteka '{0}' nie ma path.</value></data>
+  <data name="Lib_UnsupportedExtension" xml:space="preserve"><value>Nieobsługiwane rozszerzenie '{0}' biblioteki globalnej '{1}'. Użyj rozpakowanego pliku biblioteki TIA (np. .al17); archiwa .zal17 najpierw rozpakuj.</value></data>
+  <data name="Lib_FileNotFound" xml:space="preserve"><value>Nie znaleziono pliku biblioteki globalnej: {0}</value></data>
+  <data name="Lib_InvalidIfExists" xml:space="preserve"><value>Niepoprawna reguła ifExists '{0}'. Dozwolone: Replace, Skip, Fail.</value></data>
+
+  <data name="Hmi_ConnectionNameRequired" xml:space="preserve"><value>Wymagana jest nazwa połączenia HMI.</value></data>
+  <data name="Hmi_DuplicateConnection" xml:space="preserve"><value>Powtórzona nazwa połączenia HMI: '{0}'.</value></data>
+  <data name="Hmi_TagTableNameRequired" xml:space="preserve"><value>Wymagana jest nazwa tablicy tagów HMI.</value></data>
+  <data name="Hmi_DuplicateTagTable" xml:space="preserve"><value>Powtórzona nazwa tablicy tagów HMI: '{0}'.</value></data>
+  <data name="Hmi_InvalidTagName" xml:space="preserve"><value>Niepoprawna nazwa tagu HMI: '{0}'.</value></data>
+  <data name="Hmi_DuplicateTag" xml:space="preserve"><value>Powtórzona nazwa tagu HMI: '{0}'.</value></data>
+  <data name="Hmi_TextListNameRequired" xml:space="preserve"><value>Wymagana jest nazwa listy tekstów HMI.</value></data>
+  <data name="Hmi_DuplicateTextList" xml:space="preserve"><value>Powtórzona nazwa listy tekstów HMI: '{0}'.</value></data>
+  <data name="Hmi_InvalidTextListRange" xml:space="preserve"><value>Niepoprawny zakres listy tekstów HMI '{0}'. Dozwolone: Decimal, Binary, BitNumber.</value></data>
+  <data name="Hmi_LibraryUnknownAlias" xml:space="preserve"><value>Import z biblioteki HMI odwołuje się do nieznanego aliasu biblioteki '{0}'.</value></data>
+  <data name="Hmi_LibraryPathRequired" xml:space="preserve"><value>Wymagana jest ścieżka importu z biblioteki HMI.</value></data>
+  <data name="Hmi_LibrarySourceKind" xml:space="preserve"><value>Niepoprawny sourceKind HMI '{0}'. Dozwolone: MasterCopy, Type.</value></data>
+  <data name="Hmi_LibraryTargetKind" xml:space="preserve"><value>Niepoprawny targetKind HMI '{0}'. Dozwolone: TagTable, Tag, Screen, Template, Popup, Script.</value></data>
+  <data name="Hmi_LibraryTypeTarget" xml:space="preserve"><value>Importy HMI rodzaju 'Type' obsługują tylko targetKind 'Screen' lub 'Script' (podano '{0}').</value></data>
+  <data name="Hmi_LibraryVersion" xml:space="preserve"><value>Niepoprawna wersja typu z biblioteki HMI '{0}'.</value></data>
+  <data name="Hmi_KindTemplate" xml:space="preserve"><value>szablon</value></data>
+  <data name="Hmi_KindPopup" xml:space="preserve"><value>popup</value></data>
+  <data name="Hmi_KindScreen" xml:space="preserve"><value>ekran</value></data>
+  <data name="Hmi_ScreenNameRequired" xml:space="preserve"><value>Wymagana jest nazwa (HMI, {0}).</value></data>
+  <data name="Hmi_DuplicateScreen" xml:space="preserve"><value>Powtórzona nazwa (HMI, {0}): '{1}'.</value></data>
+  <data name="Hmi_ScreenSize" xml:space="preserve"><value>Szerokość i wysokość muszą być dodatnie (HMI, {0} '{1}').</value></data>
+  <data name="Hmi_UnsupportedItemKind" xml:space="preserve"><value>Nieobsługiwany rodzaj elementu ekranu '{0}' (HMI, {1} '{2}'). Dozwolone: TextField, Rectangle, Button, IOField, SymbolicIOField, Switch.</value></data>
+  <data name="Hmi_SymbolicIOTextList" xml:space="preserve"><value>SymbolicIOField '{0}' (HMI, {1} '{2}') wymaga pola 'textList'.</value></data>
+  <data name="Hmi_UnsupportedEventAction" xml:space="preserve"><value>Nieobsługiwana akcja zdarzenia HMI '{0}' (HMI, {1} '{2}'). Dozwolone: ActivateScreen, ShowPopupScreen, ClosePopup, SetBit, ResetBit, InvertBit, SetTag, IncreaseTag, DecreaseTag.</value></data>
+  <data name="Hmi_TargetDeviceRequired" xml:space="preserve"><value>Konfiguracja HMI wymaga pola 'targetDevice'.</value></data>
+  <data name="Hmi_DuplicateTargetDevice" xml:space="preserve"><value>Powtórzona konfiguracja HMI dla targetDevice '{0}'.</value></data>
+  <data name="Hmi_TargetDeviceNotFound" xml:space="preserve"><value>Nie znaleziono targetDevice HMI '{0}' w hardware.devices.</value></data>
+  <data name="Hmi_XmlImportKind" xml:space="preserve"><value>Niepoprawny rodzaj xmlImport HMI '{0}'. Dozwolone: Cycle, Connection, TextList, Graphic, TagTable, Tag, Template, Popup, Screen, Script.</value></data>
+  <data name="Hmi_XmlImportFileRequired" xml:space="preserve"><value>W xmlImport HMI wymagane jest pole file.</value></data>
+  <data name="Hmi_XmlImportExtension" xml:space="preserve"><value>Plik '{0}' w xmlImport HMI musi mieć rozszerzenie '.xml'.</value></data>
+  <data name="Hmi_XmlImportNotFound" xml:space="preserve"><value>Nie znaleziono pliku XML HMI: {0}</value></data>
+
+  <data name="IoSystem_NameRequired" xml:space="preserve"><value>Wymagana jest nazwa IoSystem PROFINET.</value></data>
+  <data name="IoSystem_DuplicateName" xml:space="preserve"><value>Powtórzona nazwa IoSystem PROFINET: '{0}'.</value></data>
+  <data name="IoSystem_UndefinedSubnet" xml:space="preserve"><value>IoSystem '{0}' odwołuje się do niezdefiniowanej podsieci '{1}'.</value></data>
+  <data name="IoSystem_ControllerRequired" xml:space="preserve"><value>IoSystem '{0}' wymaga pola controllerDevice.</value></data>
+  <data name="IoSystem_ControllerNotFound" xml:space="preserve"><value>IoSystem '{0}': nie znaleziono controllerDevice '{1}' w hardware.devices.</value></data>
+  <data name="IoSystem_EmptyDeviceName" xml:space="preserve"><value>IoSystem '{0}' zawiera wpis ioDevice z pustą nazwą urządzenia.</value></data>
+  <data name="IoSystem_ControllerAsDevice" xml:space="preserve"><value>IoSystem '{0}' nie może przyłączyć sterownika '{1}' jako własnego IO-Device.</value></data>
+  <data name="IoSystem_DuplicateDevice" xml:space="preserve"><value>Powtórzone IO-Device '{0}' w IoSystem '{1}'.</value></data>
+  <data name="IoSystem_UnknownDevice" xml:space="preserve"><value>IoSystem '{0}' odwołuje się do nieznanego IO-Device '{1}'.</value></data>
+  <data name="IoSystem_DeviceNumber" xml:space="preserve"><value>Niepoprawny deviceNumber PROFINET {0} dla '{1}' (oczekiwano 1..65535).</value></data>
+
+  <data name="Plc_LibraryUnknownAlias" xml:space="preserve"><value>Import z biblioteki odwołuje się do nieznanego aliasu biblioteki '{0}'.</value></data>
+  <data name="Plc_LibraryPathRequired" xml:space="preserve"><value>Wymagana jest ścieżka importu z biblioteki.</value></data>
+  <data name="Plc_LibrarySourceKind" xml:space="preserve"><value>Niepoprawny sourceKind '{0}'. Dozwolone: MasterCopy, Type.</value></data>
+  <data name="Plc_LibraryTargetKind" xml:space="preserve"><value>Niepoprawny targetKind '{0}'. Dozwolone: Udt, TagTable, BlockGroup, Block.</value></data>
+  <data name="Plc_LibraryTypeTarget" xml:space="preserve"><value>Importy z biblioteki rodzaju 'Type' obsługują tylko targetKind 'Udt' lub 'Block' (podano '{0}').</value></data>
+  <data name="Plc_LibraryVersion" xml:space="preserve"><value>Niepoprawna wersja typu z biblioteki '{0}'. Użyj 'latest' albo wersji z kropkami, np. '1.0.0'.</value></data>
+  <data name="Plc_UnsupportedSourceFile" xml:space="preserve"><value>Nieobsługiwany plik źródłowy '{0}'. Dozwolone: .scl, .udt, .db, .awl (ExternalSources), .xml (SimaticML), .lad.json (TiaGen LAD).</value></data>
+  <data name="Plc_LadParseFailed" xml:space="preserve"><value>Nie udało się odczytać LAD JSON '{0}': {1}</value></data>
+  <data name="Plc_TagImportFileRequired" xml:space="preserve"><value>Wymagana jest ścieżka pliku importu tablicy tagów.</value></data>
+  <data name="Plc_TagImportNotXml" xml:space="preserve"><value>Import tablicy tagów '{0}' musi być plikiem .xml (SimaticML).</value></data>
+  <data name="Plc_TagImportNotFound" xml:space="preserve"><value>Nie znaleziono pliku importu tablicy tagów: {0}</value></data>
+  <data name="Plc_TagImportDuplicate" xml:space="preserve"><value>Import tablicy tagów '{0}' występuje więcej niż raz.</value></data>
+  <data name="Plc_TagImportNoElement" xml:space="preserve"><value>Plik '{0}' nie zawiera elementu {1}.</value></data>
+  <data name="Plc_TagImportUnreadable" xml:space="preserve"><value>Pliku '{0}' nie można odczytać jako XML: {1}</value></data>
+  <data name="Plc_TargetDeviceRequired" xml:space="preserve"><value>Konfiguracja PLC wymaga pola 'targetDevice'.</value></data>
+  <data name="Plc_DuplicateTargetDevice" xml:space="preserve"><value>Powtórzona konfiguracja PLC dla targetDevice '{0}'.</value></data>
+  <data name="Plc_TargetDeviceNotFound" xml:space="preserve"><value>Nie znaleziono targetDevice PLC '{0}' w hardware.devices.</value></data>
+  <data name="Plc_InvalidTagName" xml:space="preserve"><value>Niepoprawna nazwa tagu PLC: '{0}'.</value></data>
+  <data name="Plc_DuplicateTagName" xml:space="preserve"><value>Powtórzona nazwa tagu PLC: '{0}'.</value></data>
+  <data name="Plc_BlockRenumbered" xml:space="preserve"><value>'{0}' zostaje zaimportowany jako {1}{2}: {1}{3} z pliku należy do '{4}'. Aby zachować stałe numery, wyłącz automatyczną numerację.</value></data>
+
+  <data name="To_InvalidName" xml:space="preserve"><value>Niepoprawna nazwa obiektu technologicznego: '{0}'.</value></data>
+  <data name="To_DuplicateName" xml:space="preserve"><value>Powtórzona nazwa obiektu technologicznego: '{0}'.</value></data>
+  <data name="To_InvalidIfExists" xml:space="preserve"><value>Niepoprawna reguła ifExists '{0}' obiektu technologicznego '{1}'. Dozwolone: Replace, Skip, Fail, Update.</value></data>
+  <data name="To_NumberRequired" xml:space="preserve"><value>Obiekt technologiczny '{0}' wymaga dodatniego pola 'number', gdy autoNumber ma wartość false.</value></data>
+  <data name="To_SourceRequired" xml:space="preserve"><value>Dla obiektu technologicznego '{0}' trzeba podać jedno z: 'type'+'version', 'importXml' albo 'fromMasterCopy' (lub użyć ifExists: 'Update', aby zmienić parametry istniejącego obiektu).</value></data>
+  <data name="To_SourceAmbiguous" xml:space="preserve"><value>Obiekt technologiczny '{0}' ma podanych kilka źródeł utworzenia; wybierz tylko jedno z: 'type', 'importXml' albo 'fromMasterCopy'.</value></data>
+  <data name="To_VersionRequired" xml:space="preserve"><value>Obiekt technologiczny '{0}' ('{1}') wymaga poprawnej wersji z kropkami w polu 'version' (np. '2.4' lub '6.0', podano '{2}').</value></data>
+  <data name="To_ImportXmlExtension" xml:space="preserve"><value>Obiekt technologiczny '{0}': importXml musi mieć rozszerzenie '.xml'.</value></data>
+  <data name="To_XmlFileNotFound" xml:space="preserve"><value>Nie znaleziono pliku XML obiektu technologicznego: {0}</value></data>
+  <data name="To_UnknownLibraryAlias" xml:space="preserve"><value>Obiekt technologiczny '{0}' odwołuje się do nieznanego aliasu biblioteki '{1}'.</value></data>
+  <data name="To_MasterCopyPathRequired" xml:space="preserve"><value>Obiekt technologiczny '{0}': wymagane jest fromMasterCopy.path.</value></data>
+
+  <data name="Hw_ValueNull" xml:space="preserve"><value>wartość to null</value></data>
+  <data name="Hw_NotEnumValue" xml:space="preserve"><value>'{0}' nie jest wartością typu {1}</value></data>
+  <data name="Hw_CannotConvert" xml:space="preserve"><value>nie można przekonwertować '{0}' na {1}</value></data>
+  <data name="Hw_CannotReadFile" xml:space="preserve"><value>nie można odczytać '{0}': {1}</value></data>
+  <data name="Hw_DeviceNotInFile" xml:space="preserve"><value>urządzenia '{0}' nie ma w '{1}'</value></data>
+
+  <data name="Hmi_UnsupportedActionFunction" xml:space="preserve"><value>Nieobsługiwana funkcja '{0}' akcji zdarzenia HMI. Dozwolone: ActivateScreen, ShowPopupScreen, ClosePopup, SetBit, ResetBit, InvertBit, SetTag, IncreaseTag, DecreaseTag.</value></data>
+  <data name="Hmi_XmlScreenNameRequired" xml:space="preserve"><value>Nazwa ekranu HMI jest wymagana.</value></data>
+  <data name="Hmi_XmlPopupNameRequired" xml:space="preserve"><value>Nazwa okna popup HMI jest wymagana.</value></data>
+  <data name="Hmi_XmlTemplateNameRequired" xml:space="preserve"><value>Nazwa szablonu HMI jest wymagana.</value></data>
+
+  <data name="IO_FolderNotTiaProject" xml:space="preserve"><value>Folder '{0}' istnieje, nie jest pusty i nie jest projektem TIA Portal, więc nie zostanie nadpisany. Wybierz inną nazwę projektu lub katalog docelowy albo przenieś ten folder.</value></data>
+  <data name="IO_ProjectMoveFailed" xml:space="preserve"><value>Nie udało się odsunąć istniejącego projektu '{0}'. Zamknij go w TIA Portal i spróbuj ponownie. ({1})</value></data>
+
+  <data name="Json_InvalidFields" xml:space="preserve"><value>'{0}' zawiera nieprawidłowe pola ({1}): {2}</value></data>
+  <data name="Json_Empty" xml:space="preserve"><value>'{0}' jest pusty.</value></data>
+  <data name="Json_TrailingContent" xml:space="preserve"><value>Nieoczekiwana treść po dokumencie JSON, wiersz {0}.</value></data>
+  <data name="Json_NotValid" xml:space="preserve"><value>'{0}' nie jest prawidłowym plikiem JSON: {1}</value></data>
+  <data name="Json_NullListItem" xml:space="preserve"><value>element listy '{0}'{1} ma wartość null.</value></data>
+  <data name="Json_UnknownField" xml:space="preserve"><value>nieznane pole '{0}'{1}.</value></data>
+  <data name="Json_UnknownFieldSuggestion" xml:space="preserve"><value>nieznane pole '{0}'{1}, czy chodziło o '{2}'?</value></data>
+  <data name="Json_DuplicateField" xml:space="preserve"><value>pole '{0}'{1} podano więcej niż raz.</value></data>
+  <data name="Json_LineSuffix" xml:space="preserve"><value> (wiersz {0})</value></data>
+
+  <data name="Manifest_PathRequired" xml:space="preserve"><value>Ścieżka do manifestu jest wymagana.</value></data>
+  <data name="Manifest_FileNotFound" xml:space="preserve"><value>Nie znaleziono pliku manifestu.</value></data>
+
+  <data name="Runtime_AttachNoInstance" xml:space="preserve"><value>Nie znaleziono uruchomionej instancji TIA Portal, do której można się podłączyć.</value></data>
+  <data name="Runtime_NoProjectOpen" xml:space="preserve"><value>(brak otwartego projektu)</value></data>
+  <data name="Runtime_AttachAmbiguous" xml:space="preserve"><value>Liczba uruchomionych instancji TIA Portal: {0}, a w żadnej nie jest otwarty '{1}': {2}. Otwórz projekt w jednej z nich, zamknij pozostałe albo uruchom polecenie bez --attach.</value></data>
+  <data name="Runtime_FinishedOverLimit" xml:space="preserve"><value>Operacja zakończyła się, ale trwała dłużej niż limit {0} s.</value></data>
+  <data name="Runtime_StoppedAtLimit" xml:space="preserve"><value>Osiągnięto limit czasu; zatrzymano przed: {0}. {1}</value></data>
+  <data name="Runtime_NoAnswer" xml:space="preserve"><value>TIA Portal nie odpowiedział w ciągu {0} s i dodatkowych {1} s oczekiwania na bezpieczny punkt. Stan projektu jest nieznany: otwórz go w TIA Portal i sprawdź albo przywróć kopię zapasową.</value></data>
+
+  <data name="Lad_TimingMismatch" xml:space="preserve"><value>OB '{0}': {1} wynosi {2} us, żądano {3} us. Ustaw wartość we właściwościach OB w TIA Portal.</value></data>
+  <data name="Lad_TimingUnverified" xml:space="preserve"><value>OB '{0}': nie udało się zweryfikować {1}, żądano {2} us. Sprawdź wartość we właściwościach OB w TIA Portal.</value></data>
+  <data name="Lad_TimingUnverifiedRaw" xml:space="preserve"><value>OB '{0}': nie udało się zweryfikować {1}, żądano {2} us. TIA Portal zwrócił {3}, jednostka nieznana. Sprawdź wartość we właściwościach OB w TIA Portal.</value></data>
+  <data name="Lad_TimingNotInXml" xml:space="preserve"><value>OB '{0}': XML nie zawiera cyclicTimeUs ani phaseOffsetUs, ponieważ TIA Portal ich nie importuje. Użyj 'build' lub 'apply' albo ustaw je we właściwościach OB.</value></data>
+  <data name="Lad_SpecNull" xml:space="preserve"><value>Specyfikacja bloku drabinkowego to null.</value></data>
+  <data name="Lad_InvalidBlockType" xml:space="preserve"><value>Nieprawidłowy blockType '{0}' bloku drabinkowego. Dozwolone: OB, FC, FB.</value></data>
+  <data name="Lad_InvalidBlockName" xml:space="preserve"><value>Nieprawidłowa nazwa bloku TIA: '{0}'.</value></data>
+  <data name="Lad_NumberRequired" xml:space="preserve"><value>Gdy autoNumber ma wartość false, wymagane jest jawne dodatnie 'number'.</value></data>
+  <data name="Lad_CyclicTimeNotPositive" xml:space="preserve"><value>cyclicTimeUs musi być dodatnią liczbą całkowitą (mikrosekundy).</value></data>
+  <data name="Lad_NoNetworks" xml:space="preserve"><value>Blok drabinkowy '{0}' musi zawierać co najmniej jeden szczebel (networks).</value></data>
+  <data name="Lad_NetworkNoOutput" xml:space="preserve"><value>Szczebel {0} w '{1}' musi mieć co najmniej jedno wyjście lub instrukcję.</value></data>
+  <data name="Lad_StaticNotInFb" xml:space="preserve"><value>Blok '{0}' typu '{1}' nie może deklarować składowych Static interfejsu.</value></data>
+  <data name="Lad_MemberNameRequired" xml:space="preserve"><value>Nazwa składowej interfejsu jest wymagana.</value></data>
+  <data name="Lad_DuplicateMember" xml:space="preserve"><value>Powtórzona nazwa składowej interfejsu: '{0}'.</value></data>
+  <data name="Lad_MemberNoDataType" xml:space="preserve"><value>Składowa interfejsu '{0}' nie ma dataType.</value></data>
+  <data name="Lad_InvalidLogicOp" xml:space="preserve"><value>Nieprawidłowa operacja logiczna '{0}'. Dozwolone: no, nc, not, and, or, p_trig, n_trig, cmp, in_range, out_range, ton, tof, tp, tonr, ctu, ctd, ctud, sr, rs.</value></data>
+  <data name="Lad_ContactTag" xml:space="preserve"><value>Styk '{0}' wymaga niepustego pola 'tag'.</value></data>
+  <data name="Lad_EdgeMemory" xml:space="preserve"><value>Wykrywanie zbocza '{0}' wymaga bitu pamięci zbocza 'mem'.</value></data>
+  <data name="Lad_RangeOperands" xml:space="preserve"><value>Komparator zakresu '{0}' wymaga pól 'min', 'value' i 'max'.</value></data>
+  <data name="Lad_GroupItems" xml:space="preserve"><value>Grupa logiczna '{0}' wymaga co najmniej 2 elementów.</value></data>
+  <data name="Lad_InvalidComparator" xml:space="preserve"><value>Nieprawidłowy komparator '{0}'. Dozwolone: ==, !=, &gt;, &gt;=, &lt;, &lt;=.</value></data>
+  <data name="Lad_ComparatorOperands" xml:space="preserve"><value>Komparator wymaga obu operandów 'left' i 'right'.</value></data>
+  <data name="Lad_TimerInstance" xml:space="preserve"><value>Timer '{0}' wymaga pola 'instance'.</value></data>
+  <data name="Lad_TimerPreset" xml:space="preserve"><value>Timer '{0}' wymaga czasu zadanego 'pt'.</value></data>
+  <data name="Lad_CounterInstance" xml:space="preserve"><value>Licznik '{0}' wymaga pola 'instance'.</value></data>
+  <data name="Lad_CounterPreset" xml:space="preserve"><value>Licznik '{0}' wymaga wartości zadanej 'pv'.</value></data>
+  <data name="Lad_FlipFlopTag" xml:space="preserve"><value>Przerzutnik '{0}' wymaga operandu 'tag'.</value></data>
+  <data name="Lad_FlipFlopPin" xml:space="preserve"><value>Przerzutnik '{0}' wymaga 'reset'/'resetLogic' (albo jawnego 'set'/'setLogic').</value></data>
+  <data name="Lad_InvalidOutputOp" xml:space="preserve"><value>Nieprawidłowa operacja wyjściowa '{0}'. Dozwolone: coil, ncoil, set, reset, sr, rs, move, ton, tof, tp, tonr, ctu, ctd, ctud, add, sub, mul, div, mod, max, min, limit, convert, norm_x, scale_x, call.</value></data>
+  <data name="Lad_CoilTag" xml:space="preserve"><value>Wyjście '{0}' wymaga niepustego pola 'tag'.</value></data>
+  <data name="Lad_MoveOperands" xml:space="preserve"><value>MOVE wymaga pól 'from' i 'to'.</value></data>
+  <data name="Lad_MathListOperands" xml:space="preserve"><value>Instrukcja matematyczna '{0}' wymaga 'in1'+'in2' albo 'inputs' z co najmniej 2 operandami.</value></data>
+  <data name="Lad_MathPairOperands" xml:space="preserve"><value>Instrukcja matematyczna '{0}' wymaga pól 'in1' i 'in2'.</value></data>
+  <data name="Lad_MathOutput" xml:space="preserve"><value>Instrukcja matematyczna '{0}' wymaga pola 'out'.</value></data>
+  <data name="Lad_LimitOperands" xml:space="preserve"><value>LIMIT wymaga pól 'min', 'value' i 'max'.</value></data>
+  <data name="Lad_LimitOutput" xml:space="preserve"><value>LIMIT wymaga pola 'out'.</value></data>
+  <data name="Lad_ConvertOperands" xml:space="preserve"><value>CONVERT wymaga źródła ('from'/'in1') i celu ('to'/'out').</value></data>
+  <data name="Lad_ConvertTypes" xml:space="preserve"><value>CONVERT wymaga pól 'srcType' i 'destType'.</value></data>
+  <data name="Lad_ScaleOperands" xml:space="preserve"><value>Instrukcja '{0}' wymaga pól 'min', 'value' i 'max'.</value></data>
+  <data name="Lad_ScaleOutput" xml:space="preserve"><value>Instrukcja '{0}' wymaga pola 'out'.</value></data>
+  <data name="Lad_CallBlock" xml:space="preserve"><value>Wywołanie wymaga nazwy bloku 'block'.</value></data>
+  <data name="Lad_CallType" xml:space="preserve"><value>blockType wywołania musi mieć wartość 'FB', 'FC' lub 'SystemFB' (podano '{0}').</value></data>
+  <data name="Lad_CallInstance" xml:space="preserve"><value>Wywołanie FB/SystemFB '{0}' wymaga pola 'instance' (instancyjny DB lub #MultiInstance).</value></data>
+  <data name="Lad_CallParameterName" xml:space="preserve"><value>Nazwa parametru wywołania jest wymagana.</value></data>
+  <data name="Lad_CallParameterSection" xml:space="preserve"><value>Nieprawidłowa sekcja parametru '{0}' przy '{1}'.</value></data>
+  <data name="Lad_UnsupportedLogicOp" xml:space="preserve"><value>Nieobsługiwana operacja logiczna drabinki: '{0}'.</value></data>
+  <data name="Lad_UnsupportedComparator" xml:space="preserve"><value>Nieobsługiwany komparator: '{0}'.</value></data>
+  <data name="Lad_UnsupportedOutputOp" xml:space="preserve"><value>Nieobsługiwana operacja wyjściowa drabinki: '{0}'.</value></data>
+
+  <data name="Mcp_UnknownArgument" xml:space="preserve"><value>Nieznany argument '{0}'.</value></data>
+  <data name="Mcp_UnknownArgumentSuggestion" xml:space="preserve"><value>Nieznany argument '{0}', czy chodziło o '{1}'?</value></data>
+  <data name="Mcp_ArgumentRequired" xml:space="preserve"><value>Argument '{0}' jest wymagany.</value></data>
+  <data name="Mcp_ArgumentType" xml:space="preserve"><value>Argument '{0}' musi być typu {1}.</value></data>
+  <data name="Mcp_ArgumentValue" xml:space="preserve"><value>Argument '{0}' ma wartość '{1}'. Dozwolone: {2}.</value></data>
+  <data name="Mcp_ArgumentMinimum" xml:space="preserve"><value>Argument '{0}' musi wynosić co najmniej {1}.</value></data>
+  <data name="Mcp_ArgumentMaximum" xml:space="preserve"><value>Argument '{0}' może wynosić najwyżej {1}.</value></data>
+  <data name="Mcp_NotPermitted" xml:space="preserve"><value>'{0}' nie jest dozwolone: serwer uruchomiono bez '{1}'. Może to zmienić tylko jego operator.</value></data>
+  <data name="Mcp_ToolNoResult" xml:space="preserve"><value>Narzędzie '{0}' nie zwróciło wyniku.</value></data>
+
+  <data name="Export_UnknownScope" xml:space="preserve"><value>Nieznany zakres eksportu '{0}'. Dozwolone: {1}.</value></data>
+
+  <data name="Schema_UnknownKind" xml:space="preserve"><value>Nieznany rodzaj schematu '{0}'. Dozwolone: manifest, lad, patch.</value></data>
+</root>

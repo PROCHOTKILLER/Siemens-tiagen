@@ -6,7 +6,7 @@
     "disableGlobalSearch": true
   },
   "project": {
-    "name": "DemoZbiornik_V17",
+    "name": "DemoTank_V17",
     "targetDirectory": "D:\\TiaBuilds",
     "mode": "CreateOrOverwrite",
     "author": "TiaGen",
@@ -18,7 +18,7 @@
     },
     "archive": {
       "enabled": true,
-      "fileName": "DemoZbiornik_V17.zap17",
+      "fileName": "DemoTank_V17.zap17",
       "mode": "DiscardRestorableDataAndCompressed"
     }
   },

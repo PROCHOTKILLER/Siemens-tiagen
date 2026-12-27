@@ -2,6 +2,8 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
+using TiaGen.Core.Localization;
+using TiaGen.Core.Resources;
 
 namespace TiaGen.Core.CommandLine
 {
@@ -38,7 +40,7 @@ namespace TiaGen.Core.CommandLine
             if (text == null) return null;
             if (!int.TryParse(text, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out int number) ||
                 number < minimum || number > maximum)
-                throw new CommandLineException($"Option '{option}' needs a whole number from {minimum} to {maximum}, not '{text}'.");
+                throw new CommandLineException(TextFormat.Format(CoreText.Cli_NumberOutOfRange, option, minimum, maximum, text));
             return number;
         }
 
@@ -47,15 +49,15 @@ namespace TiaGen.Core.CommandLine
             string text = Get(option);
             if (text == null) return defaultValue;
 
-            // Enum.TryParse would also accept "7".
+            // [ERROR HANDLING AND EDGE CASES] Enum.TryParse would also accept "7".
             string name = Enum.GetNames(typeof(T)).FirstOrDefault(n => string.Equals(n, text, StringComparison.OrdinalIgnoreCase));
             if (name == null)
-                throw new CommandLineException(
-                    $"Invalid value '{text}' for option '{option}'. Allowed: {string.Join(", ", Enum.GetNames(typeof(T)))}.");
+                throw new CommandLineException(TextFormat.Format(
+                    CoreText.Cli_InvalidChoice, text, option, string.Join(", ", Enum.GetNames(typeof(T)))));
             return (T)Enum.Parse(typeof(T), name);
         }
 
-        // Asking for an option that is not in the catalog would always answer "not given".
+        // [INTENT AND RATIONALE] Asking for an option that is not in the catalog would always answer "not given".
         private string Known(string option) =>
             Spec.FindOption(option)?.Name
             ?? throw new InvalidOperationException($"Option '{option}' is not declared for command '{Spec.Name}'.");

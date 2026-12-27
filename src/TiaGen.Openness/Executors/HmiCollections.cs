@@ -1,5 +1,7 @@
 using System;
 using System.Linq;
+using TiaGen.Core.Localization;
+using TiaGen.Core.Resources;
 
 namespace TiaGen.Openness.Executors
 {
@@ -10,7 +12,7 @@ namespace TiaGen.Openness.Executors
         {
             string key = (kind ?? string.Empty).Trim().ToLowerInvariant();
             return (isUnified ? FindUnified(hmi, key) : FindComfort(hmi, key, folder))
-                ?? throw new NotSupportedException($"HMI software '{hmi.GetType().Name}' does not expose a collection for '{kind}'.");
+                ?? throw new NotSupportedException(TextFormat.Format(OpennessText.Hmi_NoCollection, hmi.GetType().Name, kind));
         }
 
         private static object FindUnified(object hmi, string key)
@@ -60,8 +62,8 @@ namespace TiaGen.Openness.Executors
             foreach (string part in parts.Select(p => p.Trim()))
             {
                 object subFolders = HmiReflection.GetProperty(current, "Folders")
-                    ?? throw new NotSupportedException($"Folder '{current.GetType().Name}' does not expose sub-Folders.");
-                current = HmiReflection.FindOrCreate(subFolders, part, "HMI subfolder");
+                    ?? throw new NotSupportedException(TextFormat.Format(OpennessText.Hmi_NoSubFolders, current.GetType().Name));
+                current = HmiReflection.FindOrCreate(subFolders, part, OpennessText.Hmi_SubfolderNotCreated);
             }
             return HmiReflection.GetProperty(current, collection);
         }

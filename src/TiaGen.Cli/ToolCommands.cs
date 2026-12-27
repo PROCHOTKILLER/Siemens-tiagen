@@ -8,9 +8,11 @@ using TiaGen.Core.Diff;
 using TiaGen.Core.IO;
 using TiaGen.Core.Json;
 using TiaGen.Core.Lad;
+using TiaGen.Core.Localization;
 using TiaGen.Core.Manifest;
 using TiaGen.Core.Planning;
 using TiaGen.Core.Reporting;
+using TiaGen.Core.Resources;
 using TiaGen.Core.Schema;
 using TiaGen.Openness.Executors;
 using TiaGen.Openness.Runtime;
@@ -40,13 +42,14 @@ namespace TiaGen.Cli
         {
             var versions = OpennessRegistryLocator.DetectInstalledSupportedMajorVersions();
             if (versions.Count == 0)
-                throw new InvalidOperationException("No supported TIA Portal installations (V17-V20) were found.");
+                throw new InvalidOperationException(CliText.Whitelist_NoInstallation);
 
             var statuses = WhitelistManager.WriteWhitelistEntries(ExecutablePath, versions);
             ToolResult result = Result("setup whitelist", statuses.All(s => s.IsValid));
             result.Data["whitelists"] = statuses;
             result.Data["actions"] = statuses
-                .Select(s => $"V{s.TiaMajorVersion}: {(s.IsValid ? "Whitelisted" : "Failed")}").ToList();
+                .Select(s => TextFormat.Format(s.IsValid ? CliText.Whitelist_Added : CliText.Whitelist_Failed, s.TiaMajorVersion))
+                .ToList();
             return result;
         }
 
@@ -97,7 +100,7 @@ namespace TiaGen.Cli
         {
             ExportDiffReport report = ExportDiffEngine.CompareDirectories(baseDirectory, targetDirectory);
 
-            // An incomplete comparison must not look like "no differences".
+            // [WARNINGS AND CONSEQUENCES] An incomplete comparison must not look like "no differences".
             ToolResult result = Result("diff", report.Problems.Count == 0,
                 report.Problems.Select(p => Error("DIFF_INCOMPLETE", p)).ToList());
             if (result.Ok && exitCodeOnDiff && report.HasDifferences) result.ExitCode = 3;
@@ -163,10 +166,10 @@ namespace TiaGen.Cli
             result.Data["plan"] = plan;
             result.Data["actions"] = new List<string>
             {
-                $"Dry-run OK for project '{plan.ProjectPathAbsolute}' (targetDevice: {plan.TargetDevice ?? "auto-detect"})",
-                $"PLC changes: {plan.HasPlcChanges} | HMI changes: {plan.HasHmiChanges}",
-                $"Affected blocks ({plan.AffectedBlockNames.Count}): {string.Join(", ", plan.AffectedBlockNames)}",
-                $"Affected UDTs ({plan.AffectedTypeNames.Count}): {string.Join(", ", plan.AffectedTypeNames)}"
+                TextFormat.Format(CliText.DryRun_Project, plan.ProjectPathAbsolute, plan.TargetDevice ?? CliText.DryRun_AutoDetect),
+                TextFormat.Format(CliText.DryRun_Changes, plan.HasPlcChanges, plan.HasHmiChanges),
+                TextFormat.Format(CliText.DryRun_Blocks, plan.AffectedBlockNames.Count, string.Join(", ", plan.AffectedBlockNames)),
+                TextFormat.Format(CliText.DryRun_Types, plan.AffectedTypeNames.Count, string.Join(", ", plan.AffectedTypeNames))
             };
             return result;
         }

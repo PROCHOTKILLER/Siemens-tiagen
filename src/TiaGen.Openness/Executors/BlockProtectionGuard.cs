@@ -5,7 +5,9 @@ using Siemens.Engineering.SW;
 using Siemens.Engineering.SW.Blocks;
 using Siemens.Engineering.SW.Types;
 using TiaGen.Core.Apply;
+using TiaGen.Core.Localization;
 using TiaGen.Core.Reporting;
+using TiaGen.Core.Resources;
 
 namespace TiaGen.Openness.Executors
 {
@@ -35,14 +37,14 @@ namespace TiaGen.Openness.Executors
             if (block.IsKnowHowProtected && !allowProtected)
             {
                 throw new ToolException("GUARD_KNOW_HOW",
-                    $"Guard blocked modification of Know-How Protected block '{block.Name}'. Pass --allow-protected to override.");
+                    TextFormat.Format(OpennessText.Block_GuardKnowHow, block.Name));
             }
 
             string language = block.ProgrammingLanguage.ToString();
             if (ApplyPatchPlanner.IsSafetyProgrammingLanguage(language) && !allowSafety)
             {
                 throw new ToolException("GUARD_SAFETY",
-                    $"Guard blocked modification of Safety block '{block.Name}' (language: {language}). Pass --allow-safety to override.");
+                    TextFormat.Format(OpennessText.Block_GuardSafety, block.Name, language));
             }
         }
 
@@ -52,11 +54,11 @@ namespace TiaGen.Openness.Executors
             if (isProtected == false) return;
 
             throw new ToolException("GUARD_KNOW_HOW", isProtected == true
-                ? $"Guard blocked modification of Know-How Protected UDT/type '{type.Name}'. Pass --allow-protected to override."
-                : $"Guard could not read whether UDT/type '{type.Name}' is Know-How protected, so it is treated as protected. Pass --allow-protected to override.");
+                ? TextFormat.Format(OpennessText.Block_GuardKnowHowType, type.Name)
+                : TextFormat.Format(OpennessText.Block_GuardTypeProtectionUnreadable, type.Name));
         }
 
-        // Not every supported TIA version exposes the property on types, so it is read by reflection and then as an attribute.
+        // [ERROR HANDLING AND EDGE CASES] Not every supported TIA version exposes the property on types, so it is read by reflection and then as an attribute.
         private static bool? ReadKnowHowProtection(PlcType type)
         {
             if (type.GetType().GetProperty(KnowHowAttribute)?.GetValue(type, null) is bool byProperty)

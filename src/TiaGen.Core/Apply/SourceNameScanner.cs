@@ -7,6 +7,8 @@ using System.Text.RegularExpressions;
 using System.Xml;
 using System.Xml.Linq;
 using TiaGen.Core.IO;
+using TiaGen.Core.Localization;
+using TiaGen.Core.Resources;
 
 namespace TiaGen.Core.Apply
 {
@@ -14,7 +16,7 @@ namespace TiaGen.Core.Apply
     /// Finds the blocks and types a source file defines, for the Safety and Know-How protection guards.
     /// </summary>
     /// <remarks>
-    /// The guards can only protect what this class finds, so a file that cannot be read or that defines
+    /// [WARNINGS AND CONSEQUENCES] The guards can only protect what this class finds, so a file that cannot be read or that defines
     /// nothing recognizable is an error, never an empty result.
     /// </remarks>
     public static class SourceNameScanner
@@ -28,7 +30,7 @@ namespace TiaGen.Core.Apply
         private static readonly Regex BlockHeaderAtLineStart = CreateRegex(@"^\s*" + BlockKeyword + Name);
         private static readonly Regex TypeHeaderAtLineStart = CreateRegex(@"^\s*" + TypeKeyword + Name);
 
-        // Quoted names are matched first and kept: a name may contain "//" or an apostrophe.
+        // [ERROR HANDLING AND EDGE CASES] Quoted names are matched first and kept: a name may contain "//" or an apostrophe.
         private static readonly Regex NamesCommentsAndStrings = CreateRegex(
             @"(?<keep>""[^""\r\n]*"")|//[^\r\n]*|\(\*[\s\S]*?\*\)|/\*[\s\S]*?\*/|'(?:\$.|[^'$\r\n])*'");
 
@@ -41,9 +43,9 @@ namespace TiaGen.Core.Apply
 
             string fileName = Path.GetFileName(path);
             if (names.Blocks.Count == 0 && names.Types.Count == 0)
-                throw new InvalidDataException($"No block or type definition found in '{fileName}'.");
+                throw new InvalidDataException(TextFormat.Format(CoreText.Apply_NoDefinitionFound, fileName));
             if (names.Blocks.Concat(names.Types).Any(n => n.IndexOf('\uFFFD') >= 0))
-                throw new InvalidDataException($"'{fileName}' contains a block name with unreadable characters. Save the file as UTF-8.");
+                throw new InvalidDataException(TextFormat.Format(CoreText.Apply_UnreadableName, fileName));
             return names;
         }
 
@@ -57,7 +59,7 @@ namespace TiaGen.Core.Apply
             }
             catch (XmlException ex)
             {
-                throw new InvalidDataException($"'{fileName}' is not valid XML: {ex.Message}", ex);
+                throw new InvalidDataException(TextFormat.Format(CoreText.Apply_InvalidXml, fileName, ex.Message), ex);
             }
 
             var blocks = new List<string>();
@@ -73,7 +75,7 @@ namespace TiaGen.Core.Apply
                 string name = element.Elements().Where(e => e.Name.LocalName == "AttributeList")
                     .Elements().FirstOrDefault(e => e.Name.LocalName == "Name")?.Value.Trim();
                 if (string.IsNullOrEmpty(name))
-                    throw new InvalidDataException($"'{fileName}': element {kind} has no Name.");
+                    throw new InvalidDataException(TextFormat.Format(CoreText.Apply_ElementWithoutName, fileName, kind));
                 (isType ? types : blocks).Add(name);
             }
             return Create(blocks, types);
@@ -84,7 +86,7 @@ namespace TiaGen.Core.Apply
             string text = ReadText(path);
             string code = NamesCommentsAndStrings.Replace(text, m => m.Groups["keep"].Success ? m.Value : " ");
 
-            // The raw text is searched as well: an unbalanced comment mark in a free-text TITLE line
+            // [ERROR HANDLING AND EDGE CASES] The raw text is searched as well: an unbalanced comment mark in a free-text TITLE line
             // could otherwise hide a header. A name found only in a comment does no harm.
             return Create(
                 FindNames(BlockHeader, code).Concat(FindNames(BlockHeaderAtLineStart, text)),
@@ -108,7 +110,7 @@ namespace TiaGen.Core.Apply
             }
             catch (DecoderFallbackException)
             {
-                // Sources exported by older tools use the ANSI code page of the system.
+                // [ERROR HANDLING AND EDGE CASES] Sources exported by older tools use the ANSI code page of the system.
                 return File.ReadAllText(path, Encoding.Default);
             }
         }

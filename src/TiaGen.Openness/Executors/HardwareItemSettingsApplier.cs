@@ -4,9 +4,11 @@ using System.Linq;
 using Siemens.Engineering;
 using Siemens.Engineering.HW;
 using TiaGen.Core.Hardware;
+using TiaGen.Core.Localization;
 using TiaGen.Core.Manifest;
 using TiaGen.Core.Planning;
 using TiaGen.Core.Reporting;
+using TiaGen.Core.Resources;
 
 namespace TiaGen.Openness.Executors
 {
@@ -27,7 +29,7 @@ namespace TiaGen.Openness.Executors
                 List<KeyValuePair<DeviceItem, string>> items = HardwareExecutor.EnumerateDeviceItemPaths(device).ToList();
                 List<string> paths = items.Select(i => i.Value).ToList();
 
-                // Inline entries come second and replace file values of the same attribute.
+                // [INTENT AND RATIONALE] Inline entries come second and replace file values of the same attribute.
                 Collect(deviceSettings.Device, items, paths, deviceSettings.FileItems, true, writes, index, warnings);
                 Collect(deviceSettings.Device, items, paths, deviceSettings.InlineItems, false, writes, index, warnings);
 
@@ -48,14 +50,14 @@ namespace TiaGen.Openness.Executors
             foreach (ItemSettingsSpec entry in entries)
             {
                 List<int> found = HardwareItemMatcher.FindItems(paths, entry.Item, preferExactPath: fromFile);
-                string owner = $"Device '{deviceName}', item '{entry.Item}'";
+                string owner = TextFormat.Format(OpennessText.Hardware_ItemOwner, deviceName, entry.Item);
                 if (found.Count != 1)
                 {
                     warnings.AddWarning(
                         found.Count == 0 ? "HARDWARE_ITEM_NOT_FOUND" : "HARDWARE_ITEM_AMBIGUOUS",
                         found.Count == 0
-                            ? $"{owner} was not found; its settings were not written."
-                            : $"{owner} matches {string.Join(", ", found.Select(i => paths[i]))}; nothing was written.");
+                            ? TextFormat.Format(OpennessText.Hardware_SettingsItemNotFound, owner)
+                            : TextFormat.Format(OpennessText.Hardware_SettingsItemAmbiguous, owner, string.Join(", ", found.Select(i => paths[i]))));
                     continue;
                 }
 
@@ -70,14 +72,14 @@ namespace TiaGen.Openness.Executors
                         .Where(i => HardwareItemMatcher.ChannelMatches(
                             spec, channels[i].Number, channels[i].Type.ToString(), channels[i].IoType.ToString()))
                         .ToList();
-                    string channelOwner = $"{owner}, channel {spec.Number} {spec.Type} {spec.IoType}".TrimEnd();
+                    string channelOwner = TextFormat.Format(OpennessText.Hardware_ChannelOwner, owner, spec.Number, spec.Type, spec.IoType).TrimEnd();
                     if (matches.Count != 1)
                     {
                         warnings.AddWarning(
                             matches.Count == 0 ? "HARDWARE_CHANNEL_NOT_FOUND" : "HARDWARE_CHANNEL_AMBIGUOUS",
                             matches.Count == 0
-                                ? $"{channelOwner} was not found."
-                                : $"{channelOwner} matches {matches.Count} channels; give 'type' and 'ioType'.");
+                                ? TextFormat.Format(OpennessText.Hardware_ChannelNotFound, channelOwner)
+                                : TextFormat.Format(OpennessText.Hardware_ChannelAmbiguous, channelOwner, matches.Count));
                         continue;
                     }
                     Add((IEngineeringObject)channels[matches[0]], $"{found[0]}:{matches[0]}", channelOwner,
@@ -142,12 +144,12 @@ namespace TiaGen.Openness.Executors
             foreach (var entry in failed.Where(f => !f.Key.FromFile))
                 EngineeringAttributes.WarnNotSet(entry.Key.Name, entry.Key.Value, entry.Key.Owner, entry.Value, warnings);
 
-            // A settings file lists every writable attribute, so its failures are summarised per element.
+            // [INTENT AND RATIONALE] A settings file lists every writable attribute, so its failures are summarised per element.
             foreach (var element in failed.Where(f => f.Key.FromFile).GroupBy(f => f.Key.Owner))
             {
                 warnings.AddWarning("ATTRIBUTE_NOT_SET",
-                    $"{element.Key}: not set from the settings file: {string.Join(", ", element.Select(f => f.Key.Name))} " +
-                    $"(first reason: {element.First().Value}).");
+                    TextFormat.Format(OpennessText.Hardware_SettingsNotSet,
+                        element.Key, string.Join(", ", element.Select(f => f.Key.Name)), element.First().Value));
             }
         }
     }

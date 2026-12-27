@@ -3,7 +3,9 @@ using System.IO;
 using Siemens.Engineering;
 using Siemens.Engineering.Cax;
 using Siemens.Engineering.HW;
+using TiaGen.Core.Localization;
 using TiaGen.Core.Reporting;
+using TiaGen.Core.Resources;
 using TiaGen.Openness.Executors;
 using TiaGen.Openness.Session;
 
@@ -20,7 +22,7 @@ namespace TiaGen.Openness.Cax
             if (string.IsNullOrWhiteSpace(optionName))
                 return CaxImportOptions.OverwriteTiaDevice;
 
-            // Compared by name: Enum.TryParse would also accept any number.
+            // [ERROR HANDLING AND EDGE CASES] Compared by name: Enum.TryParse would also accept any number.
             foreach (CaxImportOptions option in Enum.GetValues(typeof(CaxImportOptions)))
             {
                 if (string.Equals(option.ToString(), optionName.Trim(), StringComparison.OrdinalIgnoreCase))
@@ -28,7 +30,7 @@ namespace TiaGen.Openness.Cax
             }
 
             throw new ToolException("CAX_IMPORT_OPTION",
-                $"Invalid CAx import option '{optionName}'. Allowed: {string.Join(", ", Enum.GetNames(typeof(CaxImportOptions)))}.");
+                TextFormat.Format(OpennessText.Cax_InvalidImportOption, optionName, string.Join(", ", Enum.GetNames(typeof(CaxImportOptions)))));
         }
 
         public static CaxOperationSummary ImportIntoProject(
@@ -40,7 +42,7 @@ namespace TiaGen.Openness.Cax
             if (project == null) throw new ArgumentNullException(nameof(project));
             string absAml = Path.GetFullPath(amlFilePath);
             if (!File.Exists(absAml))
-                throw new FileNotFoundException($"CAx/AML file not found: '{absAml}'.", absAml);
+                throw new FileNotFoundException(TextFormat.Format(OpennessText.Cax_FileNotFound, absAml), absAml);
 
             CaxImportOptions option = ParseImportOptions(importOptionName);
             var summary = new CaxOperationSummary
@@ -70,7 +72,7 @@ namespace TiaGen.Openness.Cax
             if (!string.IsNullOrWhiteSpace(deviceName))
             {
                 device = DeviceFinder.Find(project, deviceName)
-                    ?? throw new ToolException("TARGET_DEVICE_NOT_FOUND", $"Device '{deviceName}' not found in project '{project.Name}'.");
+                    ?? throw new ToolException("TARGET_DEVICE_NOT_FOUND", TextFormat.Format(OpennessText.Cax_DeviceNotFound, deviceName, project.Name));
             }
 
             var summary = new CaxOperationSummary
@@ -81,7 +83,7 @@ namespace TiaGen.Openness.Cax
                 Device = device?.Name
             };
 
-            // CaxProvider does not overwrite files. An older export is kept until the new one is complete.
+            // [ERROR HANDLING AND EDGE CASES] CaxProvider does not overwrite files. An older export is kept until the new one is complete.
             string temporary = Path.Combine(Path.GetDirectoryName(absAml),
                 $"{Path.GetFileNameWithoutExtension(absAml)}.{Guid.NewGuid():N}{Path.GetExtension(absAml)}");
             try
@@ -93,7 +95,7 @@ namespace TiaGen.Openness.Cax
                     ? provider.Export(project, target, log)
                     : provider.Export(device, target, log);
 
-                // TIA Portal skips unsupported devices (e.g. Comfort panels) and returns false
+                // [ERROR HANDLING AND EDGE CASES] TIA Portal skips unsupported devices (e.g. Comfort panels) and returns false
                 // even when it wrote a valid file for the PLC, IO and drive hardware.
                 bool written = File.Exists(temporary) && new FileInfo(temporary).Length > 0;
                 summary.PartialSuccess = !summary.Succeeded && written;
@@ -126,14 +128,14 @@ namespace TiaGen.Openness.Cax
                 if (summary.PartialSuccess)
                 {
                     result.Diagnostics.Add(Issue("CAX_PARTIAL_EXPORT", DiagnosticSeverity.Warning,
-                        $"CAx export produced '{Path.GetFileName(summary.AmlFile)}' with {summary.Errors.Count} skipped/error item(s).", summary));
+                        TextFormat.Format(OpennessText.Cax_ExportHadErrors, Path.GetFileName(summary.AmlFile), summary.Errors.Count), summary));
                 }
                 else if (!summary.Succeeded)
                 {
                     result.Ok = false;
                     result.ExitCode = 1;
                     result.Diagnostics.Add(Issue("CAX_EXPORT_FAILED", DiagnosticSeverity.Error,
-                        "CaxProvider.Export failed without generating an AML file.", summary));
+                        OpennessText.Cax_ExportFailed, summary));
                 }
             });
         }
@@ -145,10 +147,10 @@ namespace TiaGen.Openness.Cax
                 result.Data["saved"] = false;
                 handle.EnsureNoUnsavedChanges();
 
-                // Wrong input must be refused before the backup is made.
+                // [INTENT AND RATIONALE] Wrong input must be refused before the backup is made.
                 ParseImportOptions(request.ImportOption);
                 string aml = Path.GetFullPath(request.AmlPath);
-                if (!File.Exists(aml)) throw new FileNotFoundException($"CAx/AML file not found: '{aml}'.", aml);
+                if (!File.Exists(aml)) throw new FileNotFoundException(TextFormat.Format(OpennessText.Cax_FileNotFound, aml), aml);
 
                 if (request.BackupEnabled) ProjectBackup.Create(handle.Project, request.BackupPath, result);
 
@@ -161,8 +163,8 @@ namespace TiaGen.Openness.Cax
                     result.Ok = false;
                     result.ExitCode = 1;
                     result.Diagnostics.Add(Issue("CAX_IMPORT_FAILED", DiagnosticSeverity.Error,
-                        "CaxProvider.Import returned false; the project was not saved." +
-                        (handle.OpenedHere ? "" : " The open project may contain a part of the import: undo it in TIA Portal."), summary));
+                        OpennessText.Cax_ImportFailed +
+                        (handle.OpenedHere ? "" : " " + OpennessText.Cax_ImportMayBePartial), summary));
                     return;
                 }
 
@@ -178,7 +180,7 @@ namespace TiaGen.Openness.Cax
         private static CaxProvider ProviderOf(Project project)
         {
             return project.GetService<CaxProvider>()
-                ?? throw new NotSupportedException("CaxProvider service is not available on this TIA Portal project.");
+                ?? throw new NotSupportedException(OpennessText.Cax_ProviderNotAvailable);
         }
 
         private static string PrepareLog(string requested, string amlFile, string suffix)
@@ -198,7 +200,7 @@ namespace TiaGen.Openness.Cax
             {
                 Code = code,
                 Severity = severity,
-                Message = $"{message} See log: '{summary.LogFile}'.",
+                Message = TextFormat.Format(OpennessText.Cax_SeeLog, message, summary.LogFile),
                 Path = summary.LogFile,
                 Details = summary.Errors.Count > 0 ? summary.Errors : summary.LogLines
             };

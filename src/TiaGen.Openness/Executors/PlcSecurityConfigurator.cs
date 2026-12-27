@@ -5,8 +5,10 @@ using System.Security;
 using Siemens.Engineering;
 using Siemens.Engineering.HW;
 using Siemens.Engineering.HW.Features;
+using TiaGen.Core.Localization;
 using TiaGen.Core.Manifest;
 using TiaGen.Core.Reporting;
+using TiaGen.Core.Resources;
 
 namespace TiaGen.Openness.Executors
 {
@@ -37,7 +39,7 @@ namespace TiaGen.Openness.Executors
             if (!string.IsNullOrWhiteSpace(security?.DisplayPassword) && !displayFound)
             {
                 warnings.AddWarning("PLC_DISPLAY_PASSWORD_NOT_SET",
-                    $"Device '{device.Name}' has no CPU display with password protection; 'displayPassword' was not applied.");
+                    TextFormat.Format(OpennessText.Security_NoDisplayProtection, device.Name));
             }
         }
 
@@ -46,7 +48,7 @@ namespace TiaGen.Openness.Executors
         {
             string levelName = string.IsNullOrWhiteSpace(security?.AccessLevel) ? "FullAccess" : security.AccessLevel;
             if (!Enum.TryParse(levelName, ignoreCase: true, out PlcProtectionAccessLevel level) || level == PlcProtectionAccessLevel.None)
-                throw new InvalidOperationException($"Device '{device.Name}': unknown security.accessLevel '{levelName}'.");
+                throw new InvalidOperationException(TextFormat.Format(OpennessText.Security_UnknownAccessLevel, device.Name, levelName));
 
             bool hasFullAccessPassword = !string.IsNullOrWhiteSpace(security?.FullAccessPassword);
             if (security?.EnableLegacyAccessControl == true || hasFullAccessPassword)
@@ -59,12 +61,12 @@ namespace TiaGen.Openness.Executors
             }
             catch (Exception ex) when (security == null || (level == PlcProtectionAccessLevel.FullAccess && !hasFullAccessPassword))
             {
-                // CPUs with user management (TIA V19 and newer) may refuse the legacy access level. Without a
+                // [ERROR HANDLING AND EDGE CASES] CPUs with user management (TIA V19 and newer) may refuse the legacy access level. Without a
                 // requested protection that is harmless, so the build goes on.
                 if (security != null)
                 {
                     warnings.AddWarning("PLC_ACCESS_LEVEL_NOT_SET",
-                        $"Device '{device.Name}' refused access level '{level}': {ex.Message}");
+                        TextFormat.Format(OpennessText.Security_AccessLevelRefused, device.Name, level, ex.Message));
                 }
             }
         }
@@ -85,7 +87,7 @@ namespace TiaGen.Openness.Executors
             if (!string.IsNullOrWhiteSpace(password)) provider.SetPassword(level, ToSecureString(password));
         }
 
-        // S7-1500 from FW V3.1 and S7-1200 from FW V4.7 accept password based access levels only after legacy
+        // [ERROR HANDLING AND EDGE CASES] S7-1500 from FW V3.1 and S7-1200 from FW V4.7 accept password based access levels only after legacy
         // access control is switched on. The attribute name differs between versions, so it is searched for.
         private static void EnableLegacyAccessControl(
             Device device, DeviceItem item, PlcAccessLevelProvider provider, List<DiagnosticIssue> warnings)
@@ -113,7 +115,7 @@ namespace TiaGen.Openness.Executors
             if (errors.Count > 0)
             {
                 warnings.AddWarning("PLC_LEGACY_ACCESS_NOT_ENABLED",
-                    $"Device '{device.Name}': legacy access control could not be enabled: {string.Join(" ", errors.Distinct())}");
+                    TextFormat.Format(OpennessText.Security_LegacyAccessNotEnabled, device.Name, string.Join(" ", errors.Distinct())));
             }
         }
 
@@ -131,11 +133,11 @@ namespace TiaGen.Openness.Executors
 
                 case "protect":
                     if (!hasPassword)
-                        throw new InvalidOperationException($"Device '{device.Name}': masterSecretMode 'Protect' needs masterSecretPassword.");
+                        throw new InvalidOperationException(TextFormat.Format(OpennessText.Security_MasterSecretNeedsPassword, device.Name));
                     if (current != MasterSecretConfiguration.WithPassword)
                         configurator.Protect(ToSecureString(security.MasterSecretPassword));
                     else
-                        warnings.AddWarning("PLC_MASTER_SECRET_KEPT", $"Device '{device.Name}' already has a master secret password; it was not changed.");
+                        warnings.AddWarning("PLC_MASTER_SECRET_KEPT", TextFormat.Format(OpennessText.Security_MasterSecretAlreadySet, device.Name));
                     return;
 
                 case "unprotect":
@@ -144,11 +146,11 @@ namespace TiaGen.Openness.Executors
                     else if (current == MasterSecretConfiguration.WithPassword && hasPassword)
                         configurator.Unprotect(ToSecureString(security.MasterSecretPassword));
                     else if (current == MasterSecretConfiguration.WithPassword)
-                        warnings.AddWarning("PLC_MASTER_SECRET_KEPT", $"Device '{device.Name}': 'Unprotect' needs the current masterSecretPassword; the protection stays.");
+                        warnings.AddWarning("PLC_MASTER_SECRET_KEPT", TextFormat.Format(OpennessText.Security_UnprotectNeedsPassword, device.Name));
                     return;
 
                 default:
-                    throw new InvalidOperationException($"Device '{device.Name}': unknown security.masterSecretMode '{security.MasterSecretMode}'.");
+                    throw new InvalidOperationException(TextFormat.Format(OpennessText.Security_UnknownMasterSecretMode, device.Name, security.MasterSecretMode));
             }
         }
 

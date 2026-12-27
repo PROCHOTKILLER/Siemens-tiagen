@@ -4,6 +4,8 @@ using System.Globalization;
 using System.IO;
 using System.Security.Cryptography;
 using Microsoft.Win32;
+using TiaGen.Core.Localization;
+using TiaGen.Core.Resources;
 
 namespace TiaGen.Openness.Runtime
 {
@@ -17,7 +19,7 @@ namespace TiaGen.Openness.Runtime
             using (var stream = File.OpenRead(fullPath))
             {
                 string hash = Convert.ToBase64String(sha.ComputeHash(stream));
-                // Must use InvariantCulture so '/' is never replaced by '.' on Polish/German Windows locales
+                // [WARNINGS AND CONSEQUENCES] Must use InvariantCulture so '/' is never replaced by '.' on Polish/German Windows locales
                 string date = fi.LastWriteTimeUtc.ToString("yyyy/MM/dd HH:mm:ss.fff", CultureInfo.InvariantCulture);
                 return (hash, date);
             }
@@ -61,7 +63,7 @@ namespace TiaGen.Openness.Runtime
             using (var key = hklm.CreateSubKey(regPath))
             {
                 if (key == null)
-                    throw new UnauthorizedAccessException("Failed to create registry key: HKLM\\" + regPath);
+                    throw new UnauthorizedAccessException(TextFormat.Format(OpennessText.Whitelist_KeyNotCreated, regPath));
 
                 key.SetValue("Path", fullPath, RegistryValueKind.String);
                 key.SetValue("DateModified", date, RegistryValueKind.String);

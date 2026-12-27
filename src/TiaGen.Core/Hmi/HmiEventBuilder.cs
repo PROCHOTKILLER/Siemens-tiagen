@@ -2,7 +2,9 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Xml.Linq;
+using TiaGen.Core.Localization;
 using TiaGen.Core.Manifest;
+using TiaGen.Core.Resources;
 
 namespace TiaGen.Core.Hmi
 {
@@ -122,8 +124,7 @@ namespace TiaGen.Core.Hmi
                     break;
 
                 default:
-                    throw new ArgumentException(
-                        $"Unsupported HMI event action function '{act.Function}'. Allowed: ActivateScreen, ShowPopupScreen, ClosePopup, SetBit, ResetBit, InvertBit, SetTag, IncreaseTag, DecreaseTag.");
+                    throw new ArgumentException(TextFormat.Format(CoreText.Hmi_UnsupportedActionFunction, act.Function));
             }
 
             return new XElement("Hmi.Event.FunctionListEntry",
@@ -163,7 +164,7 @@ namespace TiaGen.Core.Hmi
         private static XElement BuildTypedValueParam(string paramName, string rawValue, Func<string> allocId)
         {
             string val = (rawValue ?? "0").Trim();
-            // WinCC exports every numeric value as System.Double, whole numbers included.
+            // [ERROR HANDLING AND EDGE CASES] WinCC exports every numeric value as System.Double, whole numbers included.
             string clrType = double.TryParse(val, NumberStyles.Float, CultureInfo.InvariantCulture, out _)
                 ? "System.Double"
                 : "System.String";

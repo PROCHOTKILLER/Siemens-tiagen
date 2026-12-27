@@ -1,10 +1,12 @@
 using System.Collections.Generic;
 using System.Linq;
 using TiaGen.Core.CommandLine;
+using TiaGen.Core.Localization;
 using TiaGen.Core.Runtime;
 
 namespace TiaGen.Core.Schema
 {
+    /// <summary>What this version of the tool can do, for scripts and AI clients. The texts are part of the contract and stay English.</summary>
     public static class CapabilitiesProvider
     {
         public static Dictionary<string, object> GetCapabilities()
@@ -14,6 +16,7 @@ namespace TiaGen.Core.Schema
                 ["tool"] = "tiagen",
                 ["version"] = ToolVersion.Current,
                 ["supportedTiaMajorVersions"] = new[] { 17, 18, 19, 20 },
+                ["languages"] = UiLanguage.Supported,
                 ["exitCodes"] = new Dictionary<string, string>
                 {
                     ["0"] = "Success (or no differences in diff)",
