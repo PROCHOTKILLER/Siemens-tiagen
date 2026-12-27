@@ -27,8 +27,8 @@ One type per file; group files by topic in subfolders. The namespace of `TiaGen.
    ```powershell
    Start-Process -FilePath ".\src\TiaGen.Cli\bin\Release\net48\tiagen.exe" -ArgumentList "setup", "whitelist", "--tia", "17" -Verb RunAs -Wait
    ```
-7. **Never hide a failure:** a setting that could not be applied goes into `Diagnostics` as a warning, an unreadable protection state counts as protected, and an unknown option or JSON field is an error. An empty `catch` is acceptable only for cleanup and for optional attributes read during an export.
-8. **Every JSON result goes through `ReportJson`,** which masks passwords from the manifest.
+7. **Never hide a failure:** a setting that could not be applied goes into `diagnostics` as a warning, an unreadable protection state counts as protected, and an unknown option or JSON field is an error. An empty `catch` is acceptable only for cleanup and for optional attributes read during an export.
+8. **Every JSON result, plan and export goes through `ReportJson`,** which writes camelCase names and masks passwords from the manifest. Dictionary keys are written as they are, because they hold names from TIA Portal, so write literal keys in camelCase.
 9. **Warnings are errors in `TiaGen.Core`.** Switch an analyzer rule off only in `.editorconfig`, with a reason.
 10. **Give Openness only `new DirectoryInfo(<full path>)` or `new FileInfo(<full path>)`.** TIA Portal checks the text of the object. On .NET Framework the objects returned by `Directory.CreateDirectory`, `GetFiles`, `GetDirectories` and `Parent` give only the last path segment there, and TIA Portal rejects it as a relative path. The .NET 10 tests cannot detect this.
 11. **Keep `net48` and do not call Windows APIs newer than Windows 7.** `net481` does not run on Windows 7.
@@ -39,7 +39,7 @@ English is the base language. Messages for people are also available in German a
 
 - **Every new message** is a key `Area_Meaning` in `CoreText`, `OpennessText` or `CliText` under `src/TiaGen.Core/Resources/`, in all three files (`.resx`, `.de.resx`, `.pl.resx`), and is formatted with `TextFormat.Format`. The tests compare keys and placeholders and report unused keys.
 - **Never translate** commands, options, diagnostic codes, JSON names and values, exit codes, generated files, AI exports, Markdown reports, schemas, the MCP tool catalog, JSON-RPC errors and exceptions for programmer errors.
-- **Never decide by the text of a message,** neither in code nor in scripts. Use `Code`.
+- **Never decide by the text of a message,** neither in code nor in scripts. Use `code`.
 - **Language order:** `--lang`, `TIAGEN_LANG`, the Windows display language, English. Numbers always use the invariant culture.
 - **Terms:** ladder = Kontaktplan = drabinka, rung = Strompfad = szczebel, controller = Steuerung = sterownik, block = Baustein = blok, tag = Variable = tag, device = Gerät = urządzenie, screen = Bild = ekran, backup = Sicherung = kopia zapasowa. German uses "Sie".
 
@@ -81,9 +81,9 @@ Start from `<output>/index.json`, then inspect only the targeted files:
 - `hardware.json` — subnets, PROFINET `ioSystems`, device racks, slots, order numbers, and I/O byte addresses.
 - `plc/<device>/plc-tags.json` — tag tables, addresses (`%I`, `%Q`, `%M`), types, and user constants.
 - `plc/<device>/blocks-summary.json` — block interfaces + reconstructed LAD rungs (with `.%X` bit slices, `CTU.Q`, `GlobalConstant`, timers, calls) and SCL source.
-- `plc/<device>/technology-objects-summary.json` — PID / motion TO instances and configured `StartValue` parameters.
-- `hmi/<device>/hmi-*.json` — HMI connections, tag tables (`PlcTag` mapping), screens (`ReferencedTags`, `VisibleTexts`, button `Events`), VBScripts, and text lists.
-- `drives/<device>/drive-params.json` — Startdrive `DriveObjects`, PROFINET telegrams (`startAddress`, `lengthBits`), curated `keyParameters`, and full parameter list.
+- `plc/<device>/technology-objects-summary.json` — PID / motion TO instances and configured `startValue` parameters.
+- `hmi/<device>/hmi-*.json` — HMI connections, tag tables (`plcTag` mapping), screens (`referencedTags`, `visibleTexts`, button `events`), VBScripts, and text lists.
+- `drives/<device>/drive-params.json` — Startdrive `driveObjects`, PROFINET telegrams (`startAddress`, `lengthBits`), curated `keyParameters`, and full parameter list.
 
 ## 4. Generating / Verifying Projects from Manifests
 
@@ -95,7 +95,7 @@ Start from `<output>/index.json`, then inspect only the targeted files:
 & $tiagen verify "D:\Path\Project.ap17" --json   # takes a project, not a manifest
 ```
 
-`build` returns the created project path in `Data.projectPath`. With `CreateOrOverwrite` it moves an existing project aside as `<folder>.previous-<stamp>`, removes it only after the new one is saved, and refuses a folder that is not a TIA project. With `OpenExisting` it archives the project first (`--no-backup` turns that off).
+`build` returns the created project path in `data.projectPath`. With `CreateOrOverwrite` it moves an existing project aside as `<folder>.previous-<stamp>`, removes it only after the new one is saved, and refuses a folder that is not a TIA project. With `OpenExisting` it archives the project first (`--no-backup` turns that off).
 
 ## 5. Releasing a New Version
 

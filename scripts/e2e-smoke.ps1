@@ -175,7 +175,7 @@ function Invoke-TiaGen {
     }
     $completed = $exitCode -eq 0
     if ($completed -and $json) {
-        if ($Arguments[0] -eq 'export' -and @($json.Diagnostics | Where-Object { $_.Code -eq 'EXPORT_ITEMS_SKIPPED' }).Count -gt 0) {
+        if ($Arguments[0] -eq 'export' -and @($json.diagnostics | Where-Object { $_.code -eq 'EXPORT_ITEMS_SKIPPED' }).Count -gt 0) {
             $problems += 'The export is incomplete.'
         }
         if ($Check) { $problems += @(& $Check $json) }
@@ -190,21 +190,21 @@ function Invoke-TiaGen {
     Add-StepResult -Name $Name -Status $status -ExitCode $exitCode -Seconds $watch.Elapsed.TotalSeconds -Log $logName
     $problems | Select-Object -First 20 | ForEach-Object { Write-Host "    $_" -ForegroundColor Red }
     if (-not $passed -and $json) {
-        @($json.Diagnostics) | Where-Object { $_ } | Select-Object -First 5 |
+        @($json.diagnostics) | Where-Object { $_ } | Select-Object -First 5 |
             ForEach-Object {
-                Write-Host "    $($_.Code): $($_.Message)" -ForegroundColor Red
+                Write-Host "    $($_.code): $($_.message)" -ForegroundColor Red
                 # The message often names only the failed call; the reason is in the details.
-                @($_.Details) | Where-Object { $_ } | Select-Object -First 3 |
+                @($_.details) | Where-Object { $_ } | Select-Object -First 3 |
                     ForEach-Object { Write-Host "        $_" -ForegroundColor Red }
             }
-        if ($json.Compiler) {
-            @($json.Compiler.Messages) | Where-Object { $_ -and $_.State -eq 'Error' -and $_.Description } | Select-Object -First 5 |
-                ForEach-Object { Write-Host "    $($_.Path): $($_.Description)" -ForegroundColor Red }
+        if ($json.compiler) {
+            @($json.compiler.messages) | Where-Object { $_ -and $_.state -eq 'Error' -and $_.description } | Select-Object -First 5 |
+                ForEach-Object { Write-Host "    $($_.path): $($_.description)" -ForegroundColor Red }
         }
     }
     elseif ($json) {
-        @($json.Diagnostics) | Where-Object { $_ -and $_.Severity -eq 'Warning' } | Select-Object -First 5 |
-            ForEach-Object { Write-Host "    $($_.Code): $($_.Message)" -ForegroundColor Yellow }
+        @($json.diagnostics) | Where-Object { $_ -and $_.severity -eq 'Warning' } | Select-Object -First 5 |
+            ForEach-Object { Write-Host "    $($_.code): $($_.message)" -ForegroundColor Yellow }
     }
     $null = Wait-SiemensExit -Name 'Siemens.Automation.Portal' -KnownIds $knownIds
     if (-not $passed -and $Arguments[0] -eq 'build') {
@@ -221,8 +221,8 @@ function Invoke-Build {
     $result = Invoke-TiaGen $Name $arguments
     $crashes = @()
     if ($result.Json) {
-        $crashes = @($result.Json.Diagnostics | Where-Object {
-            $_ -and 'TIA_FATAL_001', 'TIA_OBJ_DISPOSED' -contains $_.Code -and $_.Message -notmatch "method 'Import'"
+        $crashes = @($result.Json.diagnostics | Where-Object {
+            $_ -and 'TIA_FATAL_001', 'TIA_OBJ_DISPOSED' -contains $_.code -and $_.message -notmatch "method 'Import'"
         })
     }
     if ($crashes.Count -gt 0) {
@@ -249,9 +249,9 @@ function Save-Manifest {
 # A build that ends with TIA compiler errors (exit code 2) still saves the project.
 function Get-ProjectPath {
     param($Result)
-    if ($Result.Json -and $Result.Json.Data -and $Result.Json.Data.projectPath -and
-        (Test-Path -LiteralPath $Result.Json.Data.projectPath)) {
-        return $Result.Json.Data.projectPath
+    if ($Result.Json -and $Result.Json.data -and $Result.Json.data.projectPath -and
+        (Test-Path -LiteralPath $Result.Json.data.projectPath)) {
+        return $Result.Json.data.projectPath
     }
     $null
 }
@@ -343,20 +343,20 @@ function New-RebuildManifest {
 # and OB82 is new.
 function Get-RebuildDiffProblem {
     param($Json)
-    $diff = $Json.Data.diff
+    $diff = $Json.data.diff
     if (-not $diff) { return 'The result contains no comparison.' }
-    @($diff.Problems) | Where-Object { $_ } | ForEach-Object { "Not compared: $_" }
+    @($diff.problems) | Where-Object { $_ } | ForEach-Object { "Not compared: $_" }
 
-    $files = @($diff.FileChanges | Where-Object { $_ })
-    $isMovedTable = { $_.Category -eq 'PlcTagTables' -and $_.Item -eq 'Zone_IO' }
-    $added = @($files | Where-Object { $_.Kind -eq 'Added' })
+    $files = @($diff.fileChanges | Where-Object { $_ })
+    $isMovedTable = { $_.category -eq 'PlcTagTables' -and $_.item -eq 'Zone_IO' }
+    $added = @($files | Where-Object { $_.kind -eq 'Added' })
     $tableAdded = @($added | Where-Object $isMovedTable).Count -gt 0
-    $files | Where-Object { $_.Kind -eq 'Removed' } | Where-Object { -not ($tableAdded -and (& $isMovedTable)) } |
-        ForEach-Object { "Missing in the rebuilt project: $($_.RelativePath)" }
-    if (@($added | Where-Object { $_.Item -like '*Diagnostic_Error' }).Count -eq 0) { 'OB82 Diagnostic_Error was not added.' }
+    $files | Where-Object { $_.kind -eq 'Removed' } | Where-Object { -not ($tableAdded -and (& $isMovedTable)) } |
+        ForEach-Object { "Missing in the rebuilt project: $($_.relativePath)" }
+    if (@($added | Where-Object { $_.item -like '*Diagnostic_Error' }).Count -eq 0) { 'OB82 Diagnostic_Error was not added.' }
 
-    foreach ($file in @($files | Where-Object { $_.Kind -eq 'Modified' })) {
-        Write-Host "    To review, modified: $($file.RelativePath) (+$($file.LinesAdded) -$($file.LinesRemoved))" -ForegroundColor Yellow
+    foreach ($file in @($files | Where-Object { $_.kind -eq 'Modified' })) {
+        Write-Host "    To review, modified: $($file.relativePath) (+$($file.linesAdded) -$($file.linesRemoved))" -ForegroundColor Yellow
     }
 }
 
@@ -403,8 +403,8 @@ function Test-Language {
     foreach ($code in 'en', 'de', 'pl') {
         $texts[$code] = (& $ExePath --lang $code --help) -join "`n"
         $result = ((& $ExePath capabilities --lang $code --json) -join "`n") | ConvertFrom-Json
-        $lines += "--lang ${code}: exit $LASTEXITCODE, Language '$($result.Language)', help $($texts[$code].Length) characters"
-        if ($LASTEXITCODE -ne 0 -or $result.Language -ne $code -or -not $texts[$code]) { $passed = $false }
+        $lines += "--lang ${code}: exit $LASTEXITCODE, language '$($result.language)', help $($texts[$code].Length) characters"
+        if ($LASTEXITCODE -ne 0 -or $result.language -ne $code -or -not $texts[$code]) { $passed = $false }
     }
     if (@($texts.Values | Sort-Object -Unique).Count -ne 3) {
         $lines += 'The help text is the same in two languages.'
@@ -419,7 +419,7 @@ function Test-Language {
 
     $refused = ((& $ExePath capabilities --lang xx --json) -join "`n") | ConvertFrom-Json
     $refusedExit = $LASTEXITCODE
-    $refusedCode = @($refused.Diagnostics)[0].Code
+    $refusedCode = @($refused.diagnostics)[0].code
     $lines += "--lang xx: exit $refusedExit, $refusedCode"
     if ($refusedExit -ne 1 -or $refusedCode -ne 'CLI_USAGE') { $passed = $false }
 

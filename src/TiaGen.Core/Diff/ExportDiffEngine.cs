@@ -186,7 +186,7 @@ namespace TiaGen.Core.Diff
 
         private static string[] ToNormalizedLines(JObject item)
         {
-            return ExportFileReader.NormalizeJToken(item).ToString(Formatting.Indented).Replace("\r\n", "\n").Split('\n');
+            return item.ToString(Formatting.Indented).Replace("\r\n", "\n").Split('\n');
         }
 
         private static void CompareKeyedEntries(

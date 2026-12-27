@@ -148,7 +148,7 @@
   <data name="Export_HardwareChannel" xml:space="preserve"><value>{0}, Kanal {1}</value></data>
   <data name="Export_HardwareChannels" xml:space="preserve"><value>{0}, Kanäle: {1}</value></data>
   <data name="Export_HardwareReadIncomplete" xml:space="preserve"><value>In hardware.json fehlen {0} Einstellung(en), die nicht gelesen werden konnten. Erste: {1}</value></data>
-  <data name="Export_ItemsSkipped" xml:space="preserve"><value>Im Export fehlen {0} Element(e), aufgeführt unter 'Skipped' in index.json. Erstes: {1}, {2}, {3}: {4}</value></data>
+  <data name="Export_ItemsSkipped" xml:space="preserve"><value>Im Export fehlen {0} Element(e), aufgeführt unter 'skipped' in index.json. Erstes: {1}, {2}, {3}: {4}</value></data>
   <data name="Export_BlocksNotExported" xml:space="preserve"><value>{0} Baustein(e) konnten nicht exportiert werden; vorhandene Dateien dieser Bausteine wurden nicht geändert.</value></data>
 
   <data name="Library_RegistryRequired" xml:space="preserve"><value>Für plc.libraryImports ist eine GlobalLibraryRegistry erforderlich.</value></data>

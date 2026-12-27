@@ -53,9 +53,7 @@ namespace TiaGen.Core.Diff
                 }
                 else if (inA && inB)
                 {
-                    string normA = ExportFileReader.NormalizeJToken(a).ToString(Formatting.None);
-                    string normB = ExportFileReader.NormalizeJToken(b).ToString(Formatting.None);
-                    if (!string.Equals(normA, normB, StringComparison.Ordinal))
+                    if (!string.Equals(a.ToString(Formatting.None), b.ToString(Formatting.None), StringComparison.Ordinal))
                     {
                         var diffs = DescribeObjectFieldDiffs(a, b, new[] { "Group", "Role", "Ip", "SubnetMask", "Subnet", "IoSystem", "IoController", "ModulesCount" });
                         report.DeviceChanges.Add(new DiffEntry
@@ -74,7 +72,7 @@ namespace TiaGen.Core.Diff
             }
         }
 
-        // [ERROR HANDLING AND EDGE CASES] Device keys are camelCase in real exports, so every lookup ignores case.
+        // [ERROR HANDLING AND EDGE CASES] Device keys are camelCase in the file, so every lookup ignores case.
         private static string DeviceField(JObject d, string name)
         {
             return d.GetValue(name, StringComparison.OrdinalIgnoreCase)?.ToString();

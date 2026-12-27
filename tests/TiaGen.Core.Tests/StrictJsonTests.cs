@@ -80,8 +80,8 @@ namespace TiaGen.Core.Tests
             string json = result.ToJson(indented: false);
 
             Assert.DoesNotContain("S3cret!", json);
-            Assert.Contains("\"FullAccessPassword\":\"***\"", json);
-            Assert.Contains("\"ReadAccessPassword\":\"\"", json);
+            Assert.Contains("\"fullAccessPassword\":\"***\"", json);
+            Assert.Contains("\"readAccessPassword\":\"\"", json);
             Assert.Equal("S3cret!", security.FullAccessPassword);
         }
 

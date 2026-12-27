@@ -7,8 +7,9 @@ namespace TiaGen.Core.Reporting
 {
     /// <summary>Result of one command: the JSON contract for scripts and MCP clients.</summary>
     /// <remarks>
-    /// [ARCHITECTURE AND ADR] New properties may be added at any time. Renaming or removing one breaks callers and
-    /// needs a new <see cref="SchemaVersion"/>. Only messages, details and action lines follow the language.
+    /// [ARCHITECTURE AND ADR] The names are written in camelCase. New properties may be added at any time. Renaming or
+    /// removing one breaks callers and needs a new <see cref="SchemaVersion"/>. Results without a schema version come
+    /// from 1.1.0 or older and use PascalCase. Only messages, details and action lines follow the language.
     /// </remarks>
     public sealed class ToolResult
     {

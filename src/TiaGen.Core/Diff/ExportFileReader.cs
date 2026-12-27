@@ -6,6 +6,7 @@ using System.Text;
 using System.Text.RegularExpressions;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
+using Newtonsoft.Json.Serialization;
 using TiaGen.Core.Localization;
 using TiaGen.Core.Resources;
 
@@ -15,12 +16,18 @@ namespace TiaGen.Core.Diff
     /// Reads the files of one export directory. A file that was not exported yields an empty result;
     /// a file that exists but cannot be understood is added to the problem list.
     /// </summary>
+    /// <remarks>
+    /// [ERROR HANDLING AND EDGE CASES] Exports from 1.1.0 and older contain PascalCase names. Every JSON file is
+    /// normalized to camelCase first, so such an export can still be compared with a newer one.
+    /// </remarks>
     internal sealed class ExportFileReader
     {
         private static readonly HashSet<string> VolatileJsonKeys = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
         {
-            "ExportedAtUtc", "OutputDirectory", "ProjectPath", "ToolVersion", "Created"
+            "exportedAtUtc", "outputDirectory", "projectPath", "toolVersion", "created"
         };
+
+        private static readonly CamelCaseNamingStrategy CamelCase = new CamelCaseNamingStrategy();
 
         private static readonly Regex VolatileXmlCreatedRegex = new Regex(
             @"<Created>[^<]*</Created>",
@@ -47,22 +54,19 @@ namespace TiaGen.Core.Diff
         internal string TryReadProjectName()
         {
             string name = null;
-            ReadJson("index.json", root => name = RequireObject(root).Value<string>("ProjectName"), out _);
+            ReadJson("index.json", root => name = RequireObject(root).Value<string>("projectName"), out _);
             return name;
         }
 
+        /// <summary>Normalized devices by name.</summary>
         internal Dictionary<string, JObject> ReadHardwareDevices(string rel, out bool unreadable)
         {
             var result = new Dictionary<string, JObject>(StringComparer.OrdinalIgnoreCase);
             ReadJson(rel, root =>
             {
-                // [ERROR HANDLING AND EDGE CASES] The exporter writes camelCase keys, so the lookup ignores case.
-                if (!(RequireObject(root).GetValue("devices", StringComparison.OrdinalIgnoreCase) is JArray arr))
-                    throw new FormatException(TextFormat.Format(CoreText.Diff_ExpectedArrayMissing, "devices"));
-
-                foreach (var item in arr.OfType<JObject>())
+                foreach (var item in RequireArray(root, "devices").OfType<JObject>())
                 {
-                    string name = item.GetValue("Name", StringComparison.OrdinalIgnoreCase)?.Value<string>();
+                    string name = item.Value<string>("name");
                     if (!string.IsNullOrWhiteSpace(name))
                         result[name] = item;
                 }
@@ -70,18 +74,19 @@ namespace TiaGen.Core.Diff
             return result;
         }
 
+        /// <summary>Normalized blocks or types by group and name.</summary>
         internal Dictionary<string, JObject> ReadNamedSummaryItems(string rel, out bool unreadable)
         {
             var map = new Dictionary<string, JObject>(StringComparer.OrdinalIgnoreCase);
             ReadJson(rel, root =>
             {
-                JArray items = root as JArray ?? RequireArray(root, "blocks", "Blocks", "types", "Types");
+                JArray items = root as JArray ?? RequireArray(root, "blocks", "types");
 
                 foreach (var obj in items.OfType<JObject>())
                 {
-                    string name = obj.Value<string>("Name") ?? obj.Value<string>("name");
+                    string name = obj.Value<string>("name");
                     if (string.IsNullOrWhiteSpace(name)) continue;
-                    string group = obj.Value<string>("Group") ?? obj.Value<string>("group") ?? obj.Value<string>("FolderPath") ?? "";
+                    string group = obj.Value<string>("group") ?? obj.Value<string>("folderPath") ?? "";
                     string key = string.IsNullOrWhiteSpace(group) ? name : $"{group}/{name}";
                     map[key] = obj;
                 }
@@ -94,35 +99,27 @@ namespace TiaGen.Core.Diff
             var map = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
             ReadJson(rel, root =>
             {
-                JArray tables = root as JArray ?? RequireArray(root, "tagTables", "TagTables");
+                JArray tables = root as JArray ?? RequireArray(root, "tagTables");
 
                 foreach (var tbl in tables.OfType<JObject>())
                 {
-                    string tblName = tbl.Value<string>("Name") ?? tbl.Value<string>("name") ?? "Default";
-                    JArray tags = tbl["Tags"] as JArray ?? tbl["tags"] as JArray;
-                    if (tags != null)
+                    string tblName = tbl.Value<string>("name") ?? "Default";
+                    foreach (var tag in Items(tbl, "tags"))
                     {
-                        foreach (var tag in tags.OfType<JObject>())
-                        {
-                            string name = tag.Value<string>("Name") ?? tag.Value<string>("name");
-                            if (string.IsNullOrWhiteSpace(name)) continue;
-                            string dt = tag.Value<string>("DataType") ?? tag.Value<string>("dataType") ?? "";
-                            string addr = tag.Value<string>("Address") ?? tag.Value<string>("LogicalAddress") ?? tag.Value<string>("address") ?? "";
-                            map[$"{tblName}/{name}"] = $"{dt} @ {addr}".Trim();
-                        }
+                        string name = tag.Value<string>("name");
+                        if (string.IsNullOrWhiteSpace(name)) continue;
+                        string dt = tag.Value<string>("dataType") ?? "";
+                        string addr = tag.Value<string>("address") ?? tag.Value<string>("logicalAddress") ?? "";
+                        map[$"{tblName}/{name}"] = $"{dt} @ {addr}".Trim();
                     }
 
-                    JArray consts = tbl["Constants"] as JArray ?? tbl["constants"] as JArray;
-                    if (consts != null)
+                    foreach (var c in Items(tbl, "constants"))
                     {
-                        foreach (var c in consts.OfType<JObject>())
-                        {
-                            string name = c.Value<string>("Name") ?? c.Value<string>("name");
-                            if (string.IsNullOrWhiteSpace(name)) continue;
-                            string dt = c.Value<string>("DataType") ?? c.Value<string>("dataType") ?? "";
-                            string val = c.Value<string>("Value") ?? c.Value<string>("value") ?? "";
-                            map[$"{tblName}/const:{name}"] = $"{dt} = {val}".Trim();
-                        }
+                        string name = c.Value<string>("name");
+                        if (string.IsNullOrWhiteSpace(name)) continue;
+                        string dt = c.Value<string>("dataType") ?? "";
+                        string val = c.Value<string>("value") ?? "";
+                        map[$"{tblName}/const:{name}"] = $"{dt} = {val}".Trim();
                     }
                 }
             }, out unreadable);
@@ -134,21 +131,16 @@ namespace TiaGen.Core.Diff
             var map = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
             ReadJson(rel, root =>
             {
-                JArray tables = RequireArray(root, "tagTables", "TagTables");
-
-                foreach (var tbl in tables.OfType<JObject>())
+                foreach (var tbl in RequireArray(root, "tagTables").OfType<JObject>())
                 {
-                    string tblName = tbl.Value<string>("Name") ?? tbl.Value<string>("name") ?? "Default";
-                    JArray tags = tbl["Tags"] as JArray ?? tbl["tags"] as JArray;
-                    if (tags == null) continue;
-
-                    foreach (var tag in tags.OfType<JObject>())
+                    string tblName = tbl.Value<string>("name") ?? "Default";
+                    foreach (var tag in Items(tbl, "tags"))
                     {
-                        string name = tag.Value<string>("Name") ?? tag.Value<string>("name");
+                        string name = tag.Value<string>("name");
                         if (string.IsNullOrWhiteSpace(name)) continue;
-                        string dt = tag.Value<string>("DataType") ?? tag.Value<string>("dataType") ?? "";
-                        string conn = tag.Value<string>("Connection") ?? tag.Value<string>("connection") ?? "internal";
-                        string plcTag = tag.Value<string>("PlcTag") ?? tag.Value<string>("plcTag") ?? "";
+                        string dt = tag.Value<string>("dataType") ?? "";
+                        string conn = tag.Value<string>("connection") ?? "internal";
+                        string plcTag = tag.Value<string>("plcTag") ?? "";
                         map[$"{tblName}/{name}"] = string.IsNullOrEmpty(plcTag) ? $"{dt} ({conn})" : $"{dt} ({conn} -> {plcTag})";
                     }
                 }
@@ -161,20 +153,15 @@ namespace TiaGen.Core.Diff
             var map = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
             ReadJson(rel, root =>
             {
-                JArray dos = RequireArray(root, "driveObjects", "DriveObjects");
-
-                foreach (var dObj in dos.OfType<JObject>())
+                foreach (var dObj in RequireArray(root, "driveObjects").OfType<JObject>())
                 {
-                    string doName = dObj.Value<string>("Name") ?? dObj.Value<string>("name") ?? "DO";
-                    JArray parms = dObj["Parameters"] as JArray ?? dObj["parameters"] as JArray;
-                    if (parms == null) continue;
-
-                    foreach (var p in parms.OfType<JObject>())
+                    string doName = dObj.Value<string>("name") ?? "DO";
+                    foreach (var p in Items(dObj, "parameters"))
                     {
-                        string pName = p.Value<string>("Name") ?? p.Value<string>("name") ?? p.Value<string>("Number");
+                        string pName = p.Value<string>("name") ?? p.Value<string>("number");
                         if (string.IsNullOrWhiteSpace(pName)) continue;
-                        string val = p["Value"]?.ToString() ?? p["value"]?.ToString() ?? "";
-                        string unit = p.Value<string>("Unit") ?? p.Value<string>("unit") ?? "";
+                        string val = p["value"]?.ToString() ?? "";
+                        string unit = p.Value<string>("unit") ?? "";
                         map[$"{doName}/{pName}"] = string.IsNullOrEmpty(unit) ? val : $"{val} {unit}";
                     }
                 }
@@ -192,8 +179,7 @@ namespace TiaGen.Core.Diff
             {
                 try
                 {
-                    JToken tok = JToken.Parse(content);
-                    content = NormalizeJToken(tok).ToString(Formatting.Indented);
+                    content = Normalize(JToken.Parse(content)).ToString(Formatting.Indented);
                 }
                 catch (JsonException)
                 {
@@ -209,18 +195,28 @@ namespace TiaGen.Core.Diff
             return content.Split('\n');
         }
 
-        /// <summary>Copy of a token with sorted properties and without volatile keys.</summary>
-        internal static JToken NormalizeJToken(JToken token)
+        /// <summary>Copy of a token with camelCase names, sorted properties and without volatile keys.</summary>
+        private static JToken Normalize(JToken token)
         {
             if (token is JObject obj)
             {
-                var copy = new JObject();
+                var properties = new SortedDictionary<string, JToken>(StringComparer.Ordinal);
                 foreach (var prop in obj.Properties().OrderBy(p => p.Name, StringComparer.Ordinal))
                 {
                     if (VolatileJsonKeys.Contains(prop.Name))
                         continue;
-                    copy[prop.Name] = NormalizeJToken(prop.Value);
+
+                    // [ERROR HANDLING AND EDGE CASES] Names from TIA Portal may differ only in case. Such a name is
+                    // kept, because replacing the other one would hide a difference.
+                    string name = CamelCase.GetPropertyName(prop.Name, hasSpecifiedName: false);
+                    if (name != prop.Name && (obj.ContainsKey(name) || properties.ContainsKey(name)))
+                        name = prop.Name;
+                    properties[name] = Normalize(prop.Value);
                 }
+
+                var copy = new JObject();
+                foreach (KeyValuePair<string, JToken> property in properties)
+                    copy[property.Key] = property.Value;
                 return copy;
             }
 
@@ -228,7 +224,7 @@ namespace TiaGen.Core.Diff
             {
                 var copy = new JArray();
                 foreach (var item in arr)
-                    copy.Add(NormalizeJToken(item));
+                    copy.Add(Normalize(item));
                 return copy;
             }
 
@@ -243,7 +239,7 @@ namespace TiaGen.Core.Diff
 
             try
             {
-                consume(JToken.Parse(File.ReadAllText(file, Encoding.UTF8)));
+                consume(Normalize(JToken.Parse(File.ReadAllText(file, Encoding.UTF8))));
             }
             catch (Exception ex) when (ex is JsonException || ex is IOException || ex is UnauthorizedAccessException ||
                                        ex is InvalidCastException || ex is ArgumentException || ex is FormatException)
@@ -268,6 +264,9 @@ namespace TiaGen.Core.Diff
             }
             throw new FormatException(TextFormat.Format(CoreText.Diff_ExpectedArrayMissing, keys[0]));
         }
+
+        private static IEnumerable<JObject> Items(JObject parent, string key) =>
+            (parent[key] as JArray)?.OfType<JObject>() ?? Enumerable.Empty<JObject>();
 
         private static Dictionary<string, string> EnumerateRelativeFiles(string rootDir)
         {

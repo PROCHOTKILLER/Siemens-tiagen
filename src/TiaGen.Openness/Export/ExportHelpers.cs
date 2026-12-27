@@ -5,23 +5,17 @@ using System.IO;
 using System.Linq;
 using System.Reflection;
 using System.Text;
-using Newtonsoft.Json;
 using Siemens.Engineering;
 using Siemens.Engineering.MC.Drives;
 using TiaGen.Core.Export;
 using TiaGen.Core.IO;
+using TiaGen.Core.Json;
 
 namespace TiaGen.Openness.Export
 {
     /// <summary>File, naming and reflection helpers shared by the exporters.</summary>
     internal static class ExportHelpers
     {
-        private static readonly JsonSerializerSettings JsonSettings = new JsonSerializerSettings
-        {
-            Formatting = Formatting.Indented,
-            NullValueHandling = NullValueHandling.Ignore
-        };
-
         public static string TryExportObjectToXml(
             object engObj,
             string rawTargetAbs,
@@ -123,7 +117,7 @@ namespace TiaGen.Openness.Export
 
         public static void WriteJson(string path, object payload)
         {
-            AtomicFile.WriteAllText(path, JsonConvert.SerializeObject(payload, JsonSettings) + "\n");
+            AtomicFile.WriteAllText(path, ReportJson.Serialize(payload) + "\n");
         }
 
         /// <summary>Exports next to the target and then replaces it, so a failed export keeps the older file.</summary>

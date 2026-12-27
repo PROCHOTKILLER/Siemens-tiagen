@@ -82,7 +82,7 @@ Messages for people are available in English (default), German and Polish. `tiag
 $env:TIAGEN_LANG = "en"    # for the whole PowerShell session
 ```
 
-An unsupported `--lang` value is a usage error (exit code `1`); an unsupported `TIAGEN_LANG` value is ignored. Commands, options, diagnostic codes, JSON names and values, exit codes, exported files and Markdown reports are the same in every language, so scripts should check `Code` and not `Message`. The JSON result names its language in `Language` and its format in `SchemaVersion`. When the output is redirected, `--json` writes characters outside ASCII as `\uXXXX`, so every program reads them correctly.
+An unsupported `--lang` value is a usage error (exit code `1`); an unsupported `TIAGEN_LANG` value is ignored. Commands, options, diagnostic codes, JSON names and values, exit codes, exported files and Markdown reports are the same in every language, so scripts should check `code` and not `message`. JSON names are written in camelCase. The JSON result names its language in `language` and its format in `schemaVersion`. When the output is redirected, `--json` writes characters outside ASCII as `\uXXXX`, so every program reads them correctly.
 
 Messages that come from TIA Portal keep the language of TIA Portal.
 

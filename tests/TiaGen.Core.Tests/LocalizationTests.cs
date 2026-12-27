@@ -108,12 +108,12 @@ namespace TiaGen.Core.Tests
         {
             JObject json = JObject.Parse(InLanguage("pl", () => new ToolResult { Ok = true, Command = "doctor" }.ToJson()));
 
-            Assert.Equal(1, (int)json["SchemaVersion"]);
-            Assert.Equal("tiagen", (string)json["Tool"]);
-            Assert.False(string.IsNullOrEmpty((string)json["Version"]));
-            Assert.Equal("pl", (string)json["Language"]);
-            Assert.True((bool)json["Ok"]);
-            Assert.Equal("doctor", (string)json["Command"]);
+            Assert.Equal(1, (int)json["schemaVersion"]);
+            Assert.Equal("tiagen", (string)json["tool"]);
+            Assert.False(string.IsNullOrEmpty((string)json["version"]));
+            Assert.Equal("pl", (string)json["language"]);
+            Assert.True((bool)json["ok"]);
+            Assert.Equal("doctor", (string)json["command"]);
         }
 
         [Fact]
@@ -124,7 +124,7 @@ namespace TiaGen.Core.Tests
             string json = result.ToJson(asciiOnly: true);
 
             Assert.All(json, character => Assert.InRange(character, '\n', '~'));
-            Assert.Equal(result.Command, (string)JObject.Parse(json)["Command"]);
+            Assert.Equal(result.Command, (string)JObject.Parse(json)["command"]);
             Assert.Contains(result.Command, result.ToJson());
         }
 

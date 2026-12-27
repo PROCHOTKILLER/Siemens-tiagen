@@ -74,7 +74,7 @@ The script compiles the controllers but not the panel, because Openness cannot s
 1. The panel `HMI_Zone` has the screens `01_Overview` and `02_Settings`, the template `Template_Zone` and the popup `Popup_Setpoint`.
 2. The screen `01_Overview` shows texts, fields and buttons, and the button events have functions assigned.
 3. After you set `01_Overview` as the start screen, the panel compiles without errors.
-4. OB30 has a cycle time of 100 ms (block properties, "Cyclic interrupt"). The value read through Openness is in the build log, in `Data.cyclicTimings`.
+4. OB30 has a cycle time of 100 ms (block properties, "Cyclic interrupt"). The value read through Openness is in the build log, in `data.cyclicTimings`.
 
 ## 5. What to send back
 
