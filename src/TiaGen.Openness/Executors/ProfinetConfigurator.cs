@@ -8,6 +8,7 @@ using TiaGen.Core.Localization;
 using TiaGen.Core.Manifest;
 using TiaGen.Core.Reporting;
 using TiaGen.Core.Resources;
+using TiaGen.Openness.Inspection;
 
 namespace TiaGen.Openness.Executors
 {
@@ -17,9 +18,7 @@ namespace TiaGen.Openness.Executors
         public static void ConfigureIpAddress(
             Device device, IpConfigSpec ip, Dictionary<string, Subnet> subnets, List<DiagnosticIssue> warnings)
         {
-            Node node = NetworkInterfaces(device)
-                .SelectMany(netIf => netIf.Nodes)
-                .FirstOrDefault(n => n.NodeType == NetType.Ethernet);
+            Node node = FindIpNode(device, out NetworkInterface netIf);
             if (node == null)
             {
                 warnings.AddWarning("DEVICE_IP_NOT_SET", TextFormat.Format(OpennessText.Network_NoEthernetInterface, device.Name));
@@ -28,7 +27,54 @@ namespace TiaGen.Openness.Executors
 
             if (!string.IsNullOrWhiteSpace(ip.Subnet)) ConnectToNamedSubnet(device, node, ip.Subnet, subnets, warnings);
             if (!string.IsNullOrWhiteSpace(ip.Address)) node.SetAttribute("Address", ip.Address);
-            if (!string.IsNullOrWhiteSpace(ip.Mask)) node.SetAttribute("SubnetMask", ip.Mask);
+
+            // [WARNINGS AND CONSEQUENCES] An IO device takes the mask from its IO controller, and TIA Portal refuses to write it there.
+            // The device may still move to another controller, so WarnAboutSubnetMasks compares the mask after that.
+            if (!string.IsNullOrWhiteSpace(ip.Mask) && !IsConnectedIoDevice(netIf) && !HasSubnetMask(node, ip.Mask, out _))
+                node.SetAttribute("SubnetMask", ip.Mask);
+        }
+
+        /// <summary>Reports IO devices whose controller gives them another mask than the manifest. Call it after <see cref="ConfigureIoSystems"/>.</summary>
+        public static void WarnAboutSubnetMasks(
+            HardwareOptions hardware, Dictionary<string, Device> devices, List<DiagnosticIssue> warnings)
+        {
+            foreach (DeviceSpec spec in hardware.Devices ?? new List<DeviceSpec>())
+            {
+                if (string.IsNullOrWhiteSpace(spec.Ip?.Mask)) continue;
+
+                Node node = FindIpNode(devices[spec.Name], out NetworkInterface netIf);
+                if (node == null || !IsConnectedIoDevice(netIf) || HasSubnetMask(node, spec.Ip.Mask, out string actual)) continue;
+
+                warnings.AddWarning("DEVICE_SUBNET_MASK_NOT_SET",
+                    TextFormat.Format(OpennessText.Network_MaskFromController, spec.Name, actual, spec.Ip.Mask));
+            }
+        }
+
+        private static Node FindIpNode(Device device, out NetworkInterface owner)
+        {
+            foreach (NetworkInterface netIf in NetworkInterfaces(device))
+            {
+                Node node = netIf.Nodes.FirstOrDefault(n => n.NodeType == NetType.Ethernet);
+                if (node == null) continue;
+
+                owner = netIf;
+                return node;
+            }
+
+            owner = null;
+            return null;
+        }
+
+        private static bool IsConnectedIoDevice(NetworkInterface netIf)
+        {
+            return netIf.IoConnectors != null && netIf.IoConnectors.Any(c => c.ConnectedToIoSystem != null);
+        }
+
+        /// <param name="actual">The mask TIA Portal reports; "?" when it cannot be read.</param>
+        private static bool HasSubnetMask(Node node, string expected, out string actual)
+        {
+            actual = ProjectTopologyService.TryGetAttributeString(node, "SubnetMask") ?? "?";
+            return string.Equals(actual, expected.Trim(), StringComparison.Ordinal);
         }
 
         private static void ConnectToNamedSubnet(

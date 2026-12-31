@@ -103,6 +103,7 @@
   <data name="Network_NoEthernetInterface" xml:space="preserve"><value>Gerät '{0}' hat keine Ethernet-Schnittstelle; die 'ip'-Einstellungen wurden nicht angewendet.</value></data>
   <data name="Network_SubnetDoesNotExist" xml:space="preserve"><value>Gerät '{0}': Das Subnetz '{1}' existiert nicht; die Schnittstelle wurde nicht verbunden.</value></data>
   <data name="Network_AlreadyConnected" xml:space="preserve"><value>Gerät '{0}' ist bereits mit dem Subnetz '{1}' verbunden; es wurde nicht nach '{2}' verschoben.</value></data>
+  <data name="Network_MaskFromController" xml:space="preserve"><value>Gerät '{0}' hat die Subnetzmaske {1}, nicht {2}: Ein IO-Device übernimmt die Maske von seinem IO-Controller. Ändern Sie sie dort.</value></data>
   <data name="Network_ControllerNotFound" xml:space="preserve"><value>PROFINET IoSystem '{0}': Controller-Gerät '{1}' nicht gefunden.</value></data>
   <data name="Network_IoDeviceNotFound" xml:space="preserve"><value>PROFINET IoSystem '{0}': IO-Device '{1}' nicht gefunden.</value></data>
   <data name="Network_SubnetNotFound" xml:space="preserve"><value>PROFINET IoSystem '{0}': Subnetz '{1}' nicht gefunden.</value></data>

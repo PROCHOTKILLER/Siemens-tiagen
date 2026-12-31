@@ -132,7 +132,7 @@ Blocks can be chained through `EN/ENO` (`then`). Operands accept an array index 
 
 - **Device groups:** `hardware.devices[].group`, e.g. `Line1/Controllers`.
 - **S7-1200 signal board:** a module with the field `"parent": "Cpu"`.
-- **PROFINET IO system:** `hardware.ioSystems` connects the controller with the IO devices.
+- **PROFINET IO system:** `hardware.ioSystems` connects the controller with the IO devices. An IO device takes the subnet mask from its controller; if `ip.mask` of the device (default `255.255.255.0`) is different, `build` reports `DEVICE_SUBNET_MASK_NOT_SET`.
 - **CAx / AutomationML:** `hardware.strategy: "Aml"` with an `.aml` file, or the commands `cax export` and `cax import`.
 
 ### Technology objects

@@ -3,7 +3,7 @@
 All notable changes to **TiaGen** are documented in this file.
 
 ## [1.2.0] - Unreleased
-Command names, options, existing diagnostic codes, exit codes and the manifest format are unchanged. **The spelling of JSON names in the output has changed**, see below. Not tested on a live TIA Portal yet.
+Command names, options, existing diagnostic codes, exit codes and the manifest format are unchanged. **The spelling of JSON names in the output has changed**, see below. The live test on TIA Portal V17 passes, except for moving an IO device to another controller: that step failed, and its fix (the subnet mask, see below) has not been tested live yet.
 
 ### Incompatible changes
 - **All names in JSON output are camelCase**: the `--json` result, the MCP answers, `plan.json` and the exported JSON files. `Ok` is now `ok`, `Diagnostics` is `diagnostics`, `Rungs` is `rungs`. They used to be a mix of PascalCase and camelCase. Values, and names that come from TIA Portal (attributes, interface sections, event parameters), are unchanged. Readers that distinguish upper and lower case (Python, JavaScript, `jq`) have to be adapted; PowerShell scripts work without a change.
@@ -19,6 +19,7 @@ Command names, options, existing diagnostic codes, exit codes and the manifest f
 ### Fixed
 - **Projects with several controllers whose IO systems have the same name.** TIA Portal calls them all "PROFINET IO-System" by default. `topology` and `hardware.json` merged them into one, with the wrong controller for some IO devices. IO systems are now told apart by the TIA Portal object.
 - **`build` left an IO device at its old controller** when the IO system of the new controller had the same name.
+- **`build` with `OpenExisting` failed on an IO device that already belongs to an IO system** (`TIA_NOT_SUPPORTED`, `set_SubnetMask`), when the manifest has an `ip` section for it. Such a device takes the mask from its IO controller, so `build` no longer writes it there. If the mask differs from the manifest in the end, the result has the new warning `DEVICE_SUBNET_MASK_NOT_SET`.
 
 ### Changed
 - **On a German or Polish Windows** the messages are no longer English by default. Scripts should check `code`, or set `TIAGEN_LANG=en`.

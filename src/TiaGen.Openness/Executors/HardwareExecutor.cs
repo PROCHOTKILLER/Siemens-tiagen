@@ -39,6 +39,7 @@ namespace TiaGen.Openness.Executors
             }
 
             ProfinetConfigurator.ConfigureIoSystems(project, hardware, devices, subnets, warnings);
+            ProfinetConfigurator.WarnAboutSubnetMasks(hardware, devices, warnings);
 
             // [INTENT AND RATIONALE] Last, because plugging, addressing and IO-system assignment change which attributes exist and their values.
             HardwareItemSettingsApplier.Apply(devices, itemSettings, warnings);
