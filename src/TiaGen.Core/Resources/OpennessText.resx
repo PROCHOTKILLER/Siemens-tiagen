@@ -31,6 +31,10 @@
   <data name="Apply_HmiChanged" xml:space="preserve"><value>Applied HMI changes to '{0}'</value></data>
   <data name="Apply_BlockDeleted" xml:space="preserve"><value>Deleted block '{0}' on '{1}'</value></data>
   <data name="Apply_BlockToDeleteNotFound" xml:space="preserve"><value>Block '{0}' to delete was not found on '{1}'.</value></data>
+  <data name="Apply_ScreenDeleted" xml:space="preserve"><value>Deleted screen '{0}' on '{1}'</value></data>
+  <data name="Apply_ScreenToDeleteNotFound" xml:space="preserve"><value>Screen '{0}' to delete was not found on '{1}'.</value></data>
+  <data name="Apply_PopupDeleted" xml:space="preserve"><value>Deleted popup screen '{0}' on '{1}'</value></data>
+  <data name="Apply_PopupToDeleteNotFound" xml:space="preserve"><value>Popup screen '{0}' to delete was not found on '{1}'.</value></data>
 
   <data name="Build_CaxImportFailed" xml:space="preserve"><value>CAx/AML import of '{0}' failed. See log: '{1}'.</value></data>
   <data name="Build_PreviousKeptUnfinished" xml:space="preserve"><value>The previous project is kept in '{0}'. The build did not finish.</value></data>
@@ -130,6 +134,7 @@
   <data name="Hmi_LibraryItemOwner" xml:space="preserve"><value>HMI {0} from '{1}'</value></data>
   <data name="Hmi_NoCreateFromMasterCopy" xml:space="preserve"><value>Collection '{0}' does not support CreateFrom(MasterCopy).</value></data>
   <data name="Hmi_ItemExists" xml:space="preserve"><value>HMI item '{0}' already exists (ifExists='Fail').</value></data>
+  <data name="Hmi_ItemCannotBeDeleted" xml:space="preserve"><value>This version of TIA Portal Openness cannot delete '{0}' ({1}). Delete it in TIA Portal.</value></data>
   <data name="Hmi_ItemCannotBeReplaced" xml:space="preserve"><value>HMI item '{0}' cannot be replaced: '{1}' has no Delete().</value></data>
   <data name="Hmi_UnifiedSectionNotGenerated" xml:space="preserve"><value>HMI '{0}' is a WinCC Unified device: '{1}' ({2}) was not created. TiaGen generates it only for WinCC Comfort/Advanced.</value></data>
   <data name="Hmi_ConnectionOwner" xml:space="preserve"><value>HMI connection '{0}'</value></data>

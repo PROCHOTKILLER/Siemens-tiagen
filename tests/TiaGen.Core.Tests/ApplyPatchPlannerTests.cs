@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using TiaGen.Core.Apply;
+using TiaGen.Core.Json;
 using TiaGen.Core.Manifest;
 using Xunit;
 
@@ -99,6 +100,44 @@ namespace TiaGen.Core.Tests
             {
                 try { Directory.Delete(tmpDir, true); } catch { }
             }
+        }
+
+        [Fact]
+        public void ApplyPatchPlanner_Plans_Hmi_Deletions_Without_Other_Changes()
+        {
+            string tmpDir = Path.Combine(Path.GetTempPath(), "tiagen-apply-del-" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(tmpDir);
+            string fakeProj = Path.Combine(tmpDir, "Demo.ap17");
+            string patchFile = Path.Combine(tmpDir, "patch.json");
+            File.WriteAllText(fakeProj, "stub");
+
+            try
+            {
+                var req = new ApplyRequest { ProjectPath = fakeProj, PatchFile = patchFile };
+
+                File.WriteAllText(patchFile, "{\"targetDevice\":\"HMI_1\",\"hmi\":{\"deleteScreens\":[\" Old \",\"old\",\"\"],\"deletePopups\":[\"Step 1\",\"Step 2\"]}}");
+                ApplyPlanOutcome outcome = ApplyPatchPlanner.BuildPlan(req);
+                Assert.False(outcome.HasErrors);
+                Assert.True(outcome.Plan.HasHmiChanges);
+                Assert.False(outcome.Plan.HasPlcChanges);
+                Assert.Equal("HMI_1", outcome.Plan.HmiPlan.TargetDevice);
+                Assert.Equal(new[] { "Old" }, outcome.Plan.DeleteScreens);
+                Assert.Equal(new[] { "Step 1", "Step 2" }, outcome.Plan.DeletePopups);
+
+                File.WriteAllText(patchFile, "{\"hmi\":{\"deleteScreens\":[\" \"],\"deletePopups\":null}}");
+                Assert.Contains(ApplyPatchPlanner.BuildPlan(req).Diagnostics, d => d.Code == "APPLY_EMPTY");
+            }
+            finally
+            {
+                try { Directory.Delete(tmpDir, true); } catch { }
+            }
+        }
+
+        [Fact]
+        public void Manifest_Rejects_Hmi_Deletions()
+        {
+            Assert.Throws<InvalidDataException>(() =>
+                StrictJson.Deserialize<ProjectManifest>("{\"hmis\":[{\"deleteScreens\":[\"Old\"]}]}", "manifest.json"));
         }
 
         [Fact]

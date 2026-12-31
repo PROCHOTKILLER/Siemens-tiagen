@@ -1,4 +1,5 @@
 using System;
+using System.Collections;
 using System.Linq;
 using TiaGen.Core.Localization;
 using TiaGen.Core.Resources;
@@ -13,6 +14,31 @@ namespace TiaGen.Openness.Executors
             string key = (kind ?? string.Empty).Trim().ToLowerInvariant();
             return (isUnified ? FindUnified(hmi, key) : FindComfort(hmi, key, folder))
                 ?? throw new NotSupportedException(TextFormat.Format(OpennessText.Hmi_NoCollection, hmi.GetType().Name, kind));
+        }
+
+        /// <summary>A screen or popup screen by name. On WinCC Comfort/Advanced it may be in any folder.</summary>
+        /// <returns>The item, or null when it does not exist.</returns>
+        public static object FindItem(object hmi, string kind, string name, bool isUnified)
+        {
+            object collection = Require(hmi, kind, null, isUnified);
+            if (isUnified) return HmiReflection.Find(collection, name);
+
+            bool isPopup = string.Equals(kind, "Popup", StringComparison.OrdinalIgnoreCase);
+            object root = HmiReflection.GetProperty(hmi, isPopup ? "ScreenPopupFolder" : "ScreenFolder");
+            return FindInFolders(root, isPopup ? "ScreenPopups" : "Screens", name);
+        }
+
+        private static object FindInFolders(object folder, string collection, string name)
+        {
+            object item = HmiReflection.Find(HmiReflection.GetProperty(folder, collection), name);
+            if (item != null || !(HmiReflection.GetProperty(folder, "Folders") is IEnumerable subFolders)) return item;
+
+            foreach (object subFolder in subFolders)
+            {
+                item = FindInFolders(subFolder, collection, name);
+                if (item != null) return item;
+            }
+            return null;
         }
 
         private static object FindUnified(object hmi, string key)

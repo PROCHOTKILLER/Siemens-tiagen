@@ -2,6 +2,11 @@
 
 All notable changes to **TiaGen** are documented in this file.
 
+## [1.3.0] - Unreleased
+
+### Added
+- **`apply` deletes HMI screens.** A patch accepts `hmi.deleteScreens` and `hmi.deletePopups` with the names of screens and popup screens. On WinCC Comfort/Advanced they are found in any folder. They are deleted before the other HMI changes of the patch. A name that does not exist gives the warning `APPLY_DELETE_NOT_FOUND`, as for `deleteBlocks`. The V17 manual documents deleting screens, but not popup screens; if TIA Portal does not support it, `apply` stops with a message and leaves the project unchanged. Not yet tested on a live TIA Portal.
+
 ## [1.2.0] - 2026-12-31
 Command names, options, existing diagnostic codes, exit codes and the manifest format are unchanged. **The spelling of JSON names in the output has changed**, see below. The live test on TIA Portal V17 passes (28 of 28 steps), including moving an IO device to another controller. A manual check in TIA Portal confirmed that both controllers of that project compile and that the moved device has the PROFINET name and number from the manifest. The live test does not trigger the warnings `PLC_SOFTWARE_UNITS_NOT_READ` and `DEVICE_SUBNET_MASK_NOT_SET`.
 

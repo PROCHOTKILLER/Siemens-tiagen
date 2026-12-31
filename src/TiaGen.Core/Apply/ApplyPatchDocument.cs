@@ -1,5 +1,3 @@
-using TiaGen.Core.Manifest;
-
 namespace TiaGen.Core.Apply
 {
     /// <summary>
@@ -11,6 +9,6 @@ namespace TiaGen.Core.Apply
         /// <summary>Target PLC or HMI device name (optional if project contains a single PLC).</summary>
         public string TargetDevice { get; set; }
         public ApplyPlcPatch Plc { get; set; }
-        public HmiOptions Hmi { get; set; }
+        public ApplyHmiPatch Hmi { get; set; }
     }
 }

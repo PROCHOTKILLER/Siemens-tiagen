@@ -12,6 +12,10 @@ namespace TiaGen.Core.Apply
         public ResolvedPlcPlan PlcPlan { get; set; }
         public ResolvedHmiPlan HmiPlan { get; set; }
         public List<string> DeleteBlocks { get; set; } = new List<string>();
+        /// <summary>HMI screens to delete before the HMI changes are applied.</summary>
+        public List<string> DeleteScreens { get; set; } = new List<string>();
+        /// <summary>HMI popup screens to delete before the HMI changes are applied.</summary>
+        public List<string> DeletePopups { get; set; } = new List<string>();
         /// <summary>
         /// All PLC blocks and Technology Objects that will be created, overwritten, modified or deleted
         /// (checked against Safety and Know-How guards). Absolute names have the form "FC10".

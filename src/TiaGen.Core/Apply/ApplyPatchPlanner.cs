@@ -59,11 +59,9 @@ namespace TiaGen.Core.Apply
                 InstanceDbs = OrEmpty(plc.InstanceDbs),
                 TechnologyObjects = OrEmpty(plc.TechnologyObjects)
             };
-            List<string> deleteBlocks = OrEmpty(plc.DeleteBlocks).Concat(OrEmpty(request.DeleteBlocks))
-                .Where(n => !string.IsNullOrWhiteSpace(n))
-                .Select(n => n.Trim())
-                .Distinct(StringComparer.OrdinalIgnoreCase)
-                .ToList();
+            List<string> deleteBlocks = DistinctNames(OrEmpty(plc.DeleteBlocks).Concat(OrEmpty(request.DeleteBlocks)));
+            List<string> deleteScreens = DistinctNames(doc.Hmi?.DeleteScreens);
+            List<string> deletePopups = DistinctNames(doc.Hmi?.DeletePopups);
 
             var affectedBlocks = new SortedSet<string>(StringComparer.OrdinalIgnoreCase);
             var affectedTypes = new SortedSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -75,7 +73,7 @@ namespace TiaGen.Core.Apply
                 ApplySourceResolver.ResolveSources(options.Sources, baseDir, outcome, affectedBlocks, affectedTypes);
             List<ResolvedTechnologyObjectSpec> technologyObjects =
                 ApplySourceResolver.ResolveTechnologyObjects(options.TechnologyObjects, baseDir, outcome, affectedBlocks);
-            ResolvedHmiPlan hmi = ResolveHmi(doc.Hmi, targetDevice, baseDir, outcome);
+            ResolvedHmiPlan hmi = ResolveHmi(doc.Hmi, deleteScreens.Count + deletePopups.Count > 0, targetDevice, baseDir, outcome);
 
             bool hasPlc = sources.Count > 0 ||
                           options.TagTables.Count > 0 ||
@@ -108,6 +106,8 @@ namespace TiaGen.Core.Apply
                     : null,
                 HmiPlan = hmi,
                 DeleteBlocks = deleteBlocks,
+                DeleteScreens = deleteScreens,
+                DeletePopups = deletePopups,
                 AffectedBlockNames = affectedBlocks.ToList(),
                 AffectedTypeNames = affectedTypes.ToList()
             };
@@ -193,7 +193,8 @@ namespace TiaGen.Core.Apply
             return values;
         }
 
-        private static ResolvedHmiPlan ResolveHmi(HmiOptions hmi, string targetDevice, string baseDir, ApplyPlanOutcome outcome)
+        private static ResolvedHmiPlan ResolveHmi(
+            HmiOptions hmi, bool hasDeletions, string targetDevice, string baseDir, ApplyPlanOutcome outcome)
         {
             if (hmi == null) return null;
 
@@ -222,7 +223,8 @@ namespace TiaGen.Core.Apply
                 });
             }
 
-            bool hasChanges = imports.Count > 0 ||
+            bool hasChanges = hasDeletions ||
+                              imports.Count > 0 ||
                               OrEmpty(hmi.TagTables).Count > 0 ||
                               OrEmpty(hmi.TextLists).Count > 0 ||
                               OrEmpty(hmi.Templates).Count > 0 ||
@@ -238,6 +240,12 @@ namespace TiaGen.Core.Apply
                 ResolvedXmlImports = imports
             };
         }
+
+        private static List<string> DistinctNames(IEnumerable<string> names) => (names ?? Enumerable.Empty<string>())
+            .Where(n => !string.IsNullOrWhiteSpace(n))
+            .Select(n => n.Trim())
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
 
         private static List<T> OrEmpty<T>(List<T> list) => list ?? new List<T>();
     }

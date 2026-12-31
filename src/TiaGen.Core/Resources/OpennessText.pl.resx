@@ -31,6 +31,10 @@
   <data name="Apply_HmiChanged" xml:space="preserve"><value>Zastosowano zmiany HMI w '{0}'</value></data>
   <data name="Apply_BlockDeleted" xml:space="preserve"><value>Usunięto blok '{0}' w '{1}'</value></data>
   <data name="Apply_BlockToDeleteNotFound" xml:space="preserve"><value>Nie znaleziono bloku '{0}' do usunięcia w '{1}'.</value></data>
+  <data name="Apply_ScreenDeleted" xml:space="preserve"><value>Usunięto ekran '{0}' w '{1}'</value></data>
+  <data name="Apply_ScreenToDeleteNotFound" xml:space="preserve"><value>Nie znaleziono ekranu '{0}' do usunięcia w '{1}'.</value></data>
+  <data name="Apply_PopupDeleted" xml:space="preserve"><value>Usunięto okno wyskakujące '{0}' w '{1}'</value></data>
+  <data name="Apply_PopupToDeleteNotFound" xml:space="preserve"><value>Nie znaleziono okna wyskakującego '{0}' do usunięcia w '{1}'.</value></data>
 
   <data name="Build_CaxImportFailed" xml:space="preserve"><value>Import CAx/AML z '{0}' nie powiódł się. Zobacz log: '{1}'.</value></data>
   <data name="Build_PreviousKeptUnfinished" xml:space="preserve"><value>Poprzedni projekt zachowano w '{0}'. Budowa nie została ukończona.</value></data>
@@ -130,6 +134,7 @@
   <data name="Hmi_LibraryItemOwner" xml:space="preserve"><value>HMI {0} z '{1}'</value></data>
   <data name="Hmi_NoCreateFromMasterCopy" xml:space="preserve"><value>Kolekcja '{0}' nie obsługuje CreateFrom(MasterCopy).</value></data>
   <data name="Hmi_ItemExists" xml:space="preserve"><value>Element HMI '{0}' już istnieje (ifExists='Fail').</value></data>
+  <data name="Hmi_ItemCannotBeDeleted" xml:space="preserve"><value>Ta wersja TIA Portal Openness nie pozwala usunąć '{0}' ({1}). Usuń ten element w TIA Portal.</value></data>
   <data name="Hmi_ItemCannotBeReplaced" xml:space="preserve"><value>Nie można zastąpić elementu HMI '{0}': '{1}' nie ma Delete().</value></data>
   <data name="Hmi_UnifiedSectionNotGenerated" xml:space="preserve"><value>HMI '{0}' to urządzenie WinCC Unified: nie utworzono '{1}' ({2}). TiaGen generuje to tylko dla WinCC Comfort/Advanced.</value></data>
   <data name="Hmi_ConnectionOwner" xml:space="preserve"><value>Połączenie HMI '{0}'</value></data>

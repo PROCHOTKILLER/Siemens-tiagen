@@ -104,6 +104,20 @@
     "hmi": {
       "type": "object",
       "properties": {
+        "deleteScreens": {
+          "type": "array",
+          "description": "Names of screens to delete before the other HMI changes are applied.",
+          "items": {
+            "type": "string"
+          }
+        },
+        "deletePopups": {
+          "type": "array",
+          "description": "Names of popup screens to delete before the other HMI changes are applied (WinCC Comfort/Advanced).",
+          "items": {
+            "type": "string"
+          }
+        },
         "targetDevice": {
           "type": "string"
         },

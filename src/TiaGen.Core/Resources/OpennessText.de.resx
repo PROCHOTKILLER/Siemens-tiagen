@@ -31,6 +31,10 @@
   <data name="Apply_HmiChanged" xml:space="preserve"><value>HMI-Änderungen auf '{0}' angewendet</value></data>
   <data name="Apply_BlockDeleted" xml:space="preserve"><value>Baustein '{0}' auf '{1}' gelöscht</value></data>
   <data name="Apply_BlockToDeleteNotFound" xml:space="preserve"><value>Der zu löschende Baustein '{0}' wurde auf '{1}' nicht gefunden.</value></data>
+  <data name="Apply_ScreenDeleted" xml:space="preserve"><value>Bild '{0}' auf '{1}' gelöscht</value></data>
+  <data name="Apply_ScreenToDeleteNotFound" xml:space="preserve"><value>Das zu löschende Bild '{0}' wurde auf '{1}' nicht gefunden.</value></data>
+  <data name="Apply_PopupDeleted" xml:space="preserve"><value>Pop-up-Bild '{0}' auf '{1}' gelöscht</value></data>
+  <data name="Apply_PopupToDeleteNotFound" xml:space="preserve"><value>Das zu löschende Pop-up-Bild '{0}' wurde auf '{1}' nicht gefunden.</value></data>
 
   <data name="Build_CaxImportFailed" xml:space="preserve"><value>CAx/AML-Import von '{0}' fehlgeschlagen. Siehe Protokoll: '{1}'.</value></data>
   <data name="Build_PreviousKeptUnfinished" xml:space="preserve"><value>Das vorherige Projekt bleibt in '{0}' erhalten. Der Aufbau wurde nicht abgeschlossen.</value></data>
@@ -130,6 +134,7 @@
   <data name="Hmi_LibraryItemOwner" xml:space="preserve"><value>HMI {0} aus '{1}'</value></data>
   <data name="Hmi_NoCreateFromMasterCopy" xml:space="preserve"><value>Die Sammlung '{0}' unterstützt CreateFrom(MasterCopy) nicht.</value></data>
   <data name="Hmi_ItemExists" xml:space="preserve"><value>Das HMI-Element '{0}' ist bereits vorhanden (ifExists='Fail').</value></data>
+  <data name="Hmi_ItemCannotBeDeleted" xml:space="preserve"><value>Diese Version von TIA Portal Openness kann '{0}' ({1}) nicht löschen. Löschen Sie das Objekt im TIA Portal.</value></data>
   <data name="Hmi_ItemCannotBeReplaced" xml:space="preserve"><value>Das HMI-Element '{0}' kann nicht ersetzt werden: '{1}' hat kein Delete().</value></data>
   <data name="Hmi_UnifiedSectionNotGenerated" xml:space="preserve"><value>HMI '{0}' ist ein WinCC-Unified-Gerät: '{1}' ({2}) wurde nicht erstellt. TiaGen erzeugt dies nur für WinCC Comfort/Advanced.</value></data>
   <data name="Hmi_ConnectionOwner" xml:space="preserve"><value>HMI-Verbindung '{0}'</value></data>

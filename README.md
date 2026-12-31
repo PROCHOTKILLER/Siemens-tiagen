@@ -217,6 +217,7 @@ Start with `topology`, then export only the part you need. `--format ai` gives c
 ```
 
 - `apply` accepts `.scl`, `.udt`, `.db`, `.xml` and `.lad.json`, tags, DB start values and parameters of technology objects.
+- A patch can also delete: `plc.deleteBlocks`, `hmi.deleteScreens` and `hmi.deletePopups` take lists of names. Screens that still open a deleted popup screen cause a compiler error, so change them first.
 - The project is archived before a change; `cax import` and `build` on an existing project do the same. `--no-backup` turns this off, and `--backup <file>` does not overwrite an existing file.
 - `--timeout` stops the work at the next safe point and does not save the project.
 - `--attach` connects to an open TIA Portal. It refuses when the project has unsaved changes or when it is not clear which instance to use.

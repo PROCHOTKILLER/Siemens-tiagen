@@ -15,7 +15,7 @@
     <Product>Siemens TIA Openness CLI (tiagen)</Product>
     <NeutralLanguage>en</NeutralLanguage>
     <SatelliteResourceLanguages>en;de;pl</SatelliteResourceLanguages>
-    <Version>1.2.0</Version>
+    <Version>1.3.0</Version>
     <EnableSourceControlManagerQueries>false</EnableSourceControlManagerQueries>
     <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
 

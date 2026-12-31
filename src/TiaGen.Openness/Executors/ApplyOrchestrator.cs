@@ -169,6 +169,8 @@ namespace TiaGen.Openness.Executors
 
                 if (targets.Hmi != null)
                 {
+                    HmiItemDeleter.DeleteScreens(targets.Hmi, plan.DeleteScreens, targets.HmiDevice.Name, actions, warnings);
+                    HmiItemDeleter.DeletePopups(targets.Hmi, plan.DeletePopups, targets.HmiDevice.Name, actions, warnings);
                     _hmiExecutor.Apply(project, targets.Hmi, plan.HmiPlan, syntheticPlan, libraries: null, warnings: warnings);
                     actions.Add(TextFormat.Format(OpennessText.Apply_HmiChanged, targets.HmiDevice.Name));
                 }

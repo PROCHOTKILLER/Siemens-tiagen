@@ -2,7 +2,7 @@ using System.Collections.Generic;
 
 namespace TiaGen.Core.Manifest
 {
-    public sealed class HmiOptions
+    public class HmiOptions
     {
         /// <summary>Target HMI device name declared in hardware.devices (or imported via CAx/AML).</summary>
         public string TargetDevice { get; set; }
