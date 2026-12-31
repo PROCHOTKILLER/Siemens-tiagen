@@ -3,7 +3,7 @@
 All notable changes to **TiaGen** are documented in this file.
 
 ## [1.2.0] - Unreleased
-Command names, options, existing diagnostic codes, exit codes and the manifest format are unchanged. **The spelling of JSON names in the output has changed**, see below. The live test on TIA Portal V17 passes, except for moving an IO device to another controller: that step failed, and its fix (the subnet mask, see below) has not been tested live yet.
+Command names, options, existing diagnostic codes, exit codes and the manifest format are unchanged. **The spelling of JSON names in the output has changed**, see below. The live test on TIA Portal V17 passes (28 of 28 steps), including moving an IO device to another controller. It does not trigger the warnings `PLC_SOFTWARE_UNITS_NOT_READ` and `DEVICE_SUBNET_MASK_NOT_SET`, and it does not compile the project with the IO systems.
 
 ### Incompatible changes
 - **All names in JSON output are camelCase**: the `--json` result, the MCP answers, `plan.json` and the exported JSON files. `Ok` is now `ok`, `Diagnostics` is `diagnostics`, `Rungs` is `rungs`. They used to be a mix of PascalCase and camelCase. Values, and names that come from TIA Portal (attributes, interface sections, event parameters), are unchanged. Readers that distinguish upper and lower case (Python, JavaScript, `jq`) have to be adapted; PowerShell scripts work without a change.
