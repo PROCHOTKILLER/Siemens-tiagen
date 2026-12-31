@@ -3,7 +3,7 @@
 All notable changes to **TiaGen** are documented in this file.
 
 ## [1.2.0] - Unreleased
-Command names, options, diagnostic codes, exit codes and the manifest format are unchanged. **The spelling of JSON names in the output has changed**, see below. Not tested on a live TIA Portal yet.
+Command names, options, existing diagnostic codes, exit codes and the manifest format are unchanged. **The spelling of JSON names in the output has changed**, see below. Not tested on a live TIA Portal yet.
 
 ### Incompatible changes
 - **All names in JSON output are camelCase**: the `--json` result, the MCP answers, `plan.json` and the exported JSON files. `Ok` is now `ok`, `Diagnostics` is `diagnostics`, `Rungs` is `rungs`. They used to be a mix of PascalCase and camelCase. Values, and names that come from TIA Portal (attributes, interface sections, event parameters), are unchanged. Readers that distinguish upper and lower case (Python, JavaScript, `jq`) have to be adapted; PowerShell scripts work without a change.
@@ -12,8 +12,13 @@ Command names, options, diagnostic codes, exit codes and the manifest format are
 ### Added
 - **Messages in English, German and Polish.** The language comes from `--lang en|de|pl`, then `TIAGEN_LANG`, then the Windows display language, then English. An unsupported `--lang` value is a usage error (exit code 1). Generated files, Markdown reports, schemas and MCP tool descriptions stay English. The translations are embedded, so `tiagen.exe` is still a single file.
 - **JSON result:** `schemaVersion`, `tool`, `version` and `language`; `capabilities` lists the supported languages.
-- **`scripts/e2e-smoke.ps1`** checks the languages in its last step and runs `tiagen` in English, so logs from different stations can be compared.
+- **Warning `PLC_SOFTWARE_UNITS_NOT_READ`** in `topology`, `inspect`, `export` and `export-blocks`. `tiagen` does not read the content of software units, and until now the result did not say so. `topology` lists their names in `plc.softwareUnits`.
+- **`scripts/e2e-smoke.ps1`** checks the languages in its last step and runs `tiagen` in English, so logs from different stations can be compared. Three new steps build two IO systems with the same name and move an IO device between them.
 - `CODEOWNERS`, a bug report form and a pull request template.
+
+### Fixed
+- **Projects with several controllers whose IO systems have the same name.** TIA Portal calls them all "PROFINET IO-System" by default. `topology` and `hardware.json` merged them into one, with the wrong controller for some IO devices. IO systems are now told apart by the TIA Portal object.
+- **`build` left an IO device at its old controller** when the IO system of the new controller had the same name.
 
 ### Changed
 - **On a German or Polish Windows** the messages are no longer English by default. Scripts should check `code`, or set `TIAGEN_LANG=en`.

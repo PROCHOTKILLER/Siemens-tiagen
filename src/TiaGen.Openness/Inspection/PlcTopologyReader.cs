@@ -4,6 +4,7 @@ using Siemens.Engineering.SW;
 using Siemens.Engineering.SW.Blocks;
 using Siemens.Engineering.SW.Tags;
 using Siemens.Engineering.SW.Types;
+using Siemens.Engineering.SW.Units;
 using TiaGen.Core.Export;
 
 namespace TiaGen.Openness.Inspection
@@ -30,7 +31,29 @@ namespace TiaGen.Openness.Inspection
             if (depth == TopologyDepth.Tree)
                 summary.TechnologyObjects = toNames;
 
+            summary.SoftwareUnits = ReadSoftwareUnitNames(plc);
             return summary;
+        }
+
+        /// <summary>Names of all software units, or an empty list when the CPU does not support them.</summary>
+        public static List<string> ReadSoftwareUnitNames(PlcSoftware plc)
+        {
+            var names = new List<string>();
+            PlcUnitProvider provider = plc.GetService<PlcUnitProvider>();
+            if (provider == null) return names;
+
+            foreach (PlcUnit unit in provider.UnitGroup.Units)
+                names.Add(unit.Name);
+
+            // [INTENT AND RATIONALE] Safety units exist since V18. The program is compiled against V17, so they are read by reflection.
+            object safetyUnits = provider.UnitGroup.GetType().GetProperty("SafetyUnits")?.GetValue(provider.UnitGroup, null);
+            if (safetyUnits is IEnumerable units)
+            {
+                foreach (object unit in units)
+                    names.Add(unit.GetType().GetProperty("Name")?.GetValue(unit, null)?.ToString() ?? "SafetyUnit");
+            }
+
+            return names;
         }
 
         public static List<string> EnumerateTechnologyObjectNames(PlcSoftware plc)

@@ -1,7 +1,6 @@
 using System;
 using System.Collections;
 using System.Collections.Generic;
-using System.Linq;
 using Siemens.Engineering;
 using Siemens.Engineering.HW;
 using Siemens.Engineering.HW.Features;
@@ -19,7 +18,11 @@ namespace TiaGen.Openness.Inspection
         public ToolResult GetTopology(string projectPath, TopologyDepth depth, bool attachRunning)
         {
             return ProjectOperation.Run("topology", projectPath, attachRunning, (session, handle, result) =>
-                result.Data["topology"] = AnalyzeProject(handle.Project, depth).Report);
+            {
+                ProjectTopologyReport report = AnalyzeProject(handle.Project, depth).Report;
+                result.Data["topology"] = report;
+                SoftwareUnitWarnings.Add(report.Devices, result.Diagnostics);
+            });
         }
 
         public static List<DiscoveredDevice> EnumerateAllDevices(Project project)
@@ -79,9 +82,8 @@ namespace TiaGen.Openness.Inspection
                 Depth = depth
             };
 
-            // Subnets & IoSystems map
-            var ioSystemMap = new Dictionary<string, IoSystemTopologyInfo>(StringComparer.OrdinalIgnoreCase);
-            NetworkTopologyReader.ReadSubnets(project, report, ioSystemMap);
+            var ioSystems = new IoSystemRegistry();
+            NetworkTopologyReader.ReadSubnets(project, report, ioSystems);
 
             var discovered = EnumerateAllDevices(project);
 
@@ -130,7 +132,7 @@ namespace TiaGen.Openness.Inspection
                     NetworkInterface netIf = item.GetService<NetworkInterface>();
                     if (netIf != null)
                     {
-                        NetworkTopologyReader.ReadInterface(netIf, dev, info, ioSystemMap, ref hasIoConnector);
+                        NetworkTopologyReader.ReadInterface(netIf, info, ioSystems, ref hasIoConnector);
                     }
 
                     // Software containers (PLC / HMI)
@@ -179,17 +181,8 @@ namespace TiaGen.Openness.Inspection
             }
 
             // Second pass: resolve IoController name onto every IO-Device
-            foreach (var info in report.Devices)
-            {
-                if (!string.IsNullOrEmpty(info.IoSystem) &&
-                    ioSystemMap.TryGetValue(info.IoSystem, out IoSystemTopologyInfo ioSys) &&
-                    !string.Equals(ioSys.ControllerDevice, info.Name, StringComparison.OrdinalIgnoreCase))
-                {
-                    info.IoController = ioSys.ControllerDevice;
-                }
-            }
-
-            report.IoSystems = ioSystemMap.Values.OrderBy(x => x.Name, StringComparer.OrdinalIgnoreCase).ToList();
+            ioSystems.ResolveControllers();
+            report.IoSystems = ioSystems.ToSortedList();
 
             return new TopologySnapshot
             {

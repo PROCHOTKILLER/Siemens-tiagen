@@ -5,6 +5,7 @@ using System.Linq;
 using Siemens.Engineering;
 using Siemens.Engineering.SW;
 using Siemens.Engineering.SW.Blocks;
+using TiaGen.Core.Export;
 using TiaGen.Core.Localization;
 using TiaGen.Core.Reporting;
 using TiaGen.Core.Resources;
@@ -31,8 +32,10 @@ namespace TiaGen.Openness.Inspection
                 foreach (DiscoveredDevice found in ProjectTopologyService.EnumerateAllDevices(handle.Project))
                 {
                     PlcSoftware plc = plcExecutor.FindPlcSoftware(found.Device);
-                    if (plc != null)
-                        ExportGroup(plc.BlockGroup, Path.Combine(root, ExportHelpers.SanitizeSegment(found.Device.Name)), exported, skipped);
+                    if (plc == null) continue;
+
+                    ExportGroup(plc.BlockGroup, Path.Combine(root, ExportHelpers.SanitizeSegment(found.Device.Name)), exported, skipped);
+                    SoftwareUnitWarnings.Add(found.Device.Name, PlcTopologyReader.ReadSoftwareUnitNames(plc), result.Diagnostics);
                 }
 
                 result.Artifacts.AddRange(exported);

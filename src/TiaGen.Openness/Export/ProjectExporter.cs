@@ -52,6 +52,9 @@ namespace TiaGen.Openness.Export
             foreach (DiscoveredDevice device in matched)
                 index.Devices.Add(ExportDevice(device, request, root, index, result));
 
+            if (request.ExportPlcTags || request.ExportPlcTypes || request.ExportProgramBlocks || request.ExportTechnologyObjects)
+                SoftwareUnitWarnings.Add(matched.Select(d => d.Info), result.Diagnostics);
+
             index.Stats.SkippedCount = index.Skipped.Count;
             if (index.Skipped.Count > 0)
             {

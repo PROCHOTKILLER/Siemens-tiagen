@@ -32,7 +32,7 @@
     Run the live steps even if 'tiagen doctor' reports a problem.
 
 .PARAMETER Only
-    All (default) or Zone. Zone leaves out the live steps of the base project and runs only the
+    All (default) or Zone. Zone leaves out the live steps of the base project and of the IO systems and runs only the
     demo-heating-zone variants and the rebuild from an export. Use it to repeat a run after a fix; run All before a release.
 
 .EXAMPLE
@@ -393,6 +393,51 @@ function Test-RebuildSettings {
     $Notes | Where-Object { $_ } | ForEach-Object { Write-Host "    $_" -ForegroundColor Yellow }
 }
 
+# Two manifests for one project. The first connects an IO device to PLC_Line1. The second opens the same project,
+# adds PLC_Line2 with an IO system of the same name and moves the IO device there. PLC_Line1 is not in the second
+# manifest, because its settings must not be written again.
+function New-IoSystemManifest {
+    param([string]$ExampleDirectory)
+    $source = Join-Path $ExampleDirectory 'profinet-iosystem-manifest.json'
+    $first = Read-Json $source
+    $second = Read-Json $source
+
+    $controller = $second.hardware.devices | Where-Object { $_.name -eq 'PLC_Line1' }
+    $controller.name = 'PLC_Line2'
+    $controller.itemName = 'PLC_1511_2'
+    $controller.ip.address = '192.168.10.11'
+    $second.hardware.ioSystems[0].controllerDevice = 'PLC_Line2'
+    $second.project.mode = 'OpenExisting'
+
+    [pscustomobject]@{
+        First  = Save-Manifest -Manifest $first -Path (Join-Path $ExampleDirectory 'smoke-io-first.json') -ProjectName 'SmokeIoSystem'
+        Second = Save-Manifest -Manifest $second -Path (Join-Path $ExampleDirectory 'smoke-io-second.json') -ProjectName 'SmokeIoSystem'
+    }
+}
+
+# Both IO systems must be listed with their own controller, and the moved device only at the new one.
+function Get-IoSystemProblem {
+    param($Json)
+    $topology = $Json.data.topology
+    $systems = @($topology.ioSystems | Where-Object { $_ })
+    if ($systems.Count -ne 2) { "Expected 2 IO systems, read $($systems.Count)." }
+
+    foreach ($expected in @(@('PLC_Line1', ''), @('PLC_Line2', 'ET200SP_RIO1'))) {
+        $system = @($systems | Where-Object { $_.controllerDevice -eq $expected[0] })
+        if ($system.Count -ne 1) { "Expected 1 IO system of $($expected[0]), read $($system.Count)."; continue }
+        $devices = @($system[0].ioDevices | Where-Object { $_ }) -join ', '
+        if ($devices -ne $expected[1]) { "IO devices of $($expected[0]): expected '$($expected[1])', read '$devices'." }
+    }
+
+    $moved = @($topology.devices | Where-Object { $_.name -eq 'ET200SP_RIO1' })
+    if ($moved.Count -ne 1 -or $moved[0].ioController -ne 'PLC_Line2') {
+        "Controller of ET200SP_RIO1: expected 'PLC_Line2', read '$(@($moved | ForEach-Object { $_.ioController }) -join ', ')'."
+    }
+    if (@($systems | ForEach-Object { $_.name } | Sort-Object -Unique).Count -gt 1) {
+        Write-Host "    TIA Portal gave the IO systems different names, so equal names were not tested." -ForegroundColor Yellow
+    }
+}
+
 # The translations are embedded in tiagen.exe, so CI cannot check them. Each language must return its own
 # text, both from the option and from the environment, and an unsupported code must be refused.
 function Test-Language {
@@ -569,6 +614,25 @@ try {
         else {
             Skip-Step 'Diff rebuild'
             Skip-Step 'Check rebuild settings'
+        }
+
+        if ($Only -eq 'All') {
+            $ioProject = $null
+            $moved = $false
+            if ($live) {
+                $io = New-IoSystemManifest -ExampleDirectory $examples
+                $ioProject = Get-ProjectPath (Invoke-Build 'Build IO system' $io.First)
+            }
+            else { Skip-Step 'Build IO system' }
+
+            if ($ioProject) { $moved = (Invoke-Build 'Move IO device' $io.Second).Completed }
+            else { Skip-Step 'Move IO device' }
+
+            if ($moved) {
+                $null = Invoke-TiaGen 'Topology IO systems' @('topology', $ioProject, '--depth', 'summary', '--json') `
+                    -Check { param($json) Get-IoSystemProblem $json }
+            }
+            else { Skip-Step 'Topology IO systems' }
         }
     }
 

@@ -175,7 +175,7 @@ Manifest fields that write back what `export` has saved. The rebuild is confirme
 
 Settings that could not be written are reported as warnings (`HARDWARE_ITEM_NOT_FOUND`, `ATTRIBUTE_NOT_SET`, `DRIVE_PARAMETER_NOT_SET` and similar).
 
-Before a rebuild, check that the export is complete. `EXPORT_ITEMS_SKIPPED` means that TIA Portal did not export some objects, usually inconsistent blocks; `--compile-before-export` helps. `HARDWARE_READ_INCOMPLETE` means that some hardware settings could not be read.
+Before a rebuild, check that the export is complete. `EXPORT_ITEMS_SKIPPED` means that TIA Portal did not export some objects, usually inconsistent blocks; `--compile-before-export` helps. `HARDWARE_READ_INCOMPLETE` means that some hardware settings could not be read. `PLC_SOFTWARE_UNITS_NOT_READ` means that the PLC has software units: `tiagen` does not read their blocks, data types and tags, so they are missing in `topology`, `inspect`, `export` and `export-blocks`.
 
 An imported block with automatic numbering whose number is already in use gets the next free number and the warning `BLOCK_RENUMBERED`. OBs and blocks with manual numbering keep their number.
 

@@ -1,6 +1,4 @@
 using System;
-using System.Collections.Generic;
-using System.Linq;
 using Siemens.Engineering;
 using Siemens.Engineering.HW;
 using Siemens.Engineering.HW.Features;
@@ -14,7 +12,7 @@ namespace TiaGen.Openness.Inspection
         public static void ReadSubnets(
             Project project,
             ProjectTopologyReport report,
-            Dictionary<string, IoSystemTopologyInfo> ioSystemMap)
+            IoSystemRegistry ioSystems)
         {
             foreach (Subnet subnet in project.Subnets)
             {
@@ -27,14 +25,7 @@ namespace TiaGen.Openness.Inspection
                 foreach (IoSystem ioSys in subnet.IoSystems)
                 {
                     subInfo.IoSystems.Add(ioSys.Name);
-                    if (!ioSystemMap.ContainsKey(ioSys.Name))
-                    {
-                        ioSystemMap[ioSys.Name] = new IoSystemTopologyInfo
-                        {
-                            Name = ioSys.Name,
-                            Subnet = subnet.Name
-                        };
-                    }
+                    ioSystems.Register(ioSys, ioSys.Name, subnet.Name);
                 }
 
                 report.Subnets.Add(subInfo);
@@ -44,9 +35,8 @@ namespace TiaGen.Openness.Inspection
         /// <summary>IP, subnet, IoController and IoConnector data of one network interface.</summary>
         public static void ReadInterface(
             NetworkInterface netIf,
-            Device dev,
             DeviceTopologyInfo info,
-            Dictionary<string, IoSystemTopologyInfo> ioSystemMap,
+            IoSystemRegistry ioSystems,
             ref bool hasIoConnector)
         {
             foreach (Node node in netIf.Nodes)
@@ -79,15 +69,7 @@ namespace TiaGen.Openness.Inspection
                 {
                     IoSystem ioSys = ctrl.IoSystem;
                     if (ioSys != null)
-                    {
-                        info.IoSystem = ioSys.Name;
-                        if (!ioSystemMap.TryGetValue(ioSys.Name, out IoSystemTopologyInfo ioInfo))
-                        {
-                            ioInfo = new IoSystemTopologyInfo { Name = ioSys.Name, Subnet = info.Subnet };
-                            ioSystemMap[ioSys.Name] = ioInfo;
-                        }
-                        ioInfo.ControllerDevice = dev.Name;
-                    }
+                        ioSystems.SetController(ioSys, ioSys.Name, info);
                 }
             }
 
@@ -99,14 +81,7 @@ namespace TiaGen.Openness.Inspection
                     if (connectedSys != null)
                     {
                         hasIoConnector = true;
-                        info.IoSystem = connectedSys.Name;
-                        if (!ioSystemMap.TryGetValue(connectedSys.Name, out IoSystemTopologyInfo ioInfo))
-                        {
-                            ioInfo = new IoSystemTopologyInfo { Name = connectedSys.Name, Subnet = info.Subnet };
-                            ioSystemMap[connectedSys.Name] = ioInfo;
-                        }
-                        if (!ioInfo.IoDevices.Contains(dev.Name, StringComparer.OrdinalIgnoreCase))
-                            ioInfo.IoDevices.Add(dev.Name);
+                        ioSystems.AddIoDevice(connectedSys, connectedSys.Name, info);
                     }
                 }
             }

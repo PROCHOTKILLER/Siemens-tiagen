@@ -113,7 +113,9 @@ namespace TiaGen.Openness.Executors
 
             IoConnector connector = netIf.IoConnectors.First();
             IoSystem current = connector.ConnectedToIoSystem;
-            if (current != null && !string.Equals(current.Name, ioSystem.Name, StringComparison.OrdinalIgnoreCase))
+            // [WARNINGS AND CONSEQUENCES] Do not compare names: TIA Portal calls every IO system "PROFINET IO-System", so a device
+            // of another controller would look connected already. Openness objects are compared with Equals, not with ==.
+            if (current != null && !current.Equals(ioSystem))
             {
                 connector.DisconnectFromIoSystem();
                 current = null;

@@ -32,6 +32,7 @@ namespace TiaGen.Openness.Inspection
                     ["typeIdentifier"] = found.Device.TypeIdentifier,
                     ["items"] = InspectItems(found.Device)
                 }).ToList();
+                SoftwareUnitWarnings.Add(snapshot.Report.Devices, result.Diagnostics);
             });
         }
 

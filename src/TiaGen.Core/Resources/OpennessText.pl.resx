@@ -151,6 +151,8 @@
   <data name="Export_ItemsSkipped" xml:space="preserve"><value>W eksporcie brakuje elementów: {0}; są wymienione w 'skipped' w index.json. Pierwszy: {1}, {2}, {3}: {4}</value></data>
   <data name="Export_BlocksNotExported" xml:space="preserve"><value>Nie udało się wyeksportować bloków: {0}; istniejące pliki tych bloków pozostały bez zmian.</value></data>
 
+  <data name="Plc_SoftwareUnitsNotRead" xml:space="preserve"><value>{0}: tiagen nie odczytuje Software Units, więc w wyniku brakuje ich bloków, typów danych i tagów. Liczba jednostek: {1}, nazwy: {2}</value></data>
+
   <data name="Library_RegistryRequired" xml:space="preserve"><value>Konfiguracja plc.libraryImports wymaga GlobalLibraryRegistry.</value></data>
   <data name="Library_AliasNotOpened" xml:space="preserve"><value>Alias biblioteki '{0}' nie jest zarejestrowany ani otwarty.</value></data>
   <data name="Library_EmptyMasterCopyPath" xml:space="preserve"><value>Pusta ścieżka MasterCopy dla biblioteki '{0}'.</value></data>

@@ -50,7 +50,8 @@ The script does not stop after an error: it records it and goes on with the next
 | 17–18 | 1.1.0, variant `pid`: also `PID_Compact` and OB30 |
 | 19–20 | 1.1.0, variant `full`: also a panel with a template, a popup and events |
 | 21–24 | 1.1.0, rebuild from an export: variant `pid` built a second time from its own export (`XmlDb`, `tagTableImports`, `afterTechnologyObjects`, `itemSettingsFile`, `itemSettings`) with OB82 added, then export, comparison and a check of the settings |
-| 25 | 1.2.0, languages: `--lang` and `TIAGEN_LANG` with `en`, `de` and `pl`, refusal of an unsupported code; without TIA Portal |
+| 25–27 | 1.2.0, IO systems with the same name: a project with one controller and an IO device, a second build in the mode `OpenExisting` that adds a controller and moves the IO device to it, then a check of the topology |
+| 28 | 1.2.0, languages: `--lang` and `TIAGEN_LANG` with `en`, `de` and `pl`, refusal of an unsupported code; without TIA Portal |
 
 An export with the warning `EXPORT_ITEMS_SKIPPED` has the status `FAIL`, because it is incomplete.
 
@@ -58,11 +59,13 @@ Step 23 compares the rebuilt project with the source (`export\rebuild-diff.md`).
 
 Step 24 checks two CPU settings that were inverted on purpose: `DeviceReplacementWithoutExchangeableMedium` of the PROFINET interface (from the file) and `EndOfTopologyDiscovery` of port 1 (from the manifest). It checks a channel setting only when the export contains a channel with an enabled flag; otherwise it writes to the log that the channels were not checked. The script does not check drives (`devices[].drive`) or the graphics import.
 
+Step 27 passes when both IO systems are listed with their own controller and `ET200SP_RIO1` belongs only to `PLC_Line2`. If the console says that TIA Portal gave the IO systems different names, the case of equal names was not tested. The script does not check the warning `PLC_SOFTWARE_UNITS_NOT_READ`, because `tiagen` cannot create software units.
+
 Between steps the script waits up to 60 s for the TIA Portal process to exit. If TIA Portal closes during a build (`TIA_FATAL_001` or `TIA_OBJ_DISPOSED`), the script repeats the build once as a separate step marked `retry`; the first error stays in the results, and the following step numbers move up by 1. It does not repeat a rejected import, because the same XML file always gives the same error. It adds to the log of a failed build the Siemens processes that were left behind and the related errors from the Windows event log; this can take another 60 s.
 
 Useful options:
 
-- `-Only Zone` — without steps 8–14. For repeating a test after a fix, when the 1.0.0 features have already passed; the numbers of the later steps are then lower by 7. Run the whole script before a release.
+- `-Only Zone` — without steps 8–14 and 25–27. For repeating a test after a fix, when the other features have already passed; steps 15–24 then have numbers lower by 7, and the languages are step 18. Run the whole script before a release.
 - `-OfflineOnly` — only the steps without TIA Portal: 1–6 and the languages, which are then step 7.
 - `-WorkRoot C:\t` — a shorter results folder, when TIA Portal reports that a path is too long.
 - `-IgnoreDoctor` — runs the TIA Portal steps in spite of a `doctor` error.
