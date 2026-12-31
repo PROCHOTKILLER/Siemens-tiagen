@@ -2,7 +2,7 @@
 
 All notable changes to **TiaGen** are documented in this file.
 
-## [1.2.0] - Unreleased
+## [1.2.0] - 2026-12-31
 Command names, options, existing diagnostic codes, exit codes and the manifest format are unchanged. **The spelling of JSON names in the output has changed**, see below. The live test on TIA Portal V17 passes (28 of 28 steps), including moving an IO device to another controller. A manual check in TIA Portal confirmed that both controllers of that project compile and that the moved device has the PROFINET name and number from the manifest. The live test does not trigger the warnings `PLC_SOFTWARE_UNITS_NOT_READ` and `DEVICE_SUBNET_MASK_NOT_SET`.
 
 ### Incompatible changes
